@@ -1,0 +1,6 @@
+# The engine is the crate one directory up: this app is a client of `one_pdf`,
+# not a wrapper around a crate of its own. `flutter_rust_bridge_codegen generate`
+# from `app/` regenerates `lib/src/rust/` and `../src/frb_generated.rs`.
+rust_input: crate::api
+rust_root: ../
+dart_output: lib/src/rust

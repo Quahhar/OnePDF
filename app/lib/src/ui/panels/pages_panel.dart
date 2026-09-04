@@ -1,0 +1,408 @@
+import 'dart:typed_data';
+
+import 'package:flutter/material.dart';
+
+import '../../files.dart';
+import '../../rust/api/document.dart' as doc;
+import '../../rust/api/pdf_canvas.dart' as pdf;
+import '../../session.dart';
+import '../common.dart';
+
+/// The page manager: rotate, resize, reorder, insert, delete, duplicate, crop,
+/// extract, split, import and merge.
+///
+/// Two kinds of call live here and the difference matters. Page insert/delete/
+/// reorder/rotate/resize are *session* edits and land on the canvas undo
+/// stack. Crop, duplicate, import, merge, extract and split are bytes-to-bytes
+/// document operations: they take the encoded file and hand back a new one, so
+/// the session is reopened around them.
+class PagesPanel extends StatelessWidget {
+  const PagesPanel({
+    super.key,
+    required this.session,
+    required this.onReplaceBytes,
+  });
+
+  final PdfSession session;
+  final Future<void> Function(Uint8List bytes, String reason) onReplaceBytes;
+
+  void _apply(BuildContext context, pdf.TitanPdfCanvasEditOutcome Function() call) {
+    final outcome = guardSync(context, call);
+    if (outcome != null) session.applyOutcome(outcome);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: session,
+      builder: (context, _) {
+        final count = session.pageCount;
+        return Scaffold(
+          appBar: AppBar(
+            title: const Text('Pages'),
+            actions: [
+              PopupMenuButton<String>(
+                onSelected: (value) => _documentAction(context, value),
+                itemBuilder: (context) => const [
+                  PopupMenuItem(value: 'insert', child: Text('Insert blank page')),
+                  PopupMenuItem(value: 'import', child: Text('Import pages from PDF…')),
+                  PopupMenuItem(value: 'merge', child: Text('Merge another PDF…')),
+                  PopupMenuItem(value: 'split', child: Text('Split into single pages')),
+                  PopupMenuItem(value: 'images', child: Text('Build PDF from images…')),
+                ],
+              ),
+            ],
+          ),
+          body: GridView.builder(
+            padding: const EdgeInsets.all(12),
+            gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+              maxCrossAxisExtent: 180,
+              childAspectRatio: 0.7,
+              crossAxisSpacing: 12,
+              mainAxisSpacing: 12,
+            ),
+            itemCount: count,
+            itemBuilder: (context, index) => _PageTile(
+              session: session,
+              index: index,
+              count: count,
+              onAction: (action) => _pageAction(context, action, index),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _pageAction(BuildContext context, String action, int index) async {
+    switch (action) {
+      case 'rotate':
+        _apply(
+          context,
+          () => pdf.rotatePdfCanvasPage(
+            id: session.id,
+            pageIndex: index,
+            degrees: 90,
+          ),
+        );
+      case 'delete':
+        if (!await confirm(
+          context,
+          title: 'Delete page ${index + 1}?',
+          message: 'The page and everything on it is removed.',
+          confirmLabel: 'Delete',
+          destructive: true,
+        )) {
+          return;
+        }
+        if (!context.mounted) return;
+        _apply(
+          context,
+          () => pdf.deletePdfCanvasPage(id: session.id, pageIndex: index),
+        );
+      case 'up':
+        if (index == 0) return;
+        _apply(
+          context,
+          () => pdf.reorderPdfCanvasPage(
+            id: session.id,
+            pageIndex: index,
+            to: index - 1,
+          ),
+        );
+      case 'down':
+        if (index >= session.pageCount - 1) return;
+        _apply(
+          context,
+          () => pdf.reorderPdfCanvasPage(
+            id: session.id,
+            pageIndex: index,
+            to: index + 1,
+          ),
+        );
+      case 'resize':
+        final page = session.page(index);
+        final size = await _promptSize(context, page.width, page.height);
+        if (size == null || !context.mounted) return;
+        _apply(
+          context,
+          () => pdf.resizePdfCanvasPage(
+            id: session.id,
+            pageIndex: index,
+            width: size.width,
+            height: size.height,
+          ),
+        );
+      case 'crop':
+        final page = session.page(index);
+        final rect = await _promptCrop(context, page.width, page.height);
+        if (rect == null || !context.mounted) return;
+        final bytes = await session.bytes();
+        if (!context.mounted) return;
+        final cropped = await guard(
+          context,
+          () => doc.cropPdfPage(
+            bytes: bytes,
+            pageIndex: index,
+            bounds: pdf.TitanPdfCanvasBounds(
+              left: rect.left,
+              top: rect.top,
+              width: rect.width,
+              height: rect.height,
+            ),
+            password: session.password,
+          ),
+        );
+        if (cropped != null) await onReplaceBytes(cropped, 'Cropped page ${index + 1}');
+      case 'duplicate':
+        final bytes = await session.bytes();
+        if (!context.mounted) return;
+        final result = await guard(
+          context,
+          () => doc.duplicatePdfPage(
+            bytes: bytes,
+            pageIndex: index,
+            at: index + 1,
+            password: session.password,
+          ),
+        );
+        if (result != null) {
+          await onReplaceBytes(result, 'Duplicated page ${index + 1}');
+        }
+      case 'extract':
+        final bytes = await session.bytes();
+        if (!context.mounted) return;
+        final result = await guard(
+          context,
+          () => doc.extractPdfPages(bytes: bytes, pages: [index]),
+        );
+        if (result != null) {
+          await Files.save('page-${index + 1}.pdf', result);
+        }
+    }
+  }
+
+  Future<void> _documentAction(BuildContext context, String action) async {
+    switch (action) {
+      case 'insert':
+        final size = await _promptSize(context, 595.28, 841.89);
+        if (size == null || !context.mounted) return;
+        _apply(
+          context,
+          () => pdf.addPdfCanvasPage(
+            id: session.id,
+            at: session.pageCount,
+            width: size.width,
+            height: size.height,
+          ),
+        );
+      case 'import':
+        final source = await Files.pickPdf();
+        if (source == null || !context.mounted) return;
+        final target = await session.bytes();
+        if (!context.mounted) return;
+        final pageNumbers = await promptText(
+          context,
+          title: 'Which pages?',
+          hint: '1,3,5-7 — blank for all',
+        );
+        if (!context.mounted) return;
+        // Opening the source is how its page count is known; rendering it to
+        // count would draw every page to throw the pixels away.
+        final probe = await guard(
+          context,
+          () => PdfSession.open(source.bytes, source.name),
+        );
+        final total = probe?.pageCount ?? 0;
+        probe?.dispose();
+        final pages = _parsePages(pageNumbers, total);
+        if (!context.mounted) return;
+        final merged = await guard(
+          context,
+          () => doc.importPdfPages(
+            targetBytes: target,
+            sourceBytes: source.bytes,
+            sourcePages: pages,
+            at: session.pageCount,
+            targetPassword: session.password,
+          ),
+        );
+        if (merged != null) {
+          await onReplaceBytes(merged, 'Imported ${pages.length} pages');
+        }
+      case 'merge':
+        final other = await Files.pickPdf();
+        if (other == null || !context.mounted) return;
+        final mine = await session.bytes();
+        if (!context.mounted) return;
+        final merged = await guard(
+          context,
+          () => doc.mergePdfDocuments(
+            documents: [
+              doc.TitanPdfInput(bytes: mine, password: session.password),
+              doc.TitanPdfInput(bytes: other.bytes),
+            ],
+          ),
+        );
+        if (merged != null) {
+          await onReplaceBytes(merged, 'Merged ${other.name}');
+        }
+      case 'split':
+        final bytes = await session.bytes();
+        if (!context.mounted) return;
+        final parts = await guard(
+          context,
+          () => doc.splitPdfPages(bytes: bytes),
+        );
+        if (parts == null) return;
+        for (var index = 0; index < parts.length; index++) {
+          final saved = await Files.save('page-${index + 1}.pdf', parts[index]);
+          if (saved == null) break;
+        }
+      case 'images':
+        final images = await Files.pickImages();
+        if (images.isEmpty || !context.mounted) return;
+        final built = await guard(
+          context,
+          () => doc.imagesToPdfDocument(
+            images: [for (final image in images) image.bytes],
+            options: const doc.TitanPdfImageDocumentOptions(
+              dpi: 150,
+              margin: 0,
+            ),
+          ),
+        );
+        if (built != null) {
+          await onReplaceBytes(built.bytes, 'Built from ${images.length} images');
+        }
+    }
+  }
+
+  static List<int> _parsePages(String? spec, int total) {
+    if (spec == null || spec.trim().isEmpty) {
+      return [for (var index = 0; index < total; index++) index];
+    }
+    final pages = <int>[];
+    for (final part in spec.split(',')) {
+      final range = part.split('-');
+      if (range.length == 2) {
+        final from = int.tryParse(range[0].trim());
+        final to = int.tryParse(range[1].trim());
+        if (from != null && to != null) {
+          for (var page = from; page <= to; page++) {
+            pages.add(page - 1);
+          }
+        }
+      } else {
+        final page = int.tryParse(part.trim());
+        if (page != null) pages.add(page - 1);
+      }
+    }
+    return pages.where((page) => page >= 0).toList();
+  }
+
+  static Future<Size?> _promptSize(
+    BuildContext context,
+    double width,
+    double height,
+  ) async {
+    final text = await promptText(
+      context,
+      title: 'Page size in points',
+      initial: '${width.toStringAsFixed(0)}x${height.toStringAsFixed(0)}',
+      hint: 'A4 is 595x842',
+    );
+    if (text == null) return null;
+    final parts = text.toLowerCase().split('x');
+    if (parts.length != 2) return null;
+    final parsedWidth = double.tryParse(parts[0].trim());
+    final parsedHeight = double.tryParse(parts[1].trim());
+    if (parsedWidth == null || parsedHeight == null) return null;
+    return Size(parsedWidth, parsedHeight);
+  }
+
+  static Future<Rect?> _promptCrop(
+    BuildContext context,
+    double width,
+    double height,
+  ) async {
+    final text = await promptText(
+      context,
+      title: 'Crop box',
+      initial: '0,0,${width.toStringAsFixed(0)},${height.toStringAsFixed(0)}',
+      hint: 'left,top,width,height in points',
+    );
+    if (text == null) return null;
+    final parts = text.split(',').map((part) => double.tryParse(part.trim())).toList();
+    if (parts.length != 4 || parts.any((value) => value == null)) return null;
+    return Rect.fromLTWH(parts[0]!, parts[1]!, parts[2]!, parts[3]!);
+  }
+}
+
+class _PageTile extends StatelessWidget {
+  const _PageTile({
+    required this.session,
+    required this.index,
+    required this.count,
+    required this.onAction,
+  });
+
+  final PdfSession session;
+  final int index;
+  final int count;
+  final ValueChanged<String> onAction;
+
+  @override
+  Widget build(BuildContext context) {
+    final page = session.page(index);
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: [
+          Expanded(
+            child: FutureBuilder<Uint8List>(
+              future: session.render(index, 0.35),
+              builder: (context, snapshot) => snapshot.hasData
+                  ? Image.memory(snapshot.data!, fit: BoxFit.contain)
+                  : const Center(
+                      child: SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                    ),
+            ),
+          ),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(left: 8),
+                child: Text(
+                  '${index + 1}'
+                  '${page.needsOcr ? " · scan" : ""}',
+                  style: Theme.of(context).textTheme.labelMedium,
+                ),
+              ),
+              PopupMenuButton<String>(
+                onSelected: onAction,
+                itemBuilder: (context) => [
+                  const PopupMenuItem(value: 'rotate', child: Text('Rotate 90°')),
+                  const PopupMenuItem(value: 'resize', child: Text('Resize…')),
+                  const PopupMenuItem(value: 'crop', child: Text('Crop…')),
+                  const PopupMenuItem(value: 'duplicate', child: Text('Duplicate')),
+                  const PopupMenuItem(value: 'extract', child: Text('Extract to file')),
+                  if (index > 0)
+                    const PopupMenuItem(value: 'up', child: Text('Move up')),
+                  if (index < count - 1)
+                    const PopupMenuItem(value: 'down', child: Text('Move down')),
+                  const PopupMenuItem(value: 'delete', child: Text('Delete')),
+                ],
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}

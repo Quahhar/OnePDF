@@ -8,7 +8,11 @@ description = "PDF engine and editor, extracted from Titan."
 
 [lib]
 name = "one_pdf"
-crate-type = ["rlib"]
+# `cdylib` and `staticlib` are what a host links against: cargokit builds the
+# Android `.so` from this manifest, and `staticlib` is the iOS/desktop shape.
+# `rlib` keeps the crate usable as a plain Rust dependency, which is how the
+# tests and any non-Flutter consumer take it.
+crate-type = ["rlib", "cdylib", "staticlib"]
 
 [features]
 default = ["bridge"]

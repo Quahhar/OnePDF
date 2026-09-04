@@ -1,0 +1,733 @@
+import 'package:flutter/material.dart';
+
+import '../files.dart';
+import '../rust/api/pdf_canvas.dart' as pdf;
+import '../session.dart';
+import 'common.dart';
+
+/// The properties of what is selected, and everything that can be done to it.
+///
+/// One sheet over roughly thirty engine calls. It holds no model of its own:
+/// every control reads the element the engine handed back and writes straight
+/// through.
+class Inspector extends StatelessWidget {
+  const Inspector({
+    super.key,
+    required this.session,
+    required this.selection,
+    required this.pageIndex,
+    required this.onChanged,
+  });
+
+  final PdfSession session;
+  final Set<int> selection;
+  final int pageIndex;
+  final VoidCallback onChanged;
+
+  List<pdf.TitanPdfCanvasElement> get _elements {
+    final page = session.page(pageIndex);
+    return [
+      for (final element in page.elements)
+        if (selection.contains(element.id)) element,
+    ];
+  }
+
+  void _apply(BuildContext context, pdf.TitanPdfCanvasEditOutcome Function() call) {
+    final outcome = guardSync(context, call);
+    if (outcome != null) session.applyOutcome(outcome);
+    onChanged();
+  }
+
+  void _applyBatch(
+    BuildContext context,
+    pdf.TitanPdfCanvasBatchEditOutcome Function() call,
+  ) {
+    final outcome = guardSync(context, call);
+    if (outcome != null) session.applyBatch(outcome);
+    onChanged();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final elements = _elements;
+    if (elements.isEmpty) {
+      return const EmptyState(
+        'Nothing selected. Tap an object on the page, or drag to select several.',
+        icon: Icons.touch_app_outlined,
+      );
+    }
+    final ids = [for (final element in elements) element.id];
+    final single = elements.length == 1 ? elements.first : null;
+
+    return ListView(
+      padding: const EdgeInsets.only(bottom: 32),
+      children: [
+        ListTile(
+          leading: const Icon(Icons.layers_outlined),
+          title: Text(
+            single == null
+                ? '${elements.length} objects selected'
+                : _describe(single),
+          ),
+          subtitle: single == null
+              ? null
+              : Text(
+                  'Page ${single.pageIndex + 1} · '
+                  '${single.origin.name} · z ${single.zIndex}'
+                  '${single.locked ? " · locked" : ""}',
+                ),
+        ),
+        const Divider(height: 1),
+
+        // ---------------------------------------------------------- actions
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            _Action(
+              icon: Icons.copy_outlined,
+              label: 'Duplicate',
+              onPressed: () => elements.length == 1
+                  ? _apply(
+                      context,
+                      () => pdf.duplicatePdfCanvasElement(
+                        id: session.id,
+                        elementId: ids.first,
+                      ),
+                    )
+                  : _applyBatch(
+                      context,
+                      () => pdf.duplicatePdfCanvasElements(
+                        id: session.id,
+                        elementIds: ids,
+                      ),
+                    ),
+            ),
+            _Action(
+              icon: Icons.delete_outline,
+              label: 'Delete',
+              onPressed: () => elements.length == 1
+                  ? _apply(
+                      context,
+                      () => pdf.deletePdfCanvasElement(
+                        id: session.id,
+                        elementId: ids.first,
+                      ),
+                    )
+                  : _applyBatch(
+                      context,
+                      () => pdf.deletePdfCanvasElements(
+                        id: session.id,
+                        elementIds: ids,
+                      ),
+                    ),
+            ),
+            _Action(
+              icon: single?.locked == true ? Icons.lock_open : Icons.lock_outline,
+              label: single?.locked == true ? 'Unlock' : 'Lock',
+              onPressed: () {
+                final locked = !(single?.locked ?? false);
+                elements.length == 1
+                    ? _apply(
+                        context,
+                        () => pdf.setPdfCanvasLocked(
+                          id: session.id,
+                          elementId: ids.first,
+                          locked: locked,
+                        ),
+                      )
+                    : _applyBatch(
+                        context,
+                        () => pdf.setPdfCanvasElementsLocked(
+                          id: session.id,
+                          elementIds: ids,
+                          locked: locked,
+                        ),
+                      );
+              },
+            ),
+            if (elements.length > 1)
+              _Action(
+                icon: Icons.workspaces_outline,
+                label: 'Group',
+                onPressed: () => _applyBatch(
+                  context,
+                  () => pdf.groupPdfCanvasElements(
+                    id: session.id,
+                    elementIds: ids,
+                  ),
+                ),
+              ),
+            if (single?.groupId != null)
+              _Action(
+                icon: Icons.call_split,
+                label: 'Ungroup',
+                onPressed: () => _applyBatch(
+                  context,
+                  () => pdf.ungroupPdfCanvasElements(
+                    id: session.id,
+                    elementId: ids.first,
+                  ),
+                ),
+              ),
+            _Action(
+              icon: Icons.flip_to_front,
+              label: 'Bring forward',
+              onPressed: single == null
+                  ? null
+                  : () => _apply(
+                      context,
+                      () => pdf.setPdfCanvasZIndex(
+                        id: session.id,
+                        elementId: single.id,
+                        zIndex: single.zIndex + 1,
+                      ),
+                    ),
+            ),
+            _Action(
+              icon: Icons.flip_to_back,
+              label: 'Send back',
+              onPressed: single == null
+                  ? null
+                  : () => _apply(
+                      context,
+                      () => pdf.setPdfCanvasZIndex(
+                        id: session.id,
+                        elementId: single.id,
+                        zIndex: single.zIndex - 1,
+                      ),
+                    ),
+            ),
+          ].map((child) => Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: child,
+              )).toList(),
+        ),
+
+        if (elements.length > 1) ...[
+          const SectionHeader('Align'),
+          _AlignRow(
+            onAlign: (alignment) => _applyBatch(
+              context,
+              () => pdf.alignPdfCanvasElements(
+                id: session.id,
+                elementIds: ids,
+                alignment: alignment,
+              ),
+            ),
+            onDistribute: (distribution) => _applyBatch(
+              context,
+              () => pdf.distributePdfCanvasElements(
+                id: session.id,
+                elementIds: ids,
+                distribution: distribution,
+              ),
+            ),
+          ),
+        ],
+
+        if (single != null) ..._singleControls(context, single),
+      ],
+    );
+  }
+
+  List<Widget> _singleControls(
+    BuildContext context,
+    pdf.TitanPdfCanvasElement element,
+  ) {
+    return [
+      // ------------------------------------------------------------ geometry
+      const SectionHeader('Geometry'),
+      _BoundsEditor(
+        bounds: element.bounds,
+        rotation: element.rotationDegrees,
+        onChanged: (bounds, rotation) => _apply(
+          context,
+          () => pdf.transformPdfCanvasElement(
+            id: session.id,
+            elementId: element.id,
+            bounds: bounds,
+            rotationDegrees: rotation,
+          ),
+        ),
+      ),
+
+      // ---------------------------------------------------------------- text
+      if (element.text != null) ...[
+        const SectionHeader('Text'),
+        ListTile(
+          title: Text(element.text!),
+          subtitle: Text(
+            '${element.fontName ?? "unknown font"}'
+            '${element.fontSize == null ? "" : " · ${element.fontSize!.toStringAsFixed(1)} pt"}',
+          ),
+          trailing: const Icon(Icons.edit_outlined),
+          onTap: () async {
+            final text = await promptText(
+              context,
+              title: 'Replace text',
+              initial: element.text!,
+              multiline: true,
+            );
+            if (text == null || !context.mounted) return;
+            if (!pdf.pdfCanWriteText(id: session.id, text: text)) {
+              final font = await _offerFont(context);
+              if (font == null || !context.mounted) return;
+            }
+            if (!context.mounted) return;
+            _apply(
+              context,
+              () => pdf.replacePdfCanvasText(
+                id: session.id,
+                elementId: element.id,
+                text: text,
+              ),
+            );
+          },
+        ),
+      ],
+
+      // --------------------------------------------------------------- image
+      if (element.kind == pdf.TitanPdfCanvasElementKind.image) ...[
+        const SectionHeader('Image'),
+        ListTile(
+          leading: const Icon(Icons.photo_size_select_large),
+          title: const Text('Replace picture'),
+          subtitle: Text(
+            '${element.imageFormat ?? "?"} · '
+            '${element.imageWidthPixels ?? 0}×${element.imageHeightPixels ?? 0}',
+          ),
+          onTap: () async {
+            final picked = await Files.pickImage();
+            if (picked == null || !context.mounted) return;
+            final outcome = await guard(
+              context,
+              () => pdf.replacePdfCanvasImage(
+                id: session.id,
+                elementId: element.id,
+                bytes: picked.bytes,
+              ),
+            );
+            if (outcome != null) session.applyOutcome(outcome);
+            onChanged();
+          },
+        ),
+        _MaskPicker(
+          mask: element.imageMask,
+          onChanged: (mask) => _apply(
+            context,
+            () => pdf.setPdfCanvasImageCropAndMask(
+              id: session.id,
+              elementId: element.id,
+              crop: element.imageCrop,
+              mask: mask,
+            ),
+          ),
+        ),
+      ],
+
+      // --------------------------------------------------------------- style
+      const SectionHeader('Appearance'),
+      _Slider(
+        label: 'Opacity',
+        value: element.opacity,
+        min: 0,
+        max: 1,
+        onChanged: (value) => _apply(
+          context,
+          () => pdf.setPdfCanvasImageStyle(
+            id: session.id,
+            elementId: element.id,
+            opacity: value,
+            blendMode: element.blendMode,
+          ),
+        ),
+      ),
+      ListTile(
+        title: const Text('Blend mode'),
+        trailing: DropdownButton<pdf.TitanPdfCanvasBlendMode>(
+          value: element.blendMode,
+          onChanged: (mode) {
+            if (mode == null) return;
+            _apply(
+              context,
+              () => pdf.setPdfCanvasImageStyle(
+                id: session.id,
+                elementId: element.id,
+                opacity: element.opacity,
+                blendMode: mode,
+              ),
+            );
+          },
+          items: [
+            for (final mode in pdf.TitanPdfCanvasBlendMode.values)
+              DropdownMenuItem(value: mode, child: Text(mode.name)),
+          ],
+        ),
+      ),
+
+      // ---------------------------------------------------------- annotation
+      if (element.annotationKind != null) ...[
+        const SectionHeader('Mark'),
+        ListTile(
+          leading: const Icon(Icons.comment_outlined),
+          title: const Text('Contents'),
+          subtitle: Text(element.text ?? '—'),
+          onTap: () async {
+            final contents = await promptText(
+              context,
+              title: 'Contents',
+              initial: element.text ?? '',
+              multiline: true,
+            );
+            if (contents == null || !context.mounted) return;
+            _apply(
+              context,
+              () => pdf.setPdfCanvasAnnotationContents(
+                id: session.id,
+                elementId: element.id,
+                contents: contents,
+              ),
+            );
+          },
+        ),
+        ListTile(
+          leading: const Icon(Icons.reply_outlined),
+          title: const Text('Reply'),
+          onTap: () async {
+            final contents = await promptText(
+              context,
+              title: 'Reply',
+              multiline: true,
+            );
+            if (contents == null || contents.isEmpty || !context.mounted) return;
+            _apply(
+              context,
+              () => pdf.addPdfCanvasReply(
+                id: session.id,
+                elementId: element.id,
+                contents: contents,
+                author: 'Me',
+              ),
+            );
+          },
+        ),
+        if (element.annotationStyle != null)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: ColorRow(
+              selected: toColor(element.annotationStyle!.color),
+              onChanged: (color) {
+                final style = element.annotationStyle!;
+                _apply(
+                  context,
+                  () => pdf.setPdfCanvasAnnotationStyle(
+                    id: session.id,
+                    elementId: element.id,
+                    style: pdf.TitanPdfAnnotationStyle(
+                      color: fromColor(color),
+                      fill: style.fill,
+                      opacity: style.opacity,
+                      borderWidth: style.borderWidth,
+                      fontSize: style.fontSize,
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+      ],
+
+      // --------------------------------------------------------------- links
+      if (element.linkTarget != null) ...[
+        const SectionHeader('Link'),
+        ListTile(
+          leading: const Icon(Icons.link),
+          title: Text(
+            element.linkTarget!.url ??
+                (element.linkTarget!.pageIndex != null
+                    ? 'Page ${element.linkTarget!.pageIndex! + 1}'
+                    : element.linkTarget!.namedDestination ?? '—'),
+          ),
+          trailing: const Icon(Icons.edit_outlined),
+          onTap: () async {
+            final url = await promptText(
+              context,
+              title: 'Link URL',
+              initial: element.linkTarget!.url ?? '',
+              hint: 'https://…',
+            );
+            if (url == null || url.isEmpty || !context.mounted) return;
+            _apply(
+              context,
+              () => pdf.setPdfCanvasLinkUrl(
+                id: session.id,
+                elementId: element.id,
+                url: url,
+              ),
+            );
+          },
+        ),
+      ],
+    ];
+  }
+
+  Future<String?> _offerFont(BuildContext context) async {
+    final wants = await confirm(
+      context,
+      title: 'Font needed',
+      message:
+          'That text has characters the built-in encoding cannot write. '
+          'Choose a font file to embed, and the engine will use it.',
+      confirmLabel: 'Choose font',
+    );
+    if (!wants || !context.mounted) return null;
+    final font = await Files.pickFont();
+    if (font == null || !context.mounted) return null;
+    await guard(
+      context,
+      () => pdf.registerPdfFont(id: session.id, bytes: font.bytes),
+      success: 'Embedded ${font.name}',
+    );
+    return font.name;
+  }
+
+  static String _describe(pdf.TitanPdfCanvasElement element) {
+    if (element.annotationKind != null) return element.annotationKind!;
+    return switch (element.kind) {
+      pdf.TitanPdfCanvasElementKind.text => 'Text',
+      pdf.TitanPdfCanvasElementKind.ocrText => 'Recognised text',
+      pdf.TitanPdfCanvasElementKind.image => 'Image',
+      pdf.TitanPdfCanvasElementKind.vectorPath => 'Vector path',
+      pdf.TitanPdfCanvasElementKind.form => 'Form XObject',
+      pdf.TitanPdfCanvasElementKind.shading => 'Shading',
+      pdf.TitanPdfCanvasElementKind.annotation => 'Annotation',
+      pdf.TitanPdfCanvasElementKind.unknown => 'Object',
+    };
+  }
+}
+
+class _Action extends StatelessWidget {
+  const _Action({required this.icon, required this.label, this.onPressed});
+
+  final IconData icon;
+  final String label;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) => ActionChip(
+    avatar: Icon(icon, size: 18),
+    label: Text(label),
+    onPressed: onPressed,
+  );
+}
+
+class _AlignRow extends StatelessWidget {
+  const _AlignRow({required this.onAlign, required this.onDistribute});
+
+  final ValueChanged<pdf.TitanPdfCanvasAlignment> onAlign;
+  final ValueChanged<pdf.TitanPdfCanvasDistribution> onDistribute;
+
+  @override
+  Widget build(BuildContext context) {
+    const icons = {
+      pdf.TitanPdfCanvasAlignment.left: Icons.align_horizontal_left,
+      pdf.TitanPdfCanvasAlignment.horizontalCenter: Icons.align_horizontal_center,
+      pdf.TitanPdfCanvasAlignment.right: Icons.align_horizontal_right,
+      pdf.TitanPdfCanvasAlignment.top: Icons.align_vertical_top,
+      pdf.TitanPdfCanvasAlignment.verticalCenter: Icons.align_vertical_center,
+      pdf.TitanPdfCanvasAlignment.bottom: Icons.align_vertical_bottom,
+    };
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      child: Wrap(
+        children: [
+          for (final entry in icons.entries)
+            IconButton(
+              tooltip: entry.key.name,
+              icon: Icon(entry.value),
+              onPressed: () => onAlign(entry.key),
+            ),
+          IconButton(
+            tooltip: 'Distribute horizontally',
+            icon: const Icon(Icons.horizontal_distribute),
+            onPressed: () =>
+                onDistribute(pdf.TitanPdfCanvasDistribution.horizontal),
+          ),
+          IconButton(
+            tooltip: 'Distribute vertically',
+            icon: const Icon(Icons.vertical_distribute),
+            onPressed: () =>
+                onDistribute(pdf.TitanPdfCanvasDistribution.vertical),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _BoundsEditor extends StatefulWidget {
+  const _BoundsEditor({
+    required this.bounds,
+    required this.rotation,
+    required this.onChanged,
+  });
+
+  final pdf.TitanPdfCanvasBounds bounds;
+  final double rotation;
+  final void Function(pdf.TitanPdfCanvasBounds bounds, double rotation) onChanged;
+
+  @override
+  State<_BoundsEditor> createState() => _BoundsEditorState();
+}
+
+class _BoundsEditorState extends State<_BoundsEditor> {
+  late double _rotation = widget.rotation;
+
+  @override
+  Widget build(BuildContext context) {
+    final bounds = widget.bounds;
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Row(
+            children: [
+              _Field('X', bounds.left, (value) => widget.onChanged(
+                    _with(left: value),
+                    _rotation,
+                  )),
+              const SizedBox(width: 8),
+              _Field('Y', bounds.top, (value) => widget.onChanged(
+                    _with(top: value),
+                    _rotation,
+                  )),
+              const SizedBox(width: 8),
+              _Field('W', bounds.width, (value) => widget.onChanged(
+                    _with(width: value),
+                    _rotation,
+                  )),
+              const SizedBox(width: 8),
+              _Field('H', bounds.height, (value) => widget.onChanged(
+                    _with(height: value),
+                    _rotation,
+                  )),
+            ],
+          ),
+        ),
+        _Slider(
+          label: 'Rotation',
+          value: _rotation,
+          min: -180,
+          max: 180,
+          onChanged: (value) {
+            setState(() => _rotation = value);
+            widget.onChanged(bounds, value);
+          },
+        ),
+      ],
+    );
+  }
+
+  pdf.TitanPdfCanvasBounds _with({
+    double? left,
+    double? top,
+    double? width,
+    double? height,
+  }) => pdf.TitanPdfCanvasBounds(
+    left: left ?? widget.bounds.left,
+    top: top ?? widget.bounds.top,
+    width: width ?? widget.bounds.width,
+    height: height ?? widget.bounds.height,
+  );
+}
+
+class _Field extends StatelessWidget {
+  const _Field(this.label, this.value, this.onSubmitted);
+
+  final String label;
+  final double value;
+  final ValueChanged<double> onSubmitted;
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: TextFormField(
+        key: ValueKey('$label$value'),
+        initialValue: value.toStringAsFixed(1),
+        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        decoration: InputDecoration(labelText: label, isDense: true),
+        onFieldSubmitted: (text) {
+          final parsed = double.tryParse(text);
+          if (parsed != null) onSubmitted(parsed);
+        },
+      ),
+    );
+  }
+}
+
+class _Slider extends StatefulWidget {
+  const _Slider({
+    required this.label,
+    required this.value,
+    required this.min,
+    required this.max,
+    required this.onChanged,
+  });
+
+  final String label;
+  final double value;
+  final double min;
+  final double max;
+  final ValueChanged<double> onChanged;
+
+  @override
+  State<_Slider> createState() => _SliderState();
+}
+
+class _SliderState extends State<_Slider> {
+  late double _value = widget.value;
+
+  @override
+  void didUpdateWidget(_Slider old) {
+    super.didUpdateWidget(old);
+    if (old.value != widget.value) _value = widget.value;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListTile(
+      title: Text('${widget.label} · ${_value.toStringAsFixed(2)}'),
+      subtitle: Slider(
+        value: _value.clamp(widget.min, widget.max),
+        min: widget.min,
+        max: widget.max,
+        onChanged: (value) => setState(() => _value = value),
+        onChangeEnd: widget.onChanged,
+      ),
+    );
+  }
+}
+
+class _MaskPicker extends StatelessWidget {
+  const _MaskPicker({required this.mask, required this.onChanged});
+
+  final pdf.TitanPdfCanvasImageMask? mask;
+  final ValueChanged<pdf.TitanPdfCanvasImageMask?> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListTile(
+      title: const Text('Mask'),
+      trailing: DropdownButton<pdf.TitanPdfCanvasImageMask?>(
+        value: mask,
+        onChanged: onChanged,
+        items: [
+          const DropdownMenuItem(value: null, child: Text('none')),
+          for (final option in pdf.TitanPdfCanvasImageMask.values)
+            DropdownMenuItem(value: option, child: Text(option.name)),
+        ],
+      ),
+    );
+  }
+}
