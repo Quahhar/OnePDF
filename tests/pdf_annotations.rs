@@ -12,6 +12,8 @@
 //! appearance-stream mapping from the specification and shares no code with the
 //! writer.
 
+#[cfg(feature = "bridge")]
+use one_pdf::api::pdf_canvas::{TitanPdfAnnotationStyle, TitanPdfCanvasColor};
 use one_pdf::codec::pdf::annot::{PdfAnnotationKind, PdfAnnotationStyle};
 use one_pdf::codec::pdf::canvas::{
     PdfCanvasBounds, PdfCanvasColor, PdfCanvasLinkTarget, PdfCanvasPoint,
@@ -563,6 +565,35 @@ fn the_style_a_caller_hands_in_is_checked() {
             "expected a complaint about {expected}, got: {error}"
         );
     }
+}
+
+#[cfg(feature = "bridge")]
+#[test]
+fn the_bridge_style_carries_every_field_across() {
+    // The struct that crosses to Flutter and the one the writer uses are
+    // separate types on purpose. A field added to one and forgotten in the
+    // other is silent — the mark is simply drawn with the wrong thing.
+    let bridged = TitanPdfAnnotationStyle {
+        color: TitanPdfCanvasColor {
+            red: 0.1,
+            green: 0.2,
+            blue: 0.3,
+        },
+        fill: Some(TitanPdfCanvasColor {
+            red: 0.4,
+            green: 0.5,
+            blue: 0.6,
+        }),
+        opacity: 0.7,
+        border_width: 2.5,
+        font_size: 13.0,
+    };
+    let native: PdfAnnotationStyle = bridged.into();
+    assert_eq!(native.color, color(0.1, 0.2, 0.3));
+    assert_eq!(native.fill, Some(color(0.4, 0.5, 0.6)));
+    assert_eq!(native.opacity, 0.7);
+    assert_eq!(native.border_width, 2.5);
+    assert_eq!(native.font_size, 13.0);
 }
 
 /// Numbers from a PDF array, resolved.

@@ -1,22 +1,113 @@
-//! Turning a PDF into something else.
+//! Converting a document from one format to another.
 //!
 //! Every conversion loses something, because formats do not model the same
-//! things. That is the difference between this and the codec layer: opening
-//! and saving a file must never lose data and refuses when it would, but a
-//! conversion that refused whenever a target could not hold everything would
-//! refuse almost always. So conversion is allowed to drop what the target
-//! cannot express — and says so. Silence would be the bug.
+//! things. That is the difference between this and the rest of the codec
+//! layer: opening and saving a file must never lose data and refuses when it
+//! would, but a conversion that refused whenever a format could not hold
+//! everything would refuse almost always. So conversion is allowed to drop what
+//! the target cannot express — and **says what it dropped**, in
+//! [`Converted::notes`]. Silence would be the bug.
 //!
-//! Out of a PDF is the direction that works. A page is a description of ink on
-//! paper, so drawing it, or keeping some pages and discarding the rest, asks
-//! nothing about structure the file does not record. Turning a page back into
-//! an editable document is the hard direction, and is not attempted here.
+//! Two levels of fidelity, chosen automatically:
+//!
+//! * **Model** — the two formats share a document model, so structure survives.
+//!   A Markdown heading keeps its weight and size on the page.
+//! * **Text** — no shared model, so the words survive and the formatting does
+//!   not. Always available, which is what makes any pair convertible at all.
+//!
+//! Out of a PDF is the direction that is refused. A page is a description of
+//! ink on paper; recovering the document it was printed from is a different
+//! problem, and Titan solves it against Word, Excel and PowerPoint targets that
+//! did not come across.
 
+use crate::codec::markdown;
+use crate::codec::ooxml::docx_format::FormattedParagraph;
+use crate::codec::pdf::embed::EmbeddedFont;
+use crate::codec::pdf::export::write_formatted_pdf_with;
 use crate::codec::pdf::raster;
-use crate::codec::FormatId;
+use crate::codec::{codec_for, FormatId};
 use crate::core::error::{CoreError, Result};
 
+/// A converted document, and what the conversion could not carry.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Converted {
+    pub bytes: Vec<u8>,
+    /// What was lost, in words a user can act on. Empty when nothing was.
+    pub notes: Vec<String>,
+}
+
+/// Which document model a format speaks.
+///
+/// Conversion within a family keeps structure; across families it cannot, and
+/// this is what decides which happened.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Family {
+    WordProcessing,
+    FixedLayout,
+    PlainText,
+}
+
+fn family(format: FormatId) -> Family {
+    match format {
+        FormatId::Markdown => Family::WordProcessing,
+        FormatId::Pdf => Family::FixedLayout,
+        FormatId::PlainText => Family::PlainText,
+    }
+}
+
+/// Convert `bytes` from one format to another.
+pub fn convert(bytes: &[u8], from: FormatId, to: FormatId) -> Result<Converted> {
+    convert_with_pdf_font(bytes, from, to, None)
+}
+
+/// Convert with an explicitly selected font for non-WinAnsi PDF text.
+pub fn convert_with_pdf_font(
+    bytes: &[u8],
+    from: FormatId,
+    to: FormatId,
+    pdf_font: Option<&[u8]>,
+) -> Result<Converted> {
+    if from == to {
+        return Ok(Converted {
+            bytes: bytes.to_vec(),
+            notes: Vec::new(),
+        });
+    }
+
+    if from == FormatId::Pdf {
+        if pdf_font.is_some() {
+            return Err(CoreError::Encode(
+                "a PDF export font is only meaningful when the target format is PDF".to_string(),
+            ));
+        }
+        // Titan turns a PDF back into Word, Excel or PowerPoint content, and
+        // those writers are the part that stayed behind. Saying so beats
+        // falling through to a text conversion that would silently discard
+        // every position on the page.
+        return Err(CoreError::UnsupportedFormat(
+            "converting a PDF into an editable document needs the Word, Excel or PowerPoint \
+             writers, which this build does not carry"
+                .to_string(),
+        ));
+    }
+    if to == FormatId::Pdf {
+        return to_pdf(bytes, from, pdf_font);
+    }
+    if pdf_font.is_some() {
+        return Err(CoreError::Encode(
+            "a PDF export font was supplied, but the target format is not PDF".to_string(),
+        ));
+    }
+
+    text_conversion(bytes, from, to)
+}
+
 /// Export a PDF's pages as PNG images, one per page.
+///
+/// The direction out of a PDF that *is* possible: a page is a description of
+/// ink on paper, and drawing it asks nothing about structure that the file does
+/// not record. Turning one back into an editable document is the hard direction
+/// and is refused — see [`convert`].
 ///
 /// `scale` is 1.0 for 72 pixels per inch; 2.0 is a reasonable screen thumbnail,
 /// 4.0 approaches print.
@@ -75,4 +166,77 @@ pub fn split_pdf_pages(bytes: &[u8]) -> Result<Vec<Vec<u8>>> {
     (0..count)
         .map(|index| extract_pdf_pages(bytes, &[index]))
         .collect()
+}
+
+/// Write a document out as a PDF page.
+///
+/// A PDF is a description of ink on paper, so this is the one direction where
+/// nothing is preserved for later editing — what comes out is what the page
+/// looks like. Formats with a formatted reading get their headings, weights and
+/// sizes; the rest contribute their text.
+fn to_pdf(bytes: &[u8], from: FormatId, pdf_font: Option<&[u8]>) -> Result<Converted> {
+    let font = pdf_font
+        .map(|bytes| EmbeddedFont::parse(bytes.to_vec()))
+        .transpose()?;
+    let mut notes = Vec::new();
+    let paragraphs = match from {
+        FormatId::Markdown => {
+            let (text, _) = crate::core::encoding::decode(bytes)?;
+            markdown::to_paragraphs(&text)
+        }
+        other => {
+            // No formatted reading exists for this format yet, so the text is
+            // laid out as unstyled paragraphs.
+            let decoded = crate::codec::decode_guarded(other, bytes)?;
+            if family(other) != Family::PlainText {
+                notes.push(format!(
+                    "{} has no formatted reading yet, so the PDF holds its text without its styling.",
+                    other.name()
+                ));
+            }
+            decoded
+                .text
+                .split('\n')
+                .map(|line| FormattedParagraph {
+                    runs: vec![crate::codec::ooxml::docx_format::FormattedRun {
+                        text: line.to_string(),
+                        format: Default::default(),
+                    }],
+                    format: Default::default(),
+                })
+                .collect()
+        }
+    };
+
+    notes.push(
+        "A PDF records the finished page, so the result is not editable as a document.".to_string(),
+    );
+    Ok(Converted {
+        bytes: write_formatted_pdf_with(&paragraphs, font.as_ref())?,
+        notes,
+    })
+}
+
+/// The words, without the formatting. Available for every pair.
+fn text_conversion(bytes: &[u8], from: FormatId, to: FormatId) -> Result<Converted> {
+    let decoded = crate::codec::decode_guarded(from, bytes)?;
+    let target = codec_for(to);
+    let blank = target.blank()?;
+    let out = target.encode(&decoded.text, &blank.encoding, &blank.residue)?;
+
+    let mut notes = Vec::new();
+    if family(from) != family(to) {
+        notes.push(format!(
+            "{} and {} do not describe the same kind of document, so only the text was carried across.",
+            from.name(),
+            to.name()
+        ));
+    } else if from != FormatId::PlainText && to != FormatId::PlainText {
+        notes.push(format!(
+            "Formatting was not carried: converting {} to {} keeps the text and the layout of the values, not their styling.",
+            from.name(),
+            to.name()
+        ));
+    }
+    Ok(Converted { bytes: out, notes })
 }

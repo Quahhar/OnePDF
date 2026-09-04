@@ -1,0 +1,25 @@
+# The fuzzing crate. Its own workspace on purpose: `cargo-fuzz` builds with
+# nightly and sanitizer flags that must not leak into the shipped library's
+# build, and nothing here is linked into a release.
+[package]
+name = "one-pdf-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2021"
+license = "MIT OR Apache-2.0"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+
+[dependencies.one_pdf]
+path = ".."
+
+[[bin]]
+name = "pdf"
+path = "fuzz_targets/pdf.rs"
+test = false
+doc = false
+bench = false

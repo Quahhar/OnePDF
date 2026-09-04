@@ -1,5 +1,7 @@
 //! P2 H: optional-content layers and tagged-PDF accessibility.
 
+#[cfg(feature = "bridge")]
+use one_pdf::api::{document as document_api, pdf_canvas as pdf_api};
 use one_pdf::codec::pdf::document::PdfDocument;
 use one_pdf::codec::pdf::object::{Dictionary, Object};
 use one_pdf::codec::pdf::structure::{
@@ -371,4 +373,23 @@ fn document_refuses_mixing_structure_and_canvas_modes_before_mutation() {
     let after = document.stats();
     assert_eq!(after.revision, before.revision);
     assert_eq!(document.pdf_canvas_pages().expect("pages").len(), 1);
+}
+
+#[cfg(feature = "bridge")]
+#[test]
+fn bridge_shaped_structure_calls_execute_against_an_opaque_document_handle() {
+    let original = fixture("titan-structure.pdf");
+    let handle =
+        document_api::open_document(original.clone(), document_api::TitanFormat::Pdf, None)
+            .expect("open bridge document");
+    let layers = pdf_api::pdf_layers(handle).expect("bridge layers");
+    assert_eq!(layers.len(), 2);
+    let content = pdf_api::pdf_structured_content(handle).expect("bridge content");
+    assert_eq!(content.len(), 5);
+    pdf_api::set_pdf_layer_visible(handle, layers[0].id, false).expect("bridge toggle");
+    let encoded = document_api::encode_document(handle).expect("bridge encode");
+    assert!(encoded.bytes.starts_with(&original));
+    pdf_api::undo_pdf_structure(handle).expect("bridge undo");
+    pdf_api::redo_pdf_structure(handle).expect("bridge redo");
+    document_api::close_document(handle).expect("close bridge document");
 }

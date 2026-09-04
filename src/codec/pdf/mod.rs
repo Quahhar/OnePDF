@@ -41,6 +41,7 @@ pub mod crypt;
 pub mod document;
 pub mod edit;
 pub mod embed;
+pub mod export;
 pub mod filter;
 pub mod flatten;
 pub mod font;

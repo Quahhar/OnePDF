@@ -1,0 +1,13 @@
+# Build output, and the seed corpora `seed.py` derives from the checked-in
+# fixtures. Nothing here is a source: every file is reproducible with
+#
+#     python3 rust/fuzz/seed.py
+#
+# The exception is `artifacts/` — a crash found by the fuzzer *is* a source,
+# and the way it gets kept is `rust/tests/fixtures/fuzz-regressions/`, which is
+# checked in and replayed by `tests/fuzz_regressions.rs` on stable. A file left
+# in `artifacts/` is a finding nobody has landed yet.
+/target
+/corpus
+/artifacts
+/coverage

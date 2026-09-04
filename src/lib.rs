@@ -24,6 +24,8 @@
 //! unchanged file is handed back exactly as it arrived, and a foreign file is
 //! patched as an append-only incremental update rather than regenerated.
 
+#[cfg(feature = "bridge")]
+pub mod api;
 pub mod codec;
 pub mod core;
 pub mod render;

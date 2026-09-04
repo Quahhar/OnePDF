@@ -13,19 +13,27 @@
 //! For PDF the residue is the whole original file, which is what lets an edit
 //! be appended to the bytes it started from.
 
+pub mod limits;
+pub mod markdown;
+pub mod ooxml;
 pub mod pdf;
+pub mod plain;
 
 use crate::core::encoding::{EncodingInfo, LineEnding};
 use crate::core::error::{CoreError, Result};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FormatId {
+    PlainText,
+    Markdown,
     Pdf,
 }
 
 impl FormatId {
     pub fn name(&self) -> &'static str {
         match self {
+            FormatId::PlainText => "Plain text",
+            FormatId::Markdown => "Markdown document",
             FormatId::Pdf => "PDF document",
         }
     }
@@ -128,6 +136,8 @@ pub fn decode_guarded(format: FormatId, bytes: &[u8]) -> Result<Decoded> {
 
 pub fn codec_for(format: FormatId) -> &'static dyn Codec {
     match format {
+        FormatId::PlainText => &plain::PlainTextCodec,
+        FormatId::Markdown => &markdown::MarkdownCodec,
         FormatId::Pdf => &pdf::PdfCodec,
     }
 }

@@ -10,7 +10,20 @@ description = "PDF engine and editor, extracted from Titan."
 name = "one_pdf"
 crate-type = ["rlib"]
 
+[features]
+default = ["bridge"]
+# The flutter_rust_bridge translation layer in `api`. On by default so it is
+# built and tested; `default-features = false` drops both the module and the
+# dependency, leaving a library with no FFI surface at all.
+bridge = ["dep:flutter_rust_bridge", "dep:serde"]
+
 [dependencies]
+# Only `api` carries bridge attributes, and only to mirror types across the
+# boundary. Optional: see the `bridge` feature.
+flutter_rust_bridge = { version = "=2.12.0", optional = true }
+# The API mirrors derive serde once so a second transport — Tauri IPC, say —
+# can carry exactly the same values instead of maintaining a drifting model.
+serde = { version = "1", features = ["derive"], optional = true }
 # Rope buffer: O(log n) insert/delete at arbitrary offsets, which a String is not.
 ropey = "1.6"
 # Charset detection + decoding. encoding_rs is the same engine Firefox uses.
@@ -44,6 +57,16 @@ subsetter = "0.2.6"
 # PDF revision 6 defines passwords as SASLprep-normalized UTF-8, not raw
 # strings. Without this, canonically equivalent passwords create different keys.
 stringprep = "0.1.5"
+# A low-allocation XML pull parser, for the rich-text model in `codec::ooxml`:
+# the formatted paragraphs, list numbering and style table that
+# `codec::pdf::export` draws a formatted PDF from. No ZIP, no package layer —
+# these read XML that is handed to them as bytes.
+quick-xml = "0.41"
+
+# flutter_rust_bridge's attributes expand under a cfg it sets itself; declaring
+# it here is what stops every one of them warning. Copied from Titan's manifest.
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(frb_expand)'] }
 
 [profile.dev]
 debug = 1
