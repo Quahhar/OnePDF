@@ -47,6 +47,7 @@ class PdfSession extends ChangeNotifier {
 
   bool canUndo = false;
   bool canRedo = false;
+  bool _closed = false;
 
   /// Refusals the engine raised on the last save attempt: things it will not
   /// silently approximate. Surfaced rather than swallowed.
@@ -144,8 +145,13 @@ class PdfSession extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Closes the engine handle. Safe to call twice: a document swapped out by
+  /// a bytes-to-bytes operation is disposed by whoever replaced it, and the
+  /// screen that owned it does not know that happened.
   @override
   void dispose() {
+    if (_closed) return;
+    _closed = true;
     doc.closeDocument(id: id);
     super.dispose();
   }

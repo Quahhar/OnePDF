@@ -67,6 +67,7 @@ class _EditorScreenState extends State<EditorScreen> {
   @override
   void dispose() {
     _session.removeListener(_onSession);
+    _session.dispose();
     _pageController.dispose();
     super.dispose();
   }

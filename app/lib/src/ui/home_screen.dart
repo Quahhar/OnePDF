@@ -19,13 +19,12 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   bool _busy = false;
 
-  Future<void> _openEditor(PdfSession session) async {
-    if (!mounted) return;
-    await Navigator.of(context).push(
-      MaterialPageRoute(builder: (context) => EditorScreen(session: session)),
-    );
-    session.dispose();
-  }
+  /// The editor owns the session from here — it may swap it for another when a
+  /// bytes-to-bytes operation rewrites the document, so this screen must not
+  /// hold on to the one it opened.
+  Future<void> _openEditor(PdfSession session) => Navigator.of(context).push(
+    MaterialPageRoute(builder: (context) => EditorScreen(session: session)),
+  );
 
   Future<void> _open() async {
     final picked = await Files.pickPdf();
