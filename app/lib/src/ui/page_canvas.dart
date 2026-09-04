@@ -33,6 +33,7 @@ class PageCanvas extends StatefulWidget {
     required this.onSelectionChanged,
     required this.onGesture,
     required this.onMove,
+    required this.onReplaceText,
   });
 
   final PdfSession session;
@@ -45,6 +46,9 @@ class PageCanvas extends StatefulWidget {
 
   /// A finished drag of the current selection, in page points.
   final void Function(Offset delta) onMove;
+
+  /// Text edited in place on the page.
+  final void Function(int elementId, String text) onReplaceText;
 
   @override
   State<PageCanvas> createState() => _PageCanvasState();
@@ -62,7 +66,46 @@ class _PageCanvasState extends State<PageCanvas> {
 
   double _factor = 1;
 
+  pdf.TitanPdfCanvasElement? _editing;
+  final _editController = TextEditingController();
+  final _editFocus = FocusNode();
+
   pdf.TitanPdfCanvasPage get _page => widget.session.page(widget.pageIndex);
+
+  @override
+  void dispose() {
+    _editController.dispose();
+    _editFocus.dispose();
+    super.dispose();
+  }
+
+  /// Open the in-place editor over a text object. Double-tapping text is how
+  /// you retype it; the engine replaces the run and reflows nothing else.
+  void _editText(TapDownDetails details) {
+    if (widget.tool != Tool.select) return;
+    final at = _toPoints(details.localPosition);
+    final hits = pdf.pdfCanvasHitTest(
+      id: widget.session.id,
+      pageIndex: widget.pageIndex,
+      x: at.dx,
+      y: at.dy,
+    );
+    final element = hits
+        .where((hit) => hit.text != null && !hit.locked)
+        .firstOrNull;
+    if (element == null) return;
+    _editController.text = element.text!;
+    setState(() => _editing = element);
+    _editFocus.requestFocus();
+  }
+
+  void _commitEdit() {
+    final element = _editing;
+    if (element == null) return;
+    final text = _editController.text;
+    setState(() => _editing = null);
+    if (text != element.text) widget.onReplaceText(element.id, text);
+  }
 
   Offset _toPoints(Offset local) => local / _factor;
 
@@ -189,6 +232,36 @@ class _PageCanvasState extends State<PageCanvas> {
     setState(() => _polygon = []);
   }
 
+  Widget _inlineEditor(pdf.TitanPdfCanvasElement element) {
+    final bounds = element.bounds;
+    final size = (element.fontSize ?? 12) * _factor;
+    return Positioned(
+      left: bounds.left * _factor,
+      top: bounds.top * _factor,
+      width: (bounds.width * _factor).clamp(80, double.infinity),
+      height: (bounds.height * _factor).clamp(size * 1.6, double.infinity),
+      child: Material(
+        color: Theme.of(context).colorScheme.surface,
+        elevation: 4,
+        child: TextField(
+          controller: _editController,
+          focusNode: _editFocus,
+          maxLines: null,
+          expands: true,
+          textAlignVertical: TextAlignVertical.top,
+          style: TextStyle(fontSize: size),
+          decoration: const InputDecoration(
+            isDense: true,
+            contentPadding: EdgeInsets.all(2),
+            border: OutlineInputBorder(),
+          ),
+          onTapOutside: (_) => _commitEdit(),
+          onSubmitted: (_) => _commitEdit(),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final page = _page;
@@ -209,6 +282,8 @@ class _PageCanvasState extends State<PageCanvas> {
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 onTapUp: _tap,
+                onDoubleTapDown: _editText,
+                onDoubleTap: () {},
                 onPanStart: _panStart,
                 onPanUpdate: _panUpdate,
                 onPanEnd: _panEnd,
@@ -232,6 +307,7 @@ class _PageCanvasState extends State<PageCanvas> {
                         accent: Theme.of(context).colorScheme.primary,
                       ),
                     ),
+                    if (_editing != null) _inlineEditor(_editing!),
                     if (_polygon.isNotEmpty)
                       Positioned(
                         right: 8,
@@ -250,6 +326,13 @@ class _PageCanvasState extends State<PageCanvas> {
         );
       },
     );
+  }
+}
+
+extension _FirstOrNull<T> on Iterable<T> {
+  T? get firstOrNull {
+    final iterator = this.iterator;
+    return iterator.moveNext() ? iterator.current : null;
   }
 }
 

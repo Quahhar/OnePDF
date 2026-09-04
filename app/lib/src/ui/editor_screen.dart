@@ -613,6 +613,13 @@ class _EditorScreenState extends State<EditorScreen> {
                           },
                           onGesture: _onGesture,
                           onMove: _move,
+                          onReplaceText: (elementId, text) => _apply(
+                            () => pdf.replacePdfCanvasText(
+                              id: _session.id,
+                              elementId: elementId,
+                              text: text,
+                            ),
+                          ),
                         ),
                       ),
                     ),
