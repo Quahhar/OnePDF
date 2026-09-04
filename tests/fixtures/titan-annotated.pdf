@@ -1,0 +1,54 @@
+%PDF-1.7
+%‚„œ”
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [8 0 R] >> >>
+endobj
+2 0 obj
+<< /Type /Pages /Count 1 /Kids [3 0 R] /MediaBox [0 0 612 792] /Resources << /Font << /F1 5 0 R >> >> >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Annots [6 0 R 7 0 R 10 0 R 8 0 R 9 0 R << /Type /Annot /Subtype /Square /Rect [400 600 500 650] /C [0 0 1] >>] >>
+endobj
+4 0 obj
+<< /Length 49 >>
+stream
+BT /F1 12 Tf 72 700 Td (Marked up already) Tj ET
+
+endstream
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding /FirstChar 32 /LastChar 126 /Widths [278 278 355 556 556 889 667 191 333 333 389 584 278 333 278 278 556 556 556 556 556 556 556 556 556 556 278 278 584 584 584 556 1015 667 667 722 722 667 611 778 722 278 500 667 556 833 722 778 667 778 722 667 611 722 667 944 667 667 611 278 278 278 469 556 333 556 556 500 556 556 278 556 556 222 222 500 222 833 556 556 556 556 333 500 278 556 500 722 500 500 500 334 260 334 584] >>
+endobj
+6 0 obj
+<< /Type /Annot /Subtype /Highlight /Rect [72 680 200 712] /QuadPoints [72 712 200 712 72 700 200 700 72 692 160 692 72 680 160 680] /C [1 1 0] /Subj (Review note) /StructParent 3 /Contents (someone else marked this) >>
+endobj
+7 0 obj
+<< /Type /Annot /Subtype /Text /Rect [300 700 320 720] /C [1 0.8 0] /Contents (a note with a window) /Popup 10 0 R >>
+endobj
+8 0 obj
+<< /Type /Annot /Subtype /Widget /FT /Tx /T (name) /Rect [72 600 300 620] >>
+endobj
+9 0 obj
+<< /Type /Annot /Subtype /Link /Rect [72 560 300 580] /A << /S /URI /URI (https://example.invalid) >> >>
+endobj
+10 0 obj
+<< /Type /Annot /Subtype /Popup /Rect [320 640 500 720] /Parent 7 0 R >>
+endobj
+xref
+0 11
+0000000000 65535 f 
+0000000015 00000 n 
+0000000096 00000 n 
+0000000216 00000 n 
+0000000391 00000 n 
+0000000490 00000 n 
+0000001006 00000 n 
+0000001241 00000 n 
+0000001374 00000 n 
+0000001466 00000 n 
+0000001586 00000 n 
+trailer
+<< /Size 11 /Root 1 0 R >>
+startxref
+1675
+%%EOF

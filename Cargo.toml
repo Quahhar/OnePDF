@@ -1,0 +1,49 @@
+[package]
+name = "one_pdf"
+version = "0.1.0"
+edition = "2021"
+publish = false
+license = "LicenseRef-Titan-Proprietary"
+description = "PDF engine and editor, extracted from Titan."
+
+[lib]
+name = "one_pdf"
+crate-type = ["rlib"]
+
+[dependencies]
+# Rope buffer: O(log n) insert/delete at arbitrary offsets, which a String is not.
+ropey = "1.6"
+# Charset detection + decoding. encoding_rs is the same engine Firefox uses.
+encoding_rs = "0.8"
+chardetng = "0.1"
+thiserror = "2"
+# Find/replace. Linear-time guarantees matter here: a user-supplied pattern
+# must not be able to hang the editor via catastrophic backtracking.
+regex = "1"
+# Render core: font discovery, shaping and line layout, which PDF page
+# rendering and text placement both go through.
+cosmic-text = "0.19"
+# FlateDecode is by far the most common stream filter, and a PDF parser that
+# cannot inflate can read almost nothing.
+#
+# The backend is named explicitly, and that matters. `filter::inflate_complete`
+# drives `Decompress` with `FlushDecompress::Finish` against an 8 KiB output
+# buffer, looping until the stream ends. zlib-rs returns `Ok` and asks to be
+# called again when the buffer fills; miniz_oxide — flate2's default — treats
+# the same call as a failed finish and errors out, so every stream decompressing
+# to more than 8 KiB fails to inflate. In Titan this feature arrived by
+# accident, unified in from the `zip` crate that OOXML needs, which left the PDF
+# reader silently depending on a spreadsheet dependency for correctness.
+flate2 = { version = "1.1", features = ["zlib-rs"] }
+hayro = "0.7.1"
+# PDF optimisation decodes/re-encodes image XObjects and subsets embedded
+# OpenType programs. Both stay at the explicit user-invoked rewrite boundary;
+# ordinary append-only editing never pays this work or changes source bytes.
+image = { version = "0.25.10", default-features = false, features = ["jpeg"] }
+subsetter = "0.2.6"
+# PDF revision 6 defines passwords as SASLprep-normalized UTF-8, not raw
+# strings. Without this, canonically equivalent passwords create different keys.
+stringprep = "0.1.5"
+
+[profile.dev]
+debug = 1

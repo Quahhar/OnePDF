@@ -1,0 +1,173 @@
+//! Turning, extracting and splitting pages.
+
+use one_pdf::codec::pdf::raster::render_page;
+use one_pdf::codec::FormatId;
+use one_pdf::core::convert::{extract_pdf_pages, split_pdf_pages};
+use one_pdf::core::document::Document;
+
+fn fixture(name: &str) -> Vec<u8> {
+    let path = format!("{}/tests/fixtures/{name}", env!("CARGO_MANIFEST_DIR"));
+    std::fs::read(&path).unwrap_or_else(|error| panic!("missing fixture {path}: {error}"))
+}
+
+#[test]
+fn a_page_can_be_turned_and_the_turn_reaches_the_file() {
+    let mut document = Document::open(&fixture("titan-sample.pdf"), FormatId::Pdf).expect("open");
+    let before = document.pdf_canvas_page(0).expect("page").clone();
+    assert_eq!(before.rotate, 0);
+
+    document.rotate_pdf_canvas_page(0, 90).expect("turn it");
+    let after = document.pdf_canvas_page(0).expect("page");
+    assert_eq!(after.rotate, 90);
+    // A quarter turn swaps what the page measures on screen. Without this,
+    // everything positioned on the page lands off the side of it.
+    assert_eq!((after.width, after.height), (before.height, before.width));
+
+    let saved = document.encode().expect("save");
+    let reopened = Document::open(&saved, FormatId::Pdf).expect("reopen");
+    assert_eq!(reopened.pdf_canvas_page(0).expect("page").rotate, 90);
+
+    // And the renderer, which knows nothing of Titan's model, must agree —
+    // a turned page comes out landscape.
+    let drawn = render_page(&saved, 0, 1.0).expect("render");
+    assert!(
+        drawn.width > drawn.height,
+        "the turned page did not render landscape: {}x{}",
+        drawn.width,
+        drawn.height
+    );
+}
+
+#[test]
+fn turning_accumulates_and_normalises() {
+    let mut document = Document::open(&fixture("titan-sample.pdf"), FormatId::Pdf).expect("open");
+    document.rotate_pdf_canvas_page(0, 270).expect("turn");
+    document.rotate_pdf_canvas_page(0, 180).expect("turn again");
+    // 270 + 180 = 450, which is 90. A reader given 450 either ignores it or
+    // calls the file broken, so it must never be written.
+    assert_eq!(document.pdf_canvas_page(0).expect("page").rotate, 90);
+
+    let mut document = Document::open(&fixture("titan-sample.pdf"), FormatId::Pdf).expect("open");
+    document.rotate_pdf_canvas_page(0, -90).expect("turn back");
+    assert_eq!(document.pdf_canvas_page(0).expect("page").rotate, 270);
+}
+
+#[test]
+fn a_turn_that_is_not_a_quarter_is_refused() {
+    let mut document = Document::open(&fixture("titan-sample.pdf"), FormatId::Pdf).expect("open");
+    let error = document
+        .rotate_pdf_canvas_page(0, 45)
+        .expect_err("a PDF page cannot be turned by 45 degrees");
+    assert!(error.to_string().contains("quarter turns"), "{error}");
+}
+
+#[test]
+fn a_page_can_be_turned_where_a_resize_is_refused() {
+    // The point of turning being a page-dictionary change rather than a content
+    // rewrite. A scanned page that came out of the feeder sideways is exactly
+    // the page that carries the boxes and annotations a resize cannot survive.
+    let mut document =
+        Document::open(&fixture("titan-pieceinfo.pdf"), FormatId::Pdf).expect("open");
+    assert!(
+        document.resize_pdf_canvas_page(0, 595.0, 842.0).is_err(),
+        "this fixture is here because its content cannot be replaced"
+    );
+    document
+        .rotate_pdf_canvas_page(0, 90)
+        .expect("turning it changes no content, so it is allowed");
+    document.encode().expect("and it saves");
+}
+
+#[test]
+fn pages_can_be_extracted_into_a_smaller_document() {
+    let original = fixture("titan-sample.pdf");
+    let all = Document::open(&original, FormatId::Pdf).expect("open");
+    assert_eq!(all.pdf_canvas_pages().expect("pages").len(), 3);
+    let second_page_text = all.pdf_canvas_page(1).expect("page").text().to_string();
+
+    let extracted = extract_pdf_pages(&original, &[1]).expect("extract page 2");
+    let document = Document::open(&extracted, FormatId::Pdf).expect("reopen");
+    assert_eq!(document.pdf_canvas_pages().expect("pages").len(), 1);
+    assert_eq!(
+        document.pdf_canvas_page(0).expect("page").text(),
+        second_page_text,
+        "the wrong page was kept"
+    );
+}
+
+#[test]
+fn extraction_is_a_source_order_set_selection() {
+    let original = fixture("titan-sample.pdf");
+    let source = Document::open(&original, FormatId::Pdf).expect("open");
+    let expected = [
+        source
+            .pdf_canvas_page(0)
+            .expect("page 1")
+            .text()
+            .to_string(),
+        source
+            .pdf_canvas_page(2)
+            .expect("page 3")
+            .text()
+            .to_string(),
+    ];
+
+    let extracted = extract_pdf_pages(&original, &[2, 0, 2]).expect("extract");
+    let reopened = Document::open(&extracted, FormatId::Pdf).expect("reopen");
+    let actual: Vec<String> = reopened
+        .pdf_canvas_pages()
+        .expect("pages")
+        .iter()
+        .map(|page| page.text().to_string())
+        .collect();
+    assert_eq!(actual, expected);
+}
+
+#[test]
+fn splitting_gives_one_file_per_page_and_loses_nothing() {
+    let original = fixture("titan-sample.pdf");
+    let whole = Document::open(&original, FormatId::Pdf).expect("open");
+    let expected: Vec<String> = whole
+        .pdf_canvas_pages()
+        .expect("pages")
+        .iter()
+        .map(|page| page.text().to_string())
+        .collect();
+
+    let parts = split_pdf_pages(&original).expect("split");
+    assert_eq!(parts.len(), expected.len());
+    for (index, part) in parts.iter().enumerate() {
+        let document = Document::open(part, FormatId::Pdf).expect("each part reopens");
+        assert_eq!(document.pdf_canvas_pages().expect("pages").len(), 1);
+        assert_eq!(
+            document.pdf_canvas_page(0).expect("page").text(),
+            expected[index],
+            "part {index} holds the wrong page"
+        );
+    }
+}
+
+#[test]
+fn extracting_asks_for_a_page_that_exists() {
+    let original = fixture("titan-sample.pdf");
+    assert!(
+        extract_pdf_pages(&original, &[]).is_err(),
+        "a PDF must keep at least one page"
+    );
+    let error = extract_pdf_pages(&original, &[9])
+        .expect_err("page 10 of a three-page document does not exist");
+    assert!(error.to_string().contains("3 pages"), "{error}");
+}
+
+#[test]
+fn extracting_inherits_the_refusals_that_guard_deletion() {
+    // Extraction deletes the pages it is not keeping, so a document where a
+    // deletion is refused refuses here too — and says the same thing, rather
+    // than inventing a second explanation for the same rule.
+    let error = extract_pdf_pages(&fixture("titan-dests.pdf"), &[0])
+        .expect_err("this document's catalogue may point at the removed page");
+    assert!(
+        error.to_string().contains("/Dests") || error.to_string().contains("destination"),
+        "the refusal should name the reason deletion is blocked: {error}"
+    );
+}
