@@ -1,7 +1,7 @@
-# one_pdf
+# OnePDF
 
-A PDF engine and editor, as a Rust library — and **OnePDF**, the Android app
-built on it in [`app/`](app/).
+An all-in-one PDF reader and editor: a Rust engine (`one_pdf`, at the root) and
+the Android app built on it ([`app/`](app/)).
 
 Lifted from [Titan](../titan)'s PDF layer — the object model, the readers, the
 editors, the render core they sit on, and the bridge surface over them — with
