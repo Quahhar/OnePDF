@@ -10,6 +10,7 @@
 /// flutter build appbundle \
 ///   --dart-define=REVENUECAT_ANDROID_KEY=goog_xxx \
 ///   --dart-define=ADMOB_INTERSTITIAL_ID=ca-app-pub-…/… \
+///   --dart-define=SENTRY_DSN=https://…@…ingest.sentry.io/… \
 ///   --dart-define=PRIVACY_POLICY_URL=https://… \
 ///   --dart-define=TERMS_URL=https://…
 /// ```
@@ -40,6 +41,12 @@ class Config {
   static const admobInterstitialId = String.fromEnvironment(
     'ADMOB_INTERSTITIAL_ID',
   );
+
+  /// Sentry's DSN, for crash reports.
+  ///
+  /// Empty means the app reports nothing at all — see `diagnostics.dart` for
+  /// what a configured build does and does not send.
+  static const sentryDsn = String.fromEnvironment('SENTRY_DSN');
 
   /// The published policy, and a default rather than a blank.
   ///

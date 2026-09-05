@@ -4,6 +4,8 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 
+import 'diagnostics.dart';
+
 import 'rust/api/document.dart' as doc;
 
 /// Work the app was holding when it stopped.
@@ -104,8 +106,10 @@ class Recovery extends ChangeNotifier {
         final snapshot = await _read(directory, id, entity);
         if (snapshot != null) found.add(snapshot);
       }
-    } catch (error) {
-      debugPrint('Recovery unreadable: $error');
+    } catch (error, stack) {
+      // A recovery system that fails silently is the worst kind: nobody finds
+      // out until an afternoon is already gone.
+      Diagnostics.record(StateError('Recovery unreadable: $error'), stack);
     }
     found.sort((a, b) => b.takenAt.compareTo(a.takenAt));
     _pending = found;
@@ -166,8 +170,10 @@ class Recovery extends ChangeNotifier {
       await File(
         '${directory.path}/$id.json',
       ).writeAsString(jsonEncode(record.toJson()), flush: true);
-    } catch (error) {
-      debugPrint('Recovery not written: $error');
+    } catch (error, stack) {
+      // A recovery system that fails silently is the worst kind: nobody finds
+      // out until an afternoon is already gone.
+      Diagnostics.record(StateError('Recovery not written: $error'), stack);
     }
   }
 
@@ -194,8 +200,10 @@ class Recovery extends ChangeNotifier {
         return null;
       }
       return bytes;
-    } catch (error) {
-      debugPrint('Recovery unreadable: $error');
+    } catch (error, stack) {
+      // A recovery system that fails silently is the worst kind: nobody finds
+      // out until an afternoon is already gone.
+      Diagnostics.record(StateError('Recovery unreadable: $error'), stack);
       return null;
     }
   }

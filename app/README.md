@@ -23,6 +23,7 @@ lib/
     billing.dart             RevenueCat entitlement state
     pro.dart                 What a subscription buys, and who may run it
     consent.dart             The UMP gate in front of every ad
+    diagnostics.dart         Crash reports, and what they may not carry
     ads.dart                 One interstitial format, free tier only
     rust/                    Generated — do not edit
     ui/
@@ -244,6 +245,7 @@ flutter build appbundle \
   --dart-define=REVENUECAT_ANDROID_KEY=goog_… \
   --dart-define=REVENUECAT_ENTITLEMENT=pro \
   --dart-define=ADMOB_INTERSTITIAL_ID=ca-app-pub-…/… \
+  --dart-define=SENTRY_DSN=https://…@…ingest.sentry.io/… \
   --dart-define=PRIVACY_POLICY_URL=https://… \
   --dart-define=TERMS_URL=https://… \
   --dart-define=SUPPORT_EMAIL=…
@@ -339,6 +341,31 @@ capped at `MaxAdContentRating.g`.
 
 Where a privacy options entry point is required, it appears in Settings as
 **Ad privacy**.
+
+## Crash reports
+
+`SENTRY_DSN` turns them on; without it nothing is initialised and nothing is
+sent. The whole of startup runs inside `Diagnostics.run`, so a crash while
+bringing the engine up is reported like any other.
+
+The app's claim is that a document never leaves the device, so what a crash
+report may carry is drawn to keep that true:
+
+| Setting | Why |
+|---|---|
+| `attachScreenshot = false` | It would photograph the open document |
+| view hierarchy left off | Same, for the widget tree — it is off by default and stays off |
+| `sendDefaultPii = false` | No device name, no IP |
+| `enableAutoSessionTracking = false` | That a crash happened is the point; how long someone read for is not |
+
+What is left is a stack trace, the device model and OS version, and the app
+version. **Send crash reports** in Settings turns it off, and `beforeSend`
+drops events the moment it does rather than at the next launch — the toggle is
+shown only in a build that has a DSN.
+
+`Diagnostics.record` is for failures the app catches and handles but should not
+have had to. `recovery.dart` uses it, because a snapshot that could not be
+written is invisible until somebody loses an afternoon to it.
 
 ## What a subscription buys
 

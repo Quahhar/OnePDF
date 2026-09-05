@@ -4,6 +4,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../billing.dart';
 import '../config.dart';
 import '../consent.dart';
+import '../diagnostics.dart';
 import '../pro.dart';
 import '../recents.dart';
 import '../recovery.dart';
@@ -97,6 +98,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ),
             ),
 
+            if (Diagnostics.configured)
+              SwitchListTile(
+                secondary: const Icon(Icons.bug_report_outlined),
+                title: const Text('Send crash reports'),
+                subtitle: const Text(
+                  'A stack trace, your device model and the app version, when '
+                  'something breaks. Never a screenshot and never any part of '
+                  'a document.',
+                ),
+                value: Diagnostics.enabled,
+                onChanged: (value) async {
+                  await Diagnostics.setEnabled(value);
+                  if (mounted) setState(() {});
+                },
+              ),
+
             if (Config.hasAds && Consent.privacyOptionsRequired)
               ListTile(
                 leading: const Icon(Icons.ads_click),
@@ -139,8 +156,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
               title: Text('OnePDF'),
               subtitle: Text(
                 'A PDF editor that does its work on your device. Documents are '
-                'read, edited and written locally — nothing is uploaded to '
-                'edit it.',
+                'read, edited and written locally, and no part of one is ever '
+                'uploaded — not to edit it, not to recover it, and not in a '
+                'crash report.',
               ),
             ),
             const ListTile(
