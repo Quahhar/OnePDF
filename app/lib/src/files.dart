@@ -1,6 +1,6 @@
-import 'dart:typed_data';
-
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 
 /// Platform file access. The host owns it entirely: Rust is handed bytes and
 /// hands bytes back, and never sees a path or a SAF `Uri`.
@@ -11,12 +11,19 @@ class PickedFile {
 }
 
 class Files {
+  static const _host = MethodChannel('one_pdf/host_files');
+  static const _hostEvents = EventChannel('one_pdf/host_files_events');
+
   static Future<PickedFile?> pickPdf() => _pickOne(const ['pdf']);
 
   static Future<PickedFile?> pickImage() =>
       _pickOne(const ['png', 'jpg', 'jpeg']);
 
   static Future<PickedFile?> pickFont() => _pickOne(const ['ttf', 'otf']);
+
+  /// The formats the engine can author a PDF from.
+  static Future<PickedFile?> pickText() =>
+      _pickOne(const ['txt', 'text', 'md', 'markdown']);
 
   static Future<List<PickedFile>> pickImages() =>
       _pick(const ['png', 'jpg', 'jpeg']);
@@ -39,14 +46,79 @@ class Files {
   /// Write bytes wherever the user chooses. Returns the location when the write
   /// happened and null when they cancelled — the caller must not clear the
   /// dirty flag on null.
-  static Future<String?> save(String fileName, Uint8List bytes) async {
+  ///
+  /// Defaults to a PDF because almost everything here is one; pages exported as
+  /// images are the exception, and a picker offering to save a PNG as `.pdf`
+  /// would be worse than one that asks.
+  static Future<String?> save(
+    String fileName,
+    Uint8List bytes, {
+    String mimeType = 'application/pdf',
+    String extension = 'pdf',
+  }) async {
     final uri = await FilePicker.saveFile(
       fileName: fileName,
       bytes: bytes,
-      mimeType: 'application/pdf',
+      mimeType: mimeType,
       type: FileType.custom,
-      allowedExtensions: const ['pdf'],
+      allowedExtensions: [extension],
     );
     return uri?.toString();
+  }
+
+  // ------------------------------------------------------- other apps' files
+
+  /// The document this launch was started with, if any.
+  ///
+  /// Someone tapping a PDF in Files or Gmail chose this app to open it; the
+  /// intent that carried it is read by `HostFilesChannel` and held until this
+  /// is called. Consumed once — a second call returns null.
+  static Future<PickedFile?> incoming() async {
+    try {
+      final result = await _host.invokeMapMethod<String, Object?>(
+        'takeIncoming',
+      );
+      return _asPickedFile(result);
+    } on PlatformException catch (error) {
+      debugPrint('Incoming document unavailable: ${error.message}');
+      return null;
+    } on MissingPluginException {
+      // Host-side channel, so it does not exist under `flutter test`.
+      return null;
+    }
+  }
+
+  /// Documents sent to a session that is already running.
+  static Stream<PickedFile> get incomingStream => _hostEvents
+      .receiveBroadcastStream()
+      .map((event) => _asPickedFile((event as Map?)?.cast<String, Object?>()))
+      .where((file) => file != null)
+      .cast<PickedFile>();
+
+  /// Hand a copy to another app through the system share sheet.
+  ///
+  /// A copy, deliberately: the file goes to a cache directory the host sweeps
+  /// daily, and what the user sends elsewhere is never the working document.
+  static Future<bool> share(String fileName, Uint8List bytes) async {
+    try {
+      final shared = await _host.invokeMethod<bool>('share', {
+        'fileName': fileName,
+        'bytes': bytes,
+      });
+      return shared ?? false;
+    } on PlatformException catch (error) {
+      debugPrint('Share failed: ${error.message}');
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
+  static PickedFile? _asPickedFile(Map<String, Object?>? map) {
+    if (map == null) return null;
+    final name = map['name'];
+    final bytes = map['bytes'];
+    if (name is! String || bytes is! Uint8List) return null;
+    return PickedFile(name, bytes);
   }
 }

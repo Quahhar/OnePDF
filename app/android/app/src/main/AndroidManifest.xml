@@ -5,9 +5,14 @@
     <uses-permission android:name="com.google.android.gms.permission.AD_ID"/>
 
     <application
-        android:label="OnePDF"
+        android:label="@string/app_name"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher">
+        android:icon="@mipmap/ic_launcher"
+        android:largeHeap="true">
+        <!-- largeHeap because an open document is held three times over: the
+             source bytes, the re-encode a render needs, and the page image
+             cache. The app still refuses documents past a ceiling of its own
+             (see home_screen.dart) rather than relying on this alone. -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -29,17 +34,45 @@
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
+            <!-- Tapping a PDF anywhere on the device — Files, Gmail, Drive,
+                 Chrome — is how most people open one, so it is how most people
+                 have to be able to open this. A filter that names only a MIME
+                 type matches the content: and file: schemes by default, which
+                 is every way a document actually arrives. -->
+            <intent-filter android:label="@string/app_name">
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:mimeType="application/pdf"/>
+            </intent-filter>
+            <!-- And "share to OnePDF" from anything holding one. -->
+            <intent-filter android:label="@string/app_name">
+                <action android:name="android.intent.action.SEND"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:mimeType="application/pdf"/>
+            </intent-filter>
         </activity>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
-        <!-- Replaced at build time with the real application id; the value
-             below is Google's public sample id, which serves test ads. -->
+        <!-- Supplied at build time from ADMOB_APP_ID or -PadmobAppId; see
+             android/app/build.gradle.kts. Falls back to Google's public
+             sample id, which serves test ads. -->
         <meta-data
             android:name="com.google.android.gms.ads.APPLICATION_ID"
-            android:value="ca-app-pub-3940256099942544~3347511713"/>
+            android:value="${admobAppId}"/>
+        <!-- Outgoing copies, for "Share a copy". Scoped to one cache directory
+             that HostFilesChannel sweeps daily; nothing else is exposed. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths"/>
+        </provider>
     </application>
     <!-- Required to query activities that can process text, see:
          https://developer.android.com/training/package-visibility and

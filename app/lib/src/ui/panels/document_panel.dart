@@ -5,8 +5,10 @@ import 'package:flutter/material.dart';
 import '../../files.dart';
 import '../../rust/api/document.dart' as doc;
 import '../../rust/api/pdf_canvas.dart' as pdf;
+import '../../pro.dart';
 import '../../session.dart';
 import '../common.dart';
+import '../paywall.dart';
 
 /// Document-wide decoration and clean-up: watermarks, headers and footers,
 /// page numbers, backgrounds, flattening and optimisation.
@@ -173,7 +175,11 @@ class _DocumentPanelState extends State<DocumentPanel> {
 
           const SectionHeader('Finishing'),
           ListTile(
-            leading: const Icon(Icons.compress),
+            leading: Badge(
+              isLabelVisible: Pro.locked(ProFeature.optimise),
+              label: const Text('PRO'),
+              child: const Icon(Icons.compress),
+            ),
             title: const Text('Optimise'),
             subtitle: const Text('Rebuild the file smaller, or keep the original'),
             onTap: _optimize,
@@ -183,6 +189,14 @@ class _DocumentPanelState extends State<DocumentPanel> {
             title: const Text('Flatten annotations and forms'),
             subtitle: const Text('Makes interactive objects part of the page'),
             onTap: _flatten,
+          ),
+          ListTile(
+            leading: const Icon(Icons.text_snippet_outlined),
+            title: const Text('Export the text'),
+            subtitle: const Text(
+              'What the pages say, as Markdown or plain text',
+            ),
+            onTap: _exportText,
           ),
         ],
       ),
@@ -255,6 +269,7 @@ class _DocumentPanelState extends State<DocumentPanel> {
   }
 
   Future<void> _optimize() async {
+    if (!await requirePro(context, ProFeature.optimise) || !mounted) return;
     final bytes = await widget.session.bytes();
     if (!mounted) return;
     final result = await guard(
@@ -286,6 +301,95 @@ class _DocumentPanelState extends State<DocumentPanel> {
       result.bytes,
       'Optimised: ${formatBytes(report.originalBytes)} → '
       '${formatBytes(report.optimizedBytes)}',
+    );
+  }
+
+  /// Pull the document's text out as Markdown or plain text.
+  ///
+  /// A page is a picture of a document; this is the document. The engine
+  /// carries both directions of the conversion, and a PDF whose text you cannot
+  /// get back out of it is a PDF you have to retype.
+  Future<void> _exportText() async {
+    final format = await showDialog<doc.TitanFormat>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: const Text('Export the text as'),
+        children: [
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(context, doc.TitanFormat.markdown),
+            child: const ListTile(
+              leading: Icon(Icons.notes),
+              title: Text('Markdown'),
+              subtitle: Text('Keeps headings and lists'),
+            ),
+          ),
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(context, doc.TitanFormat.plainText),
+            child: const ListTile(
+              leading: Icon(Icons.text_fields),
+              title: Text('Plain text'),
+              subtitle: Text('The words and nothing else'),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (format == null || !mounted) return;
+
+    final bytes = await widget.session.bytes();
+    if (!mounted) return;
+    final converted = await guard(
+      context,
+      () => doc.convertDocument(
+        bytes: bytes,
+        from: doc.TitanFormat.pdf,
+        to: format,
+      ),
+    );
+    if (converted == null || !mounted) return;
+
+    // A conversion is allowed to lose things, and has to say what it lost.
+    if (converted.notes.isNotEmpty) {
+      await showDialog<void>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('What the text could not carry'),
+          content: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final note in converted.notes)
+                  ListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.info_outline, size: 18),
+                    title: Text(note),
+                  ),
+              ],
+            ),
+          ),
+          actions: [
+            FilledButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Continue'),
+            ),
+          ],
+        ),
+      );
+      if (!mounted) return;
+    }
+
+    final markdown = format == doc.TitanFormat.markdown;
+    final stem = widget.session.fileName.replaceAll(
+      RegExp(r'\.pdf$', caseSensitive: false),
+      '',
+    );
+    await Files.save(
+      '$stem.${markdown ? "md" : "txt"}',
+      converted.bytes,
+      mimeType: markdown ? 'text/markdown' : 'text/plain',
+      extension: markdown ? 'md' : 'txt',
     );
   }
 

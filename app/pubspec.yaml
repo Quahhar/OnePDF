@@ -1,5 +1,5 @@
 name: one_pdf_editor
-description: "A new Flutter project."
+description: "OnePDF — a PDF reader and editor that does its work on the device."
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
@@ -42,9 +42,12 @@ dependencies:
   purchases_flutter: ^10.11.0
   url_launcher: ^6.3.2
   shared_preferences: ^2.5.5
+  path_provider: ^2.1.5
 
 dev_dependencies:
   flutter_test:
+    sdk: flutter
+  integration_test:
     sdk: flutter
 
   # The "flutter_lints" package below contains a set of recommended lints to

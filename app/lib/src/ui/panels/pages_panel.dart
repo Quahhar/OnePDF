@@ -5,8 +5,28 @@ import 'package:flutter/material.dart';
 import '../../files.dart';
 import '../../rust/api/document.dart' as doc;
 import '../../rust/api/pdf_canvas.dart' as pdf;
+import '../../pro.dart';
 import '../../session.dart';
 import '../common.dart';
+import '../paywall.dart';
+
+/// A menu row for one of the operations a subscription pays for, badged when
+/// it is not this user's yet. Still tappable: it opens the paywall, which
+/// explains itself better than a greyed-out row does.
+PopupMenuItem<String> _proItem(String value, String label) =>
+    PopupMenuItem<String>(
+      value: value,
+      child: Row(
+        children: [
+          Expanded(child: Text(label)),
+          if (Pro.locked(ProFeature.mergeSplit))
+            const Padding(
+              padding: EdgeInsets.only(left: 8),
+              child: Badge(label: Text('PRO')),
+            ),
+        ],
+      ),
+    );
 
 /// The page manager: rotate, resize, reorder, insert, delete, duplicate, crop,
 /// extract, split, import and merge.
@@ -43,12 +63,22 @@ class PagesPanel extends StatelessWidget {
             actions: [
               PopupMenuButton<String>(
                 onSelected: (value) => _documentAction(context, value),
-                itemBuilder: (context) => const [
-                  PopupMenuItem(value: 'insert', child: Text('Insert blank page')),
-                  PopupMenuItem(value: 'import', child: Text('Import pages from PDF…')),
-                  PopupMenuItem(value: 'merge', child: Text('Merge another PDF…')),
-                  PopupMenuItem(value: 'split', child: Text('Split into single pages')),
-                  PopupMenuItem(value: 'images', child: Text('Build PDF from images…')),
+                itemBuilder: (context) => [
+                  const PopupMenuItem(
+                    value: 'insert',
+                    child: Text('Insert blank page'),
+                  ),
+                  _proItem('import', 'Import pages from PDF…'),
+                  _proItem('merge', 'Merge another PDF…'),
+                  _proItem('split', 'Split into single pages'),
+                  const PopupMenuItem(
+                    value: 'images',
+                    child: Text('Build PDF from images…'),
+                  ),
+                  const PopupMenuItem(
+                    value: 'export',
+                    child: Text('Export pages as PNG…'),
+                  ),
                 ],
               ),
             ],
@@ -170,6 +200,8 @@ class PagesPanel extends StatelessWidget {
           await onReplaceBytes(result, 'Duplicated page ${index + 1}');
         }
       case 'extract':
+        if (!await requirePro(context, ProFeature.mergeSplit)) return;
+        if (!context.mounted) return;
         final bytes = await session.bytes();
         if (!context.mounted) return;
         final result = await guard(
@@ -183,6 +215,14 @@ class PagesPanel extends StatelessWidget {
   }
 
   Future<void> _documentAction(BuildContext context, String action) async {
+    // Combining documents and pulling pages out of them is what the
+    // subscription calls "Merge, split & extract"; the rest of this panel —
+    // rotating, reordering, deleting, cropping — is free.
+    const gated = {'import', 'merge', 'split'};
+    if (gated.contains(action)) {
+      if (!await requirePro(context, ProFeature.mergeSplit)) return;
+      if (!context.mounted) return;
+    }
     switch (action) {
       case 'insert':
         final size = await _promptSize(context, 595.28, 841.89);
@@ -257,6 +297,31 @@ class PagesPanel extends StatelessWidget {
         if (parts == null) return;
         for (var index = 0; index < parts.length; index++) {
           final saved = await Files.save('page-${index + 1}.pdf', parts[index]);
+          if (saved == null) break;
+        }
+      case 'export':
+        // Pages as pictures — for a slide, a chat, anywhere a PDF is the wrong
+        // thing to send. Rendered at 2×, which is a readable page on a phone
+        // screen without being a file nobody can email.
+        final source = await session.bytes();
+        if (!context.mounted) return;
+        final images = await guard(
+          context,
+          () => pdf.pdfPagesToImages(bytes: source, scale: 2),
+        );
+        if (images == null) return;
+        final stem = session.fileName.replaceAll(
+          RegExp(r'\.pdf$', caseSensitive: false),
+          '',
+        );
+        for (var index = 0; index < images.length; index++) {
+          final saved = await Files.save(
+            '$stem-${index + 1}.png',
+            images[index],
+            mimeType: 'image/png',
+            extension: 'png',
+          );
+          // Cancelling one is cancelling the export, not skipping a page.
           if (saved == null) break;
         }
       case 'images':
@@ -391,7 +456,7 @@ class _PageTile extends StatelessWidget {
                   const PopupMenuItem(value: 'resize', child: Text('Resize…')),
                   const PopupMenuItem(value: 'crop', child: Text('Crop…')),
                   const PopupMenuItem(value: 'duplicate', child: Text('Duplicate')),
-                  const PopupMenuItem(value: 'extract', child: Text('Extract to file')),
+                  _proItem('extract', 'Extract to file'),
                   if (index > 0)
                     const PopupMenuItem(value: 'up', child: Text('Move up')),
                   if (index < count - 1)

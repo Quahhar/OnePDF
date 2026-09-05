@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The launcher label, and the label on the two document intent filters,
+         so "Open with" names the app rather than the activity. -->
+    <string name="app_name">OnePDF</string>
+</resources>

@@ -53,11 +53,35 @@ class _OutlinePanelState extends State<OutlinePanel> {
                   },
                   trailing: PopupMenuButton<String>(
                     onSelected: (value) => _bookmarkAction(context, value, bookmark),
-                    itemBuilder: (context) => const [
-                      PopupMenuItem(value: 'rename', child: Text('Rename…')),
-                      PopupMenuItem(value: 'target', child: Text('Set page…')),
-                      PopupMenuItem(value: 'toggle', child: Text('Open/close')),
-                      PopupMenuItem(value: 'delete', child: Text('Delete')),
+                    itemBuilder: (context) => [
+                      const PopupMenuItem(
+                        value: 'rename',
+                        child: Text('Rename…'),
+                      ),
+                      const PopupMenuItem(
+                        value: 'target',
+                        child: Text('Set page…'),
+                      ),
+                      const PopupMenuItem(
+                        value: 'toggle',
+                        child: Text('Open/close'),
+                      ),
+                      // An outline whose entries cannot be moved is an outline
+                      // you have to delete and retype to reorder.
+                      if (bookmark.siblingIndex > 0)
+                        const PopupMenuItem(
+                          value: 'up',
+                          child: Text('Move up'),
+                        ),
+                      if (!_isLastSibling(bookmarks, bookmark))
+                        const PopupMenuItem(
+                          value: 'down',
+                          child: Text('Move down'),
+                        ),
+                      const PopupMenuItem(
+                        value: 'delete',
+                        child: Text('Delete'),
+                      ),
                     ],
                   ),
                 );
@@ -132,6 +156,20 @@ class _OutlinePanelState extends State<OutlinePanel> {
             open: !bookmark.open,
           ),
         );
+      case 'up':
+      case 'down':
+        // Among its own siblings only: promoting an entry to another level is
+        // a different gesture, and doing it by accident from a menu would be
+        // worse than not offering it.
+        guardSync(
+          context,
+          () => pdf.reorderPdfBookmark(
+            id: widget.session.id,
+            bookmarkId: bookmark.id,
+            parentId: bookmark.parentId,
+            siblingIndex: bookmark.siblingIndex + (action == 'up' ? -1 : 1),
+          ),
+        );
       case 'delete':
         guardSync(
           context,
@@ -166,19 +204,14 @@ class _OutlinePanelState extends State<OutlinePanel> {
                     final page = destination.pageIndex;
                     if (page != null) widget.onGoToPage(page);
                   },
-                  trailing: IconButton(
-                    icon: const Icon(Icons.delete_outline),
-                    onPressed: () {
-                      guardSync(
-                        context,
-                        () => pdf.deletePdfNamedDestination(
-                          id: widget.session.id,
-                          name: destination.name,
-                        ),
-                      );
-                      widget.session.invalidate();
-                      setState(() {});
-                    },
+                  trailing: PopupMenuButton<String>(
+                    onSelected: (value) =>
+                        _destinationAction(context, value, destination),
+                    itemBuilder: (context) => const [
+                      PopupMenuItem(value: 'rename', child: Text('Rename…')),
+                      PopupMenuItem(value: 'page', child: Text('Set page…')),
+                      PopupMenuItem(value: 'delete', child: Text('Delete')),
+                    ],
                   ),
                 );
               },
@@ -203,6 +236,70 @@ class _OutlinePanelState extends State<OutlinePanel> {
       ),
     );
   }
+
+  /// A named destination is referred to *by its name*, from links inside this
+  /// document and from URLs outside it, so renaming one is the engine's job
+  /// rather than a delete and an add — which would break every reference.
+  Future<void> _destinationAction(
+    BuildContext context,
+    String action,
+    pdf.TitanPdfNamedDestination destination,
+  ) async {
+    switch (action) {
+      case 'rename':
+        final name = await promptText(
+          context,
+          title: 'Rename destination',
+          initial: destination.name,
+        );
+        if (name == null || name.isEmpty || !context.mounted) return;
+        guardSync(
+          context,
+          () => pdf.renamePdfNamedDestination(
+            id: widget.session.id,
+            oldName: destination.name,
+            newName: name,
+          ),
+        );
+      case 'page':
+        final page = await promptText(
+          context,
+          title: 'Page number',
+          initial: '${(destination.pageIndex ?? 0) + 1}',
+          keyboardType: TextInputType.number,
+        );
+        final parsed = int.tryParse(page ?? '');
+        if (parsed == null || !context.mounted) return;
+        guardSync(
+          context,
+          () => pdf.setPdfNamedDestinationPage(
+            id: widget.session.id,
+            name: destination.name,
+            pageIndex: parsed - 1,
+          ),
+        );
+      case 'delete':
+        guardSync(
+          context,
+          () => pdf.deletePdfNamedDestination(
+            id: widget.session.id,
+            name: destination.name,
+          ),
+        );
+    }
+    widget.session.invalidate();
+    if (mounted) setState(() {});
+  }
+
+  /// Whether anything follows this bookmark under the same parent.
+  static bool _isLastSibling(
+    List<pdf.TitanPdfBookmark> all,
+    pdf.TitanPdfBookmark bookmark,
+  ) => !all.any(
+    (other) =>
+        other.parentId == bookmark.parentId &&
+        other.siblingIndex > bookmark.siblingIndex,
+  );
 
   static int _depth(List<pdf.TitanPdfBookmark> all, pdf.TitanPdfBookmark bookmark) {
     var depth = 0;

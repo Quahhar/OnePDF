@@ -19,6 +19,8 @@ class Billing extends ChangeNotifier {
   bool _configured = false;
   bool _pro = false;
   Offerings? _offerings;
+  bool _loadingOfferings = false;
+  String? _offeringsError;
 
   bool get configured => _configured;
 
@@ -28,8 +30,20 @@ class Billing extends ChangeNotifier {
 
   Offerings? get offerings => _offerings;
 
+  /// A fetch is in flight. The paywall shows a spinner for this and only this.
+  bool get loadingOfferings => _loadingOfferings;
+
+  /// Why the last fetch failed, if it did.
+  ///
+  /// The products come over the network, and a network fails. Recording the
+  /// reason is what lets the paywall offer a retry instead of spinning
+  /// forever on a request that is never coming back.
+  String? get offeringsError => _offeringsError;
+
   Future<void> init() async {
-    final key = Platform.isIOS ? Config.revenueCatIosKey : Config.revenueCatAndroidKey;
+    final key = Platform.isIOS
+        ? Config.revenueCatIosKey
+        : Config.revenueCatAndroidKey;
     if (key.isEmpty) return;
     try {
       await Purchases.setLogLevel(LogLevel.warn);
@@ -37,10 +51,35 @@ class Billing extends ChangeNotifier {
       _configured = true;
       Purchases.addCustomerInfoUpdateListener(_onCustomerInfo);
       _onCustomerInfo(await Purchases.getCustomerInfo());
-      _offerings = await Purchases.getOfferings();
       notifyListeners();
     } catch (error) {
       debugPrint('Billing unavailable: $error');
+      return;
+    }
+    // Deliberately after the state above is published: the offerings are for
+    // the paywall, and everything else — including whether this user is
+    // already a subscriber — must not wait on a product catalogue.
+    await refreshOfferings();
+  }
+
+  /// Fetch the product catalogue, recording failure rather than swallowing it.
+  Future<void> refreshOfferings() async {
+    if (!_configured || _loadingOfferings) return;
+    _loadingOfferings = true;
+    _offeringsError = null;
+    notifyListeners();
+    try {
+      _offerings = await Purchases.getOfferings();
+      if (_offerings?.current?.availablePackages.isEmpty ?? true) {
+        _offeringsError =
+            'No subscriptions are available for this account right now.';
+      }
+    } catch (error) {
+      _offeringsError = '$error';
+      debugPrint('Offerings unavailable: $error');
+    } finally {
+      _loadingOfferings = false;
+      notifyListeners();
     }
   }
 

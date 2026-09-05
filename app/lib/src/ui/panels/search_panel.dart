@@ -10,10 +10,25 @@ import '../common.dart';
 /// The engine's search is linear-time by construction: a user-supplied pattern
 /// cannot hang the editor through catastrophic backtracking.
 class SearchPanel extends StatefulWidget {
-  const SearchPanel({super.key, required this.session, required this.onGoToPage});
+  const SearchPanel({
+    super.key,
+    required this.session,
+    required this.onGoToPage,
+    this.onSearch,
+  });
 
   final PdfSession session;
   final ValueChanged<int> onGoToPage;
+
+  /// Hand the search up to the editor when this panel closes.
+  ///
+  /// The whole query, not just its text, and the offset stepping has reached:
+  /// this panel covers the page, so walking through matches one at a time
+  /// belongs to the bar the editor keeps above the document. Handing over the
+  /// cursor is what lets that bar carry on from here rather than start again.
+  /// An empty pattern clears it.
+  final void Function(text.TitanSearchQuery query, int cursor, int count)?
+  onSearch;
 
   @override
   State<SearchPanel> createState() => _SearchPanelState();
@@ -37,6 +52,7 @@ class _SearchPanelState extends State<SearchPanel> {
 
   void _run() {
     if (_query.text.isEmpty) {
+      widget.onSearch?.call(_search, 0, 0);
       setState(() {
         _matches = const [];
         _count = 0;
@@ -59,6 +75,9 @@ class _SearchPanelState extends State<SearchPanel> {
       _matches = matches ?? const [];
       _count = count ?? 0;
     });
+    // Running a search is as deliberate as tapping one of its results, so the
+    // marks survive this panel closing either way.
+    widget.onSearch?.call(_search, 0, count ?? 0);
   }
 
   /// Which page an offset falls on, using each page's text range.
@@ -144,10 +163,20 @@ class _SearchPanelState extends State<SearchPanel> {
           ),
           if (_query.text.isNotEmpty)
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Text('$_count matches'),
+              padding: const EdgeInsets.fromLTRB(16, 0, 8, 0),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      _count == 1 ? '1 match' : '$_count matches',
+                    ),
+                  ),
+                  if (_count > 0)
+                    const Text(
+                      'Tap one, then step with the arrows over the page',
+                      style: TextStyle(fontSize: 11),
+                    ),
+                ],
               ),
             ),
           const Divider(),
@@ -172,6 +201,7 @@ class _SearchPanelState extends State<SearchPanel> {
                           overflow: TextOverflow.ellipsis,
                         ),
                         onTap: () {
+                          widget.onSearch?.call(_search, match.end, _count);
                           widget.onGoToPage(page);
                           Navigator.pop(context);
                         },

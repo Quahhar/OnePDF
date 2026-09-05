@@ -290,6 +290,9 @@ class Inspector extends StatelessWidget {
       // --------------------------------------------------------------- image
       if (element.kind == pdf.TitanPdfCanvasElementKind.image) ...[
         const SectionHeader('Image'),
+        // The file's own pixels rather than a rasterisation of the page, so
+        // showing which picture is selected costs no page render.
+        _ImagePreview(session: session, elementId: element.id),
         ListTile(
           leading: const Icon(Icons.photo_size_select_large),
           title: const Text('Replace picture'),
@@ -449,27 +452,133 @@ class Inspector extends StatelessWidget {
                     ? 'Page ${element.linkTarget!.pageIndex! + 1}'
                     : element.linkTarget!.namedDestination ?? '—'),
           ),
+          subtitle: const Text('Tap to point it somewhere else'),
           trailing: const Icon(Icons.edit_outlined),
-          onTap: () async {
-            final url = await promptText(
-              context,
-              title: 'Link URL',
-              initial: element.linkTarget!.url ?? '',
-              hint: 'https://…',
-            );
-            if (url == null || url.isEmpty || !context.mounted) return;
-            _apply(
-              context,
-              () => pdf.setPdfCanvasLinkUrl(
-                id: session.id,
-                elementId: element.id,
-                url: url,
-              ),
-            );
-          },
+          // A link could only ever be repointed at a URL, so a link into the
+          // document could be created and then never corrected. All three
+          // kinds of target the engine understands are editable here.
+          onTap: () => _editLinkTarget(context, element),
         ),
       ],
     ];
+  }
+
+  /// Repoint a link: a web address, a page of this document, or one of its
+  /// named destinations.
+  Future<void> _editLinkTarget(
+    BuildContext context,
+    pdf.TitanPdfCanvasElement element,
+  ) async {
+    final destinations = pdf.pdfNamedDestinations(id: session.id);
+    final kind = await showDialog<String>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: const Text('Link to'),
+        children: [
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(context, 'url'),
+            child: const ListTile(
+              leading: Icon(Icons.link),
+              title: Text('A web address'),
+            ),
+          ),
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(context, 'page'),
+            child: const ListTile(
+              leading: Icon(Icons.menu_book_outlined),
+              title: Text('A page in this document'),
+            ),
+          ),
+          // Only offered when there is something to point at: a destination
+          // picker with nothing in it explains nothing.
+          if (destinations.isNotEmpty)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(context, 'destination'),
+              child: const ListTile(
+                leading: Icon(Icons.place_outlined),
+                title: Text('A named destination'),
+              ),
+            ),
+        ],
+      ),
+    );
+    if (kind == null || !context.mounted) return;
+
+    switch (kind) {
+      case 'url':
+        final url = await promptText(
+          context,
+          title: 'Link URL',
+          initial: element.linkTarget?.url ?? '',
+          hint: 'https://…',
+        );
+        if (url == null || url.isEmpty || !context.mounted) return;
+        _apply(
+          context,
+          () => pdf.setPdfCanvasLinkUrl(
+            id: session.id,
+            elementId: element.id,
+            url: url,
+          ),
+        );
+
+      case 'page':
+        final pageCount = pdf.pdfCanvasPageCount(id: session.id);
+        final answer = await promptText(
+          context,
+          title: 'Link to page',
+          initial: '${(element.linkTarget?.pageIndex ?? 0) + 1}',
+          hint: '1 – $pageCount',
+          keyboardType: TextInputType.number,
+        );
+        final target = int.tryParse(answer?.trim() ?? '');
+        if (target == null ||
+            target < 1 ||
+            target > pageCount ||
+            !context.mounted) {
+          return;
+        }
+        _apply(
+          context,
+          () => pdf.setPdfCanvasLinkPage(
+            id: session.id,
+            elementId: element.id,
+            targetPageIndex: target - 1,
+          ),
+        );
+
+      case 'destination':
+        final chosen = await showDialog<String>(
+          context: context,
+          builder: (context) => SimpleDialog(
+            title: const Text('Named destination'),
+            children: [
+              for (final destination in destinations)
+                SimpleDialogOption(
+                  onPressed: () => Navigator.pop(context, destination.name),
+                  child: ListTile(
+                    leading: const Icon(Icons.place_outlined),
+                    title: Text(destination.name),
+                    subtitle: Text(
+                      destination.pageIndex == null
+                          ? 'unresolved'
+                          : 'Page ${destination.pageIndex! + 1}',
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        );
+        if (chosen == null || !context.mounted) return;
+        _apply(
+          context,
+          () => pdf.setPdfCanvasLinkNamedDestination(
+            id: session.id,
+            elementId: element.id,
+            name: chosen,
+          ),
+        );
+    }
   }
 
   Future<String?> _offerFont(BuildContext context) async {
@@ -728,6 +837,59 @@ class _MaskPicker extends StatelessWidget {
             DropdownMenuItem(value: option, child: Text(option.name)),
         ],
       ),
+    );
+  }
+}
+
+/// The selected picture, drawn from the image the file actually stores.
+class _ImagePreview extends StatelessWidget {
+  const _ImagePreview({required this.session, required this.elementId});
+
+  final PdfSession session;
+  final int elementId;
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<pdf.TitanPdfCanvasImagePreview>(
+      // Async because a Flate-stored image is inflated and re-encoded, which is
+      // real work on a photograph.
+      future: pdf.pdfCanvasImagePreview(id: session.id, elementId: elementId),
+      builder: (context, snapshot) {
+        if (snapshot.hasError || !snapshot.hasData) {
+          return const SizedBox(height: 4);
+        }
+        final preview = snapshot.data!;
+        return Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 160),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: Image.memory(
+                    preview.bytes,
+                    fit: BoxFit.contain,
+                    alignment: Alignment.centerLeft,
+                    // Decoded to roughly what the panel shows rather than to
+                    // the photograph's natural size, which on a scan is tens of
+                    // megabytes of bitmap for a thumbnail.
+                    cacheHeight: 320,
+                    errorBuilder: (context, _, _) => const SizedBox.shrink(),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                '${preview.format.toUpperCase()} · '
+                '${preview.widthPixels}\u00d7${preview.heightPixels}',
+                style: Theme.of(context).textTheme.labelSmall,
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 }

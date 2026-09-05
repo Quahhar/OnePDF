@@ -42,8 +42,19 @@ class PdfSession extends ChangeNotifier {
   BigInt _bytesRevision;
 
   final Map<int, pdf.TitanPdfCanvasPage> _pages = {};
+
+  /// Rendered pages, oldest first — Dart's maps keep insertion order, which is
+  /// what makes the eviction below least-recently-added rather than arbitrary.
   final Map<String, Uint8List> _renders = {};
+  int _renderBytes = 0;
   int? _pageCount;
+
+  /// How much drawn page the cache may hold.
+  ///
+  /// A count is the wrong unit now that the reader redraws for the zoom level:
+  /// twenty-four thumbnails and twenty-four A4 pages at 4× differ by two orders
+  /// of magnitude, and only one of those fits in a phone's heap.
+  static const _maxRenderBytes = 48 * 1024 * 1024;
 
   bool canUndo = false;
   bool canRedo = false;
@@ -63,6 +74,14 @@ class PdfSession extends ChangeNotifier {
   /// object on it with real geometry.
   pdf.TitanPdfCanvasPage page(int index) =>
       _pages[index] ??= pdf.pdfCanvasPage(id: id, pageIndex: index);
+
+  /// The same page, but only if it has already been read.
+  ///
+  /// [page] is a synchronous call across the bridge that parses a page's
+  /// geometry, which is the right price for a page about to be drawn and the
+  /// wrong one paid five hundred times to lay out a scroll bar. A caller that
+  /// is estimating gets what is already known and nothing more.
+  pdf.TitanPdfCanvasPage? cachedPage(int index) => _pages[index];
 
   /// The current bytes, re-encoded only when the document has actually moved.
   ///
@@ -89,9 +108,21 @@ class PdfSession extends ChangeNotifier {
       pageIndex: pageIndex,
       scale: scale,
     );
-    // Keep the cache from growing without bound on a long document.
-    if (_renders.length > 24) _renders.clear();
-    return _renders[key] = png;
+    _remember(key, png);
+    return png;
+  }
+
+  /// Add a render, evicting the oldest until the cache is back under its
+  /// ceiling. A single render larger than the whole budget is handed back but
+  /// not kept — caching it would evict everything else to hold one page.
+  void _remember(String key, Uint8List png) {
+    if (png.length > _maxRenderBytes) return;
+    while (_renders.isNotEmpty && _renderBytes + png.length > _maxRenderBytes) {
+      final oldest = _renders.keys.first;
+      _renderBytes -= _renders.remove(oldest)!.length;
+    }
+    _renders[key] = png;
+    _renderBytes += png.length;
   }
 
   // ---------------------------------------------------------------- editing
@@ -120,6 +151,7 @@ class PdfSession extends ChangeNotifier {
   void invalidate() {
     _pages.clear();
     _renders.clear();
+    _renderBytes = 0;
     _pageCount = null;
     notifyListeners();
   }

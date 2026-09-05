@@ -250,3 +250,24 @@ String formatBytes(BigInt bytes) {
   if (value < 1024 * 1024) return '${(value / 1024).toStringAsFixed(1)} KB';
   return '${(value / (1024 * 1024)).toStringAsFixed(2)} MB';
 }
+
+/// The same, for the sizes that come from the host rather than the engine.
+String formatByteCount(int bytes) => formatBytes(BigInt.from(bytes));
+
+/// How long ago, in the roughest terms that are still useful.
+///
+/// A recents list is read to find one row among a dozen, and "yesterday" does
+/// that better than a timestamp does.
+String formatWhen(DateTime moment) {
+  final elapsed = DateTime.now().difference(moment);
+  if (elapsed.inMinutes < 1) return 'just now';
+  if (elapsed.inMinutes < 60) return '${elapsed.inMinutes} min ago';
+  if (elapsed.inHours < 24) {
+    return '${elapsed.inHours} hour${elapsed.inHours == 1 ? "" : "s"} ago';
+  }
+  if (elapsed.inDays == 1) return 'yesterday';
+  if (elapsed.inDays < 7) return '${elapsed.inDays} days ago';
+  return '${moment.year}-${_two(moment.month)}-${_two(moment.day)}';
+}
+
+String _two(int value) => value.toString().padLeft(2, '0');

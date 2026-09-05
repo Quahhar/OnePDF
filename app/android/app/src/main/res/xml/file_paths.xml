@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What the FileProvider is allowed to hand out.
+     One directory, inside the cache, holding only copies the user asked to
+     share. The documents themselves never leave app-private storage. -->
+<paths>
+    <cache-path name="shared" path="shared/"/>
+</paths>

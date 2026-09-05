@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -16,6 +17,32 @@ class PageGesture {
   final List<List<Offset>> strokes;
 }
 
+/// One form field's widget on this page, ready to draw over it.
+///
+/// A form is a thing you see on the page, not a list in a drawer: the fields
+/// are shaded where they actually sit, the way every desktop PDF tool has
+/// taught people to expect, and tapping one fills it.
+class FormBox {
+  const FormBox({
+    required this.fieldId,
+    required this.rect,
+    required this.kind,
+    required this.readOnly,
+    required this.required_,
+    required this.filled,
+  });
+
+  final int fieldId;
+  final Rect rect;
+  final pdf.TitanPdfFormFieldKind kind;
+  final bool readOnly;
+  final bool required_;
+  final bool filled;
+}
+
+/// Which corner of the selection a resize drag has hold of.
+enum _Handle { topLeft, topRight, bottomLeft, bottomRight }
+
 /// One page: the engine's rasterisation, the objects on it, and the gestures
 /// that edit them.
 ///
@@ -30,10 +57,14 @@ class PageCanvas extends StatefulWidget {
     required this.tool,
     required this.selection,
     required this.showOutlines,
+    required this.formBoxes,
+    required this.showFormFields,
     required this.onSelectionChanged,
     required this.onGesture,
     required this.onMove,
+    required this.onResize,
     required this.onReplaceText,
+    required this.onFormFieldTap,
   });
 
   final PdfSession session;
@@ -41,14 +72,25 @@ class PageCanvas extends StatefulWidget {
   final Tool tool;
   final Set<int> selection;
   final bool showOutlines;
+
+  /// The form fields sitting on this page.
+  final List<FormBox> formBoxes;
+  final bool showFormFields;
+
   final ValueChanged<Set<int>> onSelectionChanged;
   final void Function(Tool tool, PageGesture gesture) onGesture;
 
   /// A finished drag of the current selection, in page points.
   final void Function(Offset delta) onMove;
 
+  /// A finished resize of the current selection, in page points.
+  final void Function(pdf.TitanPdfCanvasBounds bounds) onResize;
+
   /// Text edited in place on the page.
   final void Function(int elementId, String text) onReplaceText;
+
+  /// A tap on a form field's box.
+  final void Function(int fieldId) onFormFieldTap;
 
   @override
   State<PageCanvas> createState() => _PageCanvasState();
@@ -57,10 +99,19 @@ class PageCanvas extends StatefulWidget {
 class _PageCanvasState extends State<PageCanvas> {
   static const _renderScale = 2.0;
 
+  /// How close a touch has to land to a corner to grab it, in device pixels.
+  static const _handleTouchSlop = 22.0;
+
   Rect? _draft;
   Offset? _dragStart;
   Offset? _dragNow;
   bool _movingSelection = false;
+  _Handle? _resizing;
+
+  /// The selection's bounds when a move or resize began, so the preview is
+  /// derived from where the drag started rather than accumulated per frame.
+  Rect? _resizeOrigin;
+
   final List<List<Offset>> _strokes = [];
   List<Offset> _polygon = [];
 
@@ -77,6 +128,105 @@ class _PageCanvasState extends State<PageCanvas> {
     _editController.dispose();
     _editFocus.dispose();
     super.dispose();
+  }
+
+  /// The union of everything selected — what the handles are drawn on and what
+  /// a resize rewrites.
+  Rect? get _selectionBounds {
+    Rect? union;
+    for (final element in _page.elements) {
+      if (!widget.selection.contains(element.id)) continue;
+      final bounds = element.bounds;
+      final rect = Rect.fromLTWH(
+        bounds.left,
+        bounds.top,
+        bounds.width,
+        bounds.height,
+      );
+      union = union == null ? rect : union.expandToInclude(rect);
+    }
+    return union;
+  }
+
+  /// Live delta of an in-progress move, in points.
+  Offset get _moveDelta =>
+      _movingSelection && _dragStart != null && _dragNow != null
+      ? _dragNow! - _dragStart!
+      : Offset.zero;
+
+  /// The rectangle a resize is currently proposing.
+  Rect? get _resizePreview {
+    final origin = _resizeOrigin;
+    final handle = _resizing;
+    final now = _dragNow;
+    if (origin == null || handle == null || now == null) return null;
+    return _applyHandle(origin, handle, now);
+  }
+
+  static Rect _applyHandle(Rect origin, _Handle handle, Offset to) {
+    var (left, top, right, bottom) = (
+      origin.left,
+      origin.top,
+      origin.right,
+      origin.bottom,
+    );
+    switch (handle) {
+      case _Handle.topLeft:
+        left = to.dx;
+        top = to.dy;
+      case _Handle.topRight:
+        right = to.dx;
+        top = to.dy;
+      case _Handle.bottomLeft:
+        left = to.dx;
+        bottom = to.dy;
+      case _Handle.bottomRight:
+        right = to.dx;
+        bottom = to.dy;
+    }
+    // A drag past the opposite corner flips the rectangle rather than
+    // inverting it: an element with negative width is not a thing the engine
+    // should ever be handed.
+    return Rect.fromLTRB(
+      left < right ? left : right,
+      top < bottom ? top : bottom,
+      left < right ? right : left,
+      top < bottom ? bottom : top,
+    );
+  }
+
+  _Handle? _handleAt(Offset at) {
+    final bounds = _selectionBounds;
+    if (bounds == null) return null;
+    // A fingertip's worth of slop, but never more than a third of the box.
+    // On a small run — a word of body text is a few points tall — four
+    // untrimmed handle zones overlap in the middle and there is no interior
+    // left to grab, so every drag would resize something the user was trying
+    // to move. Below that size the handles get harder to hit, which is the
+    // right way round: moving is the common act, and the inspector resizes.
+    final slop = math.min(
+      _handleTouchSlop / _factor,
+      math.min(bounds.width, bounds.height) / 3,
+    );
+    final corners = {
+      _Handle.topLeft: bounds.topLeft,
+      _Handle.topRight: bounds.topRight,
+      _Handle.bottomLeft: bounds.bottomLeft,
+      _Handle.bottomRight: bounds.bottomRight,
+    };
+    for (final entry in corners.entries) {
+      if ((entry.value - at).distance <= slop) return entry.key;
+    }
+    return null;
+  }
+
+  FormBox? _formBoxAt(Offset at) {
+    if (!widget.showFormFields) return null;
+    for (final box in widget.formBoxes) {
+      if (box.readOnly) continue;
+      if (box.rect.inflate(2).contains(at)) return box;
+    }
+    return null;
   }
 
   /// Open the in-place editor over a text object. Double-tapping text is how
@@ -114,9 +264,17 @@ class _PageCanvasState extends State<PageCanvas> {
     _dragStart = at;
     _dragNow = at;
     if (widget.tool == Tool.select) {
-      _movingSelection =
-          widget.selection.isNotEmpty && _hitSelection(at) != null;
-      if (!_movingSelection) _draft = Rect.fromPoints(at, at);
+      // A corner beats the body: the handles sit on the selection's edge, and
+      // grabbing one has to mean resize even though the body is also under it.
+      final handle = _handleAt(at);
+      if (handle != null) {
+        _resizing = handle;
+        _resizeOrigin = _selectionBounds;
+      } else {
+        _movingSelection =
+            widget.selection.isNotEmpty && _hitSelection(at) != null;
+        if (!_movingSelection) _draft = Rect.fromPoints(at, at);
+      }
     } else if (widget.tool == Tool.ink) {
       _strokes.add([at]);
     } else if (widget.tool.isDragRectangle) {
@@ -131,7 +289,10 @@ class _PageCanvasState extends State<PageCanvas> {
       _dragNow = at;
       if (widget.tool == Tool.ink && _strokes.isNotEmpty) {
         _strokes.last.add(at);
-      } else if (!_movingSelection && _dragStart != null) {
+      } else if (_resizing != null || _movingSelection) {
+        // Both are previewed by the painter from _dragStart/_dragNow; there is
+        // no draft rectangle to keep up to date.
+      } else if (_dragStart != null) {
         _draft = Rect.fromPoints(_dragStart!, at);
       }
     });
@@ -141,10 +302,17 @@ class _PageCanvasState extends State<PageCanvas> {
     final start = _dragStart;
     final end = _dragNow;
     final draft = _draft;
+    final resizeTo = _resizePreview;
+    final wasResizing = _resizing != null;
+    final wasMoving = _movingSelection;
+
     setState(() {
       _draft = null;
       _dragStart = null;
       _dragNow = null;
+      _resizing = null;
+      _resizeOrigin = null;
+      _movingSelection = false;
     });
 
     if (widget.tool == Tool.ink) {
@@ -156,8 +324,13 @@ class _PageCanvasState extends State<PageCanvas> {
     }
     if (start == null || end == null) return;
 
-    if (_movingSelection) {
-      _movingSelection = false;
+    if (wasResizing) {
+      if (resizeTo != null && resizeTo.width > 1 && resizeTo.height > 1) {
+        widget.onResize(_bounds(resizeTo));
+      }
+      return;
+    }
+    if (wasMoving) {
       widget.onMove(end - start);
       return;
     }
@@ -189,6 +362,16 @@ class _PageCanvasState extends State<PageCanvas> {
       return;
     }
     if (widget.tool != Tool.select) return;
+
+    // A form field on the page answers before the objects underneath it. The
+    // box is the affordance; anything else makes filling a form a hunt through
+    // a side panel.
+    final box = _formBoxAt(at);
+    if (box != null) {
+      widget.onFormFieldTap(box.fieldId);
+      return;
+    }
+
     final hits = pdf.pdfCanvasHitTest(
       id: widget.session.id,
       pageIndex: widget.pageIndex,
@@ -305,6 +488,12 @@ class _PageCanvasState extends State<PageCanvas> {
                         strokes: _strokes,
                         polygon: _polygon,
                         accent: Theme.of(context).colorScheme.primary,
+                        moveDelta: _moveDelta,
+                        resizePreview: _resizePreview,
+                        selectionBounds: _selectionBounds,
+                        formBoxes: widget.showFormFields
+                            ? widget.formBoxes
+                            : const [],
                       ),
                     ),
                     if (_editing != null) _inlineEditor(_editing!),
@@ -374,6 +563,21 @@ class _PageImage extends StatelessWidget {
   }
 }
 
+/// The form-field palette.
+///
+/// A wash rather than a fill, so the field's own printed rule and any value
+/// already in it stay readable underneath. Required and read-only are told
+/// apart by their edge, not by their fill, which keeps a dense form from
+/// turning into a colour chart.
+class _FormPalette {
+  static const fill = Color(0x242F6EA5);
+  static const filledFill = Color(0x142F6EA5);
+  static const border = Color(0xB32F6EA5);
+  static const requiredBorder = Color(0xC7C1492F);
+  static const readOnly = Color(0x2E7A8494);
+  static const readOnlyBorder = Color(0x6E7A8494);
+}
+
 class _OverlayPainter extends CustomPainter {
   _OverlayPainter({
     required this.page,
@@ -384,6 +588,10 @@ class _OverlayPainter extends CustomPainter {
     required this.strokes,
     required this.polygon,
     required this.accent,
+    required this.moveDelta,
+    required this.resizePreview,
+    required this.selectionBounds,
+    required this.formBoxes,
   });
 
   final pdf.TitanPdfCanvasPage page;
@@ -394,10 +602,16 @@ class _OverlayPainter extends CustomPainter {
   final List<List<Offset>> strokes;
   final List<Offset> polygon;
   final Color accent;
+  final Offset moveDelta;
+  final Rect? resizePreview;
+  final Rect? selectionBounds;
+  final List<FormBox> formBoxes;
 
   @override
   void paint(Canvas canvas, Size size) {
     canvas.scale(factor);
+
+    _paintFormBoxes(canvas);
 
     if (showOutlines) {
       final outline = Paint()
@@ -414,20 +628,19 @@ class _OverlayPainter extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2 / factor
       ..color = accent;
-    final handle = Paint()..color = accent;
+
+    // A drag is shown where it will land, not where it started: the selection
+    // is drawn translated by the live delta, so the page answers the finger
+    // instead of jumping when it lifts.
+    canvas.save();
+    if (moveDelta != Offset.zero) canvas.translate(moveDelta.dx, moveDelta.dy);
     for (final element in page.elements) {
       if (!selection.contains(element.id)) continue;
       _drawElement(canvas, element, selected);
-      final bounds = element.bounds;
-      for (final corner in [
-        Offset(bounds.left, bounds.top),
-        Offset(bounds.left + bounds.width, bounds.top),
-        Offset(bounds.left, bounds.top + bounds.height),
-        Offset(bounds.left + bounds.width, bounds.top + bounds.height),
-      ]) {
-        canvas.drawCircle(corner, 4 / factor, handle);
-      }
     }
+    canvas.restore();
+
+    _paintHandles(canvas);
 
     final draftPaint = Paint()
       ..style = PaintingStyle.stroke
@@ -456,8 +669,71 @@ class _OverlayPainter extends CustomPainter {
       }
       canvas.drawPath(path, inkPaint);
       for (final point in polygon) {
-        canvas.drawCircle(point, 3 / factor, handle);
+        canvas.drawCircle(point, 3 / factor, handleFill);
       }
+    }
+  }
+
+  Paint get handleFill => Paint()..color = accent;
+
+  void _paintFormBoxes(Canvas canvas) {
+    for (final box in formBoxes) {
+      final fill = Paint()
+        ..style = PaintingStyle.fill
+        ..color = box.readOnly
+            ? _FormPalette.readOnly
+            : box.filled
+            ? _FormPalette.filledFill
+            : _FormPalette.fill;
+      final edge = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1 / factor
+        ..color = box.readOnly
+            ? _FormPalette.readOnlyBorder
+            : box.required_
+            ? _FormPalette.requiredBorder
+            : _FormPalette.border;
+      final rect = RRect.fromRectAndRadius(
+        box.rect,
+        Radius.circular(1.5 / factor),
+      );
+      canvas.drawRRect(rect, fill);
+      canvas.drawRRect(rect, edge);
+    }
+  }
+
+  /// Corner handles, drawn only when a resize can actually act on them: one
+  /// selection, not mid-move, and a box big enough that the handles are not
+  /// larger than the thing they resize.
+  void _paintHandles(Canvas canvas) {
+    final bounds = resizePreview ?? selectionBounds;
+    if (bounds == null || selection.isEmpty) return;
+    if (moveDelta != Offset.zero) return;
+
+    if (resizePreview != null) {
+      canvas.drawRect(
+        bounds,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.5 / factor
+          ..color = accent,
+      );
+    }
+
+    final radius = 4.5 / factor;
+    final fill = Paint()..color = Colors.white;
+    final edge = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.5 / factor
+      ..color = accent;
+    for (final corner in [
+      bounds.topLeft,
+      bounds.topRight,
+      bounds.bottomLeft,
+      bounds.bottomRight,
+    ]) {
+      canvas.drawCircle(corner, radius, fill);
+      canvas.drawCircle(corner, radius, edge);
     }
   }
 
@@ -491,6 +767,10 @@ class _OverlayPainter extends CustomPainter {
       old.selection != selection ||
       old.showOutlines != showOutlines ||
       old.draft != draft ||
+      old.moveDelta != moveDelta ||
+      old.resizePreview != resizePreview ||
+      old.selectionBounds != selectionBounds ||
+      old.formBoxes != formBoxes ||
       old.strokes.length != strokes.length ||
       old.polygon.length != polygon.length;
 }

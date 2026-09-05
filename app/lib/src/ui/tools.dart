@@ -51,3 +51,39 @@ enum Tool {
 
   bool get isTap => this == Tool.note;
 }
+
+/// The families the tool rail is divided into.
+///
+/// Named for what someone is trying to do rather than for what the objects
+/// are: "comment" is a task, "annotation" is an implementation detail.
+enum ToolGroup {
+  comment('Comment', Icons.comment_outlined, [
+    Tool.highlight,
+    Tool.underline,
+    Tool.strikeOut,
+    Tool.squiggly,
+    Tool.note,
+    Tool.textBox,
+  ]),
+  draw('Draw', Icons.gesture, [
+    Tool.ink,
+    Tool.rectangle,
+    Tool.ellipse,
+    Tool.line,
+    Tool.arrow,
+    Tool.polygon,
+  ]),
+  insert('Insert', Icons.add_box_outlined, [
+    Tool.text,
+    Tool.image,
+    Tool.link,
+    Tool.stamp,
+  ]),
+  protect('Protect', Icons.shield_outlined, [Tool.redact]);
+
+  const ToolGroup(this.label, this.icon, this.tools);
+
+  final String label;
+  final IconData icon;
+  final List<Tool> tools;
+}

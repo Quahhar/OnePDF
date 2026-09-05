@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'src/ads.dart';
@@ -11,10 +13,15 @@ Future<void> main() async {
   // The engine first: nothing in the UI can run without it.
   await RustLib.init();
 
-  // Both of these degrade to nothing when their keys are not configured, so a
-  // build without them is a complete editor rather than a broken one.
+  // Billing decides what the first screen may offer, so it is worth the wait.
+  // It degrades to "nothing is for sale" when no key is configured, which
+  // makes the app a complete editor rather than a broken one.
   await Billing.instance.init();
-  await Ads.init();
+
+  // Ads are not. Starting the ad stack means a consent lookup over the
+  // network, and no part of opening a document depends on the answer — so it
+  // runs behind the first frame, and the app is usable while it does.
+  unawaited(Ads.start());
 
   runApp(const OnePdfApp());
 }
