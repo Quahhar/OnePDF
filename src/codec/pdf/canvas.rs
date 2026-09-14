@@ -20,6 +20,7 @@ use super::annot::{
 use super::content::{parse_content, Operation};
 use super::document::PdfDocument;
 use super::embed::EmbeddedFont;
+use super::fontset::{FontSet, Hint};
 use super::image::{decode_canvas_image, solid_color_image, CanvasImage};
 use super::navigation::{PdfBookmark, PdfNamedDestination, PdfNavigation};
 use super::object::{Dictionary, Object, ObjectId};
@@ -582,6 +583,12 @@ pub struct PdfCanvasElement {
     /// document. A form drawn in several places has no addressable source at
     /// all, because rewriting its bytes would change every other use.
     pub(crate) source_stream: Option<ObjectId>,
+    /// How far this run's glyphs lean, as the tangent of the slant.
+    ///
+    /// A producer with no italic face slants an upright one instead, so this
+    /// is the only record that a sentence was italic. Rewriting a block keeps
+    /// it, and everything Titan draws itself leaves it at zero.
+    pub(crate) skew: f64,
 }
 
 /// One page in the editable canvas.
@@ -627,6 +634,10 @@ pub struct PdfCanvasPage {
     /// be replaceable, which is why a page carrying `/PieceInfo` can still be
     /// highlighted.
     pub(crate) annotation_refusal: Option<String>,
+    /// The frames of the text blocks Titan has rewritten on this page, keyed
+    /// by the `block_index` their runs carry. See
+    /// [`super::blocks::PdfTextFrame`].
+    pub(crate) text_frames: BTreeMap<u32, super::blocks::PdfTextFrame>,
 }
 
 impl PdfCanvasPage {
@@ -935,12 +946,12 @@ pub struct PdfCanvas {
     file_epoch: u64,
     file_change_depth: u64,
     source_fingerprint: String,
-    /// A font registered for text the standard-14 Helvetica cannot draw.
+    /// The fonts for text neither the document's own fonts nor the standard-14
+    /// faces can draw: any registered with this document, then the device's.
     ///
-    /// Rust cannot open files, so the bytes arrive through the API from
-    /// Flutter. Held here rather than globally because the licence check and
-    /// the glyph coverage belong to the document being written.
-    embedded_font: Option<Box<EmbeddedFont>>,
+    /// Held per document because a font registered for one document belongs
+    /// to it — its licence travels inside that file, not every file.
+    fonts: FontSet,
     /// The fonts each source page declares, by page object and resource name.
     ///
     /// A run drawn with the document's own font is drawn with *that* font, and
@@ -1124,7 +1135,7 @@ impl CanvasCheckpoint {
 pub(crate) enum TextFontChoice {
     /// Standard-14 Helvetica, WinAnsi encoded. No font program is embedded.
     Standard,
-    /// The registered Unicode font, embedded and glyph-indexed.
+    /// A registered or installed font, embedded as a subset and glyph-indexed.
     Embedded,
 }
 
@@ -1274,7 +1285,7 @@ impl PdfCanvas {
         for page in parsed_pages {
             let extracted = extract_page_text_with_forms(&document, &page, &form_counts);
             let text = extracted.to_text();
-            let elements = page_elements(
+            let (elements, text_frames) = page_elements(
                 &document,
                 &page,
                 &extracted,
@@ -1301,6 +1312,7 @@ impl PdfCanvas {
                 may_target_other_pages: super::edit::page_may_target_other_pages(&page),
                 resize_refusal: super::edit::page_resize_refusal(&document, &page),
                 annotation_refusal: super::edit::page_dictionary_refusal(&page),
+                text_frames,
             });
             if let Some(id) = page.id {
                 source_fonts.insert(id, super::font::page_fonts(&document, &page.resources));
@@ -1327,7 +1339,7 @@ impl PdfCanvas {
             file_epoch: 0,
             file_change_depth: 0,
             source_fingerprint: crate::core::hash::sha256_hex(bytes),
-            embedded_font: None,
+            fonts: FontSet::new(),
             source_fonts,
             document_refusal: super::edit::document_edit_refusal(&document),
             restructure_refusal: super::edit::page_restructure_refusal(&document),
@@ -1562,13 +1574,12 @@ impl PdfCanvas {
     /// while the user is choosing it, rather than at save time when they have
     /// already typed the text.
     pub fn register_font(&mut self, bytes: Vec<u8>) -> Result<()> {
-        let font = EmbeddedFont::parse(bytes)?;
-        self.embedded_font = Some(Box::new(font));
+        self.fonts.register(EmbeddedFont::parse(bytes)?);
         Ok(())
     }
 
-    pub fn embedded_font(&self) -> Option<&EmbeddedFont> {
-        self.embedded_font.as_deref()
+    pub fn fonts(&self) -> &FontSet {
+        &self.fonts
     }
 
     /// Everything a refused operation has to put back.
@@ -1690,10 +1701,7 @@ impl PdfCanvas {
         if super::font::Font::helvetica_win_ansi().covers(text) {
             return Some(TextFontChoice::Standard);
         }
-        match self.embedded_font.as_deref() {
-            Some(font) if font.covers(text) => Some(TextFontChoice::Embedded),
-            _ => None,
-        }
+        self.fonts.for_text(text).map(|_| TextFontChoice::Embedded)
     }
 
     pub fn page(&self, page_index: u32) -> Result<&PdfCanvasPage> {
@@ -1754,7 +1762,7 @@ impl PdfCanvas {
             &self.pages,
             &self.base_navigation,
             &self.navigation,
-            self.embedded_font.as_deref(),
+            &self.fonts,
         )
     }
 
@@ -1806,6 +1814,901 @@ impl PdfCanvas {
             ));
         }
         Ok(self.page(page_index)?.hit_test(point))
+    }
+
+    /// The text blocks on a page — paragraphs, headings, list items and table
+    /// cells — as a reader sees them.
+    ///
+    /// This is what an editor boxes and selects. Each block names the runs it
+    /// is made of; rewriting or moving it goes through
+    /// [`Self::replace_text_block`] and [`Self::move_text_block`] with exactly
+    /// those ids.
+    pub fn text_blocks(&self, page_index: u32) -> Result<Vec<super::blocks::PdfTextBlock>> {
+        use super::standard::StandardFace;
+
+        let page = self.page(page_index)?;
+        let fonts = page.source_id.and_then(|id| self.source_fonts.get(&id));
+        let page_refusal = self
+            .document_refusal
+            .clone()
+            .or_else(|| page.content_refusal.clone());
+        let mut blocks = super::blocks::detect_text_blocks(page);
+        for block in &mut blocks {
+            if let Some(reason) = &page_refusal {
+                block.refusal.get_or_insert_with(|| reason.clone());
+            }
+            let face = block
+                .font_name
+                .as_deref()
+                .and_then(|name| match name.strip_prefix('@') {
+                    Some(base) => StandardFace::from_base_font(base),
+                    None => fonts
+                        .and_then(|fonts| fonts.get(name))
+                        .map(StandardFace::resembling),
+                });
+            if let Some(face) = face {
+                block.bold = face.is_bold();
+                block.italic = face.is_italic();
+                block.serif = face.is_serif();
+                block.monospace = face.is_fixed_pitch();
+            }
+        }
+        Ok(blocks)
+    }
+
+    /// Rewrite a block's text, laid out again in the block's own frame.
+    ///
+    /// The block's runs are removed — the writer blanks each one in place, so
+    /// nothing else on the page moves — and the new text is set line by line
+    /// in the frame the block occupied: the same left edge, width, line pitch
+    /// and alignment. Every character keeps the style of the text it replaced
+    /// or follows. A character the document's own font cannot draw is set in
+    /// the standard face closest to that font, and only a character nothing
+    /// available can draw refuses the edit. One undo step.
+    ///
+    /// Empty text deletes the block.
+    pub fn replace_text_block(
+        &mut self,
+        element_ids: Vec<u32>,
+        text: String,
+    ) -> Result<PdfCanvasBatchEditOutcome> {
+        self.rewrite_text_block(&element_ids, Some(text), None, None)
+    }
+
+    /// Move or resize a block. A new width re-wraps its text; the height of
+    /// `bounds` is ignored, because a block is as tall as its text.
+    pub fn move_text_block(
+        &mut self,
+        element_ids: Vec<u32>,
+        bounds: PdfCanvasBounds,
+    ) -> Result<PdfCanvasBatchEditOutcome> {
+        self.rewrite_text_block(&element_ids, None, Some(bounds), None)
+    }
+
+    /// [`Self::replace_text_block`] for recognised words on a scan, with the
+    /// paper and ink read from the scan's pixels. Without them a scan is
+    /// assumed to be black on white.
+    pub fn replace_text_block_on_scan(
+        &mut self,
+        element_ids: Vec<u32>,
+        text: String,
+        colors: ScanColors,
+    ) -> Result<PdfCanvasBatchEditOutcome> {
+        self.rewrite_text_block(&element_ids, Some(text), None, Some(colors))
+    }
+
+    /// [`Self::move_text_block`] for recognised words on a scan.
+    pub fn move_text_block_on_scan(
+        &mut self,
+        element_ids: Vec<u32>,
+        bounds: PdfCanvasBounds,
+        colors: ScanColors,
+    ) -> Result<PdfCanvasBatchEditOutcome> {
+        self.rewrite_text_block(&element_ids, None, Some(bounds), Some(colors))
+    }
+
+    /// Where to read a block of recognised words' paper and ink from: the page
+    /// it is on, the words' bounds, and the scan under them — the resource name
+    /// the page draws it by, and where it is drawn.
+    ///
+    /// `None` unless some of the runs are recognised words on a page that still
+    /// shows its scan, over an upright image the page draws by name. Only those
+    /// words are read: text a retype set has no pixels of its own.
+    pub fn scan_under_block(
+        &self,
+        element_ids: &[u32],
+    ) -> Option<(u32, PdfCanvasBounds, String, PdfCanvasBounds)> {
+        let (page_index, _) = self.resolve_selection(element_ids).ok()?;
+        let page = self.page(page_index).ok()?;
+        if page.mode == PdfCanvasPageMode::EditableBlank {
+            return None;
+        }
+        let wanted: HashSet<u32> = element_ids.iter().copied().collect();
+        let words: Vec<&PdfCanvasElement> = page
+            .elements
+            .iter()
+            .filter(|element| {
+                wanted.contains(&element.id) && element.origin == PdfCanvasElementOrigin::Ocr
+            })
+            .collect();
+        if words.is_empty() {
+            return None;
+        }
+        let left = words
+            .iter()
+            .map(|word| word.bounds.left)
+            .fold(f64::INFINITY, f64::min);
+        let top = words
+            .iter()
+            .map(|word| word.bounds.top)
+            .fold(f64::INFINITY, f64::min);
+        let right = words
+            .iter()
+            .map(|word| word.bounds.right())
+            .fold(f64::NEG_INFINITY, f64::max);
+        let bottom = words
+            .iter()
+            .map(|word| word.bounds.bottom())
+            .fold(f64::NEG_INFINITY, f64::max);
+        let block = PdfCanvasBounds {
+            left,
+            top,
+            width: right - left,
+            height: bottom - top,
+        };
+        let area = |element: &&PdfCanvasElement| element.bounds.width * element.bounds.height;
+        let image = page
+            .elements
+            .iter()
+            .filter(|element| {
+                element.kind == PdfCanvasElementKind::Image
+                    && element.resource_name.is_some()
+                    && element.source_axis_aligned
+                    && element.rotation_degrees.abs() < 0.01
+                    && element.bounds.intersects(block)
+            })
+            .max_by(|a, b| area(a).total_cmp(&area(b)))?;
+        Some((
+            page_index,
+            block,
+            image.resource_name.clone()?,
+            image.bounds,
+        ))
+    }
+
+    fn rewrite_text_block(
+        &mut self,
+        element_ids: &[u32],
+        text: Option<String>,
+        bounds: Option<PdfCanvasBounds>,
+        scan: Option<ScanColors>,
+    ) -> Result<PdfCanvasBatchEditOutcome> {
+        use super::blocks::{PdfTextAlignment, PdfTextFrame, ASCENT};
+        use super::standard::StandardFace;
+
+        let (page_index, _) = self.resolve_selection(element_ids)?;
+        let page_position = self.page_position(page_index)?;
+        let wanted: HashSet<u32> = element_ids.iter().copied().collect();
+        let blocks = self.text_blocks(page_index)?;
+        let block = blocks
+            .iter()
+            .find(|block| {
+                block.element_ids.len() == wanted.len()
+                    && block.element_ids.iter().all(|id| wanted.contains(id))
+            })
+            .cloned()
+            .ok_or_else(|| {
+                CoreError::Encode(
+                    "that text has changed since it was selected; select it again".to_string(),
+                )
+            })?;
+        if let Some(reason) = &block.refusal {
+            return Err(CoreError::Encode(reason.clone()));
+        }
+        self.require_replaceable_page(page_position)?;
+        if let Some(bounds) = bounds {
+            self.validate_bounds(page_index, bounds)?;
+        }
+        // Recognised words on a page still showing its scan are pixels, not
+        // runs a writer can blank: rewriting them means covering those pixels.
+        let scanned = {
+            let page = &self.pages[page_position];
+            page.mode != PdfCanvasPageMode::EditableBlank
+                && page
+                    .elements
+                    .iter()
+                    .filter(|element| wanted.contains(&element.id))
+                    .any(|element| element.origin == PdfCanvasElementOrigin::Ocr)
+        };
+        let scan = scanned.then(|| scan.unwrap_or(ScanColors::PLAIN));
+        let retyped = text.is_some();
+        let new_text = match text {
+            Some(text) => normalize_block_text(&text)?,
+            None => block.text.clone(),
+        };
+        // On a scan, what a retype leaves unchanged at the start stays the
+        // scan's own pixels — not covered, not redrawn — so a character the
+        // recognition misread, or a symbol no font here draws the way the
+        // document printed it, is not replaced by the misreading.
+        let keep = match (scan.as_ref(), retyped, bounds) {
+            (Some(colors), true, None) => {
+                kept_scan_prefix(&self.pages[page_position], &block, &new_text, colors)
+            }
+            _ => None,
+        };
+
+        let (drafts, styles, frame, old_tag) = {
+            let page = &self.pages[page_position];
+            let old_tag = page
+                .elements
+                .iter()
+                .find(|element| wanted.contains(&element.id))
+                .and_then(|element| element.block_index)
+                .filter(|tag| page.text_frames.contains_key(tag));
+            let stored = old_tag.and_then(|tag| page.text_frames.get(&tag)).cloned();
+            let framed = stored.is_some();
+            let mut frame = stored.unwrap_or_else(|| PdfTextFrame {
+                left: block.bounds.left,
+                baseline: block
+                    .lines
+                    .first()
+                    .map_or(block.bounds.top + block.font_size * ASCENT, |line| {
+                        line.baseline
+                    }),
+                width: block.bounds.width.max(block.font_size),
+                line_height: block.line_height,
+                alignment: block.alignment,
+                first_line_indent: block.first_line_indent,
+                hard_breaks: Vec::new(),
+            });
+            if let Some(bounds) = bounds {
+                frame.baseline += bounds.top - block.bounds.top;
+                frame.left = bounds.left;
+                frame.width = bounds.width.max(1.0);
+            }
+
+            // One style per distinct font, size and colour among the runs.
+            let mut styles: Vec<BlockStyle> = Vec::new();
+            let mut style_of: HashMap<u32, usize> = HashMap::new();
+            for id in &block.element_ids {
+                let Some(element) = page.elements.iter().find(|element| element.id == *id) else {
+                    continue;
+                };
+                // A run drawn inside a form names its font in the form's own
+                // resources, which the page's font table knows nothing about.
+                let font_name = if element.source_stream.is_some() {
+                    None
+                } else {
+                    element.font_name.clone()
+                };
+                let style = BlockStyle {
+                    font_name,
+                    size: super::blocks::run_size(element),
+                    color: element.color,
+                    // Rounded, so runs that differ only in a producer's last
+                    // decimal place are one style rather than a dozen.
+                    skew: (element.skew * 1000.0).round() / 1000.0,
+                    stretch: set_run_stretch(page, element),
+                };
+                let index = match styles.iter().position(|known| *known == style) {
+                    Some(index) => index,
+                    None => {
+                        styles.push(style);
+                        styles.len() - 1
+                    }
+                };
+                style_of.insert(*id, index);
+            }
+            if styles.is_empty() {
+                styles.push(BlockStyle {
+                    font_name: block.font_name.clone(),
+                    size: block.font_size,
+                    color: block.color,
+                    skew: 0.0,
+                    stretch: 1.0,
+                });
+            }
+            // Recognised words have no face or colour of their own; they were
+            // read off pixels. The new text is set in the standard face nearest
+            // the one they were printed in — regular or bold, as narrow or as
+            // wide as their letters ran — at the size they were printed at, in
+            // the ink they were printed in.
+            if let Some(colors) = scan.as_ref() {
+                let (face, stretch) = match printed_type(page, &block, colors) {
+                    Some(printed) => (printed.face, printed.stretch),
+                    None => {
+                        // Nothing that could be drawn and compared: strokes a
+                        // seventh of an em or thicker were printed bold — a
+                        // regular sans stem is under a tenth, a bold one about a
+                        // seventh.
+                        let bold = colors
+                            .stroke
+                            .is_some_and(|stroke| stroke / block.font_size.max(0.1) > 0.115);
+                        let face = if bold {
+                            StandardFace::HelveticaBold
+                        } else {
+                            StandardFace::Helvetica
+                        };
+                        (face, 1.0)
+                    }
+                };
+                styles = vec![BlockStyle {
+                    font_name: (face != StandardFace::Helvetica)
+                        .then(|| format!("@{}", face.base_font())),
+                    size: block.font_size,
+                    color: Some(colors.ink),
+                    skew: 0.0,
+                    stretch,
+                }];
+                style_of = block.element_ids.iter().map(|id| (*id, 0)).collect();
+            }
+            let old_chars: Vec<char> = block.text.chars().collect();
+            let old_styles: Vec<usize> = block
+                .char_elements
+                .iter()
+                .map(|id| style_of.get(id).copied().unwrap_or(0))
+                .collect();
+            let new_chars: Vec<char> = new_text.chars().collect();
+            let fallback = style_of.get(&block.id).copied().unwrap_or(0);
+            let styled = inherit_styles(&old_chars, &old_styles, &new_chars, fallback);
+
+            let fonts = page.source_id.and_then(|id| self.source_fonts.get(&id));
+            let resolver = FaceResolver::new(&styles, fonts, &self.fonts, Hint::of(&new_text));
+            let mut missing: Vec<char> = Vec::new();
+            for (character, style) in &styled {
+                if !character.is_whitespace()
+                    && resolver.face(*style, *character).is_none()
+                    && !missing.contains(character)
+                {
+                    missing.push(*character);
+                }
+            }
+            if !missing.is_empty() {
+                let list = missing
+                    .iter()
+                    .map(|character| format!("{character:?}"))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                return Err(CoreError::Encode(format!(
+                    "{list} cannot be drawn by this document's fonts, the standard PDF fonts or any font on this device; add a font that has {} and try again",
+                    if missing.len() == 1 { "it" } else { "them" }
+                )));
+            }
+
+            // A producer's spaces at either end of a line belong to the box, not
+            // to the text: a space after "INVOICE" boxed the word a space wider,
+            // and set against the right margin it came back a space further
+            // right. Until a frame has been set, the frame is the ink.
+            if !framed {
+                let edge = |ids: &[u32], from_start: bool| -> f64 {
+                    let ordered: Vec<&u32> = if from_start {
+                        ids.iter().collect()
+                    } else {
+                        ids.iter().rev().collect()
+                    };
+                    let mut total = 0.0;
+                    for id in ordered {
+                        let Some(element) = page.elements.iter().find(|element| element.id == *id)
+                        else {
+                            break;
+                        };
+                        let style = style_of.get(id).copied().unwrap_or(fallback);
+                        let text = element.text.as_deref().unwrap_or_default();
+                        let glyphs: Vec<char> = if from_start {
+                            text.chars().collect()
+                        } else {
+                            text.chars().rev().collect()
+                        };
+                        let spaces = glyphs.iter().take_while(|c| c.is_whitespace()).count();
+                        total += glyphs[..spaces]
+                            .iter()
+                            .map(|character| resolver.advance(style, *character))
+                            .sum::<f64>();
+                        if spaces < glyphs.len() {
+                            break;
+                        }
+                    }
+                    total
+                };
+                let least = |values: Vec<f64>| values.into_iter().fold(f64::INFINITY, f64::min);
+                let leading = least(
+                    block
+                        .lines
+                        .iter()
+                        .map(|line| edge(&line.element_ids, true))
+                        .collect(),
+                );
+                let trailing = least(
+                    block
+                        .lines
+                        .iter()
+                        .map(|line| edge(&line.element_ids, false))
+                        .collect(),
+                );
+                if leading.is_finite()
+                    && trailing.is_finite()
+                    && leading + trailing > 0.0
+                    && frame.width - leading - trailing >= 1.0
+                {
+                    frame.left += leading;
+                    frame.width -= leading + trailing;
+                }
+            }
+
+            // A block's box is measured from where the producer put its glyphs,
+            // and this frame sets text with the widths of the faces that will
+            // draw it. The two rarely agree to the point: a space a producer
+            // drew as a narrow gap measures a full space here. A line that
+            // filled its box then comes out a hair too wide and wraps — on a
+            // move that changed nothing but where the block sits, which is how
+            // this was found. So until a new width is asked for, every line the
+            // block already has fits its frame.
+            let keeps_width =
+                bounds.is_none_or(|asked| (asked.width - block.bounds.width).abs() <= 0.5);
+            if !framed && keeps_width {
+                let widest = block
+                    .lines
+                    .iter()
+                    .enumerate()
+                    .map(|(index, line)| {
+                        let indent = if index == 0 {
+                            frame.first_line_indent.max(0.0)
+                        } else {
+                            0.0
+                        };
+                        // Each run's own text in its own style, with a space
+                        // wherever the producer left a word gap between runs:
+                        // what the line measures once it is set again. Every
+                        // character measured in the widest style on its line
+                        // made a paragraph that opens with a bold word too wide
+                        // for its box, and widening it re-flowed the paragraph.
+                        let runs: Vec<&PdfCanvasElement> = line
+                            .element_ids
+                            .iter()
+                            .filter_map(|id| page.elements.iter().find(|element| element.id == *id))
+                            .collect();
+                        let mut width = indent;
+                        for (position, element) in runs.iter().enumerate() {
+                            let style = style_of.get(&element.id).copied().unwrap_or(fallback);
+                            let mut text = element.text.as_deref().unwrap_or_default();
+                            if position == 0 {
+                                text = text.trim_start();
+                            }
+                            if position + 1 == runs.len() {
+                                text = text.trim_end();
+                            }
+                            if let Some(prior) = position.checked_sub(1).map(|at| runs[at]) {
+                                let size = super::blocks::run_size(prior)
+                                    .max(super::blocks::run_size(element));
+                                let prior_text = prior.text.as_deref().unwrap_or_default();
+                                if element.bounds.left - prior.bounds.right() > 0.2 * size
+                                    && !prior_text.ends_with(char::is_whitespace)
+                                    && !text.starts_with(char::is_whitespace)
+                                {
+                                    width += resolver.advance(style, ' ');
+                                }
+                            }
+                            width += text
+                                .chars()
+                                .map(|character| resolver.advance(style, character))
+                                .sum::<f64>();
+                        }
+                        width
+                    })
+                    .fold(0.0, f64::max);
+                // Widened from the edge the text is set against: right-aligned
+                // text keeps its right edge and centred text its centre, or an
+                // unchanged rewrite of a heading lands a few points off.
+                let extra = widest - frame.width;
+                if extra > 0.0 {
+                    match frame.alignment {
+                        PdfTextAlignment::Right => frame.left -= extra,
+                        PdfTextAlignment::Center => frame.left -= extra / 2.0,
+                        PdfTextAlignment::Left | PdfTextAlignment::Justify => {}
+                    }
+                    frame.width = widest;
+                }
+            }
+
+            // A one-line block grows as it is typed into before it wraps, the
+            // way a text box in any editor does: to the right for left-aligned
+            // text, out from its centre for a centred title, leftwards for text
+            // set against the right margin — never past the page's margins or
+            // into the next thing on its row.
+            //
+            // A block whose lines each stand alone — a name over a name, an
+            // amount over its tax — grows the same way, by its widest line.
+            let lines_stand_alone = block.lines.len() == block.text.split('\n').count();
+            if !framed
+                && bounds.is_none()
+                && keep.as_ref().is_none_or(|kept| kept.fresh_line)
+                && lines_stand_alone
+            {
+                let natural: f64 = styled
+                    .split(|(character, _)| *character == '\n')
+                    .map(|line| {
+                        line.iter()
+                            .map(|(character, style)| resolver.advance(*style, *character))
+                            .sum::<f64>()
+                    })
+                    .fold(0.0, f64::max);
+                if natural > frame.width {
+                    let margin = super::blocks::page_margin(page.width, &blocks);
+                    match frame.alignment {
+                        PdfTextAlignment::Left | PdfTextAlignment::Justify => {
+                            let room = room_to_the_right(page, &block, &blocks);
+                            frame.width = natural.min(room).max(frame.width);
+                        }
+                        PdfTextAlignment::Center => {
+                            let center = frame.left + frame.width / 2.0;
+                            let half_room = (center - margin).min(page.width - margin - center);
+                            let width = natural.min(2.0 * half_room).max(frame.width);
+                            frame.left = center - width / 2.0;
+                            frame.width = width;
+                        }
+                        PdfTextAlignment::Right => {
+                            let right = frame.left + frame.width;
+                            let room = room_to_the_left(page, &block, &blocks).min(right - margin);
+                            let width = natural.min(room).max(frame.width);
+                            frame.left = right - width;
+                            frame.width = width;
+                        }
+                    }
+                }
+            }
+
+            // All of the text; or, when a scanned block's start is kept, only
+            // what follows it. The rest of the kept line's paragraph flows on
+            // from where the kept pixels end, since they cannot move; the
+            // paragraphs after it are set the way the block sets them.
+            let advance = |style: usize, character: char| resolver.advance(style, character);
+            let (lines, laid_text, first_line) = match &keep {
+                None => (
+                    super::reflow::lay_out(
+                        &styled,
+                        super::reflow::Frame {
+                            left: frame.left,
+                            baseline: frame.baseline,
+                            width: frame.width,
+                            line_height: frame.line_height,
+                            alignment: frame.alignment,
+                            first_line_indent: frame.first_line_indent,
+                        },
+                        &advance,
+                    ),
+                    new_text.clone(),
+                    0,
+                ),
+                Some(kept) => {
+                    let rest = &styled[kept.chars.min(styled.len())..];
+                    let (opening, after) = if kept.fresh_line {
+                        (None, Some(rest))
+                    } else {
+                        match rest.iter().position(|(character, _)| *character == '\n') {
+                            Some(at) => (Some(&rest[..at]), Some(&rest[at + 1..])),
+                            None => (Some(rest), None),
+                        }
+                    };
+                    let mut lines = Vec::new();
+                    if let Some(opening) = opening {
+                        let natural: f64 = opening
+                            .iter()
+                            .map(|(character, style)| advance(*style, *character))
+                            .sum();
+                        let indent = (kept.edge - frame.left).max(0.0);
+                        let room = room_to_the_right(page, &block, &blocks) + block.bounds.left
+                            - frame.left;
+                        let width = frame.width.max((indent + natural).min(room));
+                        if matches!(
+                            frame.alignment,
+                            PdfTextAlignment::Left | PdfTextAlignment::Justify
+                        ) {
+                            frame.width = width;
+                        }
+                        lines = super::reflow::lay_out(
+                            opening,
+                            super::reflow::Frame {
+                                left: frame.left,
+                                baseline: kept.baseline,
+                                width,
+                                line_height: frame.line_height,
+                                alignment: PdfTextAlignment::Left,
+                                first_line_indent: indent,
+                            },
+                            &advance,
+                        );
+                    }
+                    if let Some(after) = after {
+                        let mut more = super::reflow::lay_out(
+                            after,
+                            super::reflow::Frame {
+                                left: frame.left,
+                                baseline: kept.baseline + lines.len() as f64 * frame.line_height,
+                                width: frame.width,
+                                line_height: frame.line_height,
+                                alignment: frame.alignment,
+                                first_line_indent: 0.0,
+                            },
+                            &advance,
+                        );
+                        // After the kept line's own paragraph, a break; after a
+                        // kept break, the break is already the kept block's.
+                        if let Some(first) = more.first_mut() {
+                            first.hard_break = !kept.fresh_line;
+                        }
+                        lines.extend(more);
+                    }
+                    let laid_text: String = rest.iter().map(|(character, _)| *character).collect();
+                    (lines, laid_text, kept.line)
+                }
+            };
+            frame.hard_breaks = keep
+                .iter()
+                .flat_map(|kept| kept.breaks.iter().copied())
+                .chain(
+                    lines
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, line)| line.hard_break)
+                        .map(|(index, _)| (index + first_line) as u32),
+                )
+                .collect();
+
+            let mut drafts: Vec<TextDraft> = Vec::new();
+            for (line_number, line) in lines.iter().enumerate() {
+                for piece in &line.pieces {
+                    // A word the document's font can only partly draw is split
+                    // where the face changes, each part placed where it falls.
+                    let mut x = piece.x;
+                    let mut current: Option<TextDraft> = None;
+                    for character in piece.text.chars() {
+                        let face = resolver
+                            .face(piece.style, character)
+                            .unwrap_or(Face::Standard(StandardFace::Helvetica));
+                        let width = resolver.advance(piece.style, character);
+                        match current.as_mut() {
+                            Some(draft) if draft.face == face => {
+                                draft.text.push(character);
+                                draft.width += width;
+                            }
+                            _ => {
+                                if let Some(done) = current.take() {
+                                    drafts.push(done);
+                                }
+                                current = Some(TextDraft {
+                                    text: character.to_string(),
+                                    face,
+                                    x,
+                                    width,
+                                    baseline: line.baseline,
+                                    style: piece.style,
+                                    line: line_number as u32,
+                                });
+                            }
+                        }
+                        x += width;
+                    }
+                    if let Some(done) = current.take() {
+                        drafts.push(done);
+                    }
+                }
+            }
+            shape_fallback_widths(&mut drafts, &|style| {
+                styles[style].size * styles[style].stretch
+            });
+            if super::bidi::has_rtl(&laid_text) {
+                drafts = order_for_reading(drafts, &laid_text, &lines, &advance);
+            }
+            // Laid out from the kept line on, so numbered from it.
+            for draft in &mut drafts {
+                draft.line += first_line as u32;
+            }
+            // Kept pixels cannot move, so the frame is where the text now
+            // stands: from the kept words to the end of what follows them.
+            if keep.as_ref().is_some_and(|kept| !kept.fresh_line) {
+                let left = drafts
+                    .iter()
+                    .map(|draft| draft.x)
+                    .fold(block.bounds.left, f64::min);
+                let right = drafts
+                    .iter()
+                    .map(|draft| draft.x + draft.width)
+                    .fold(block.bounds.right(), f64::max);
+                frame.left = left;
+                frame.width = (right - left).max(1.0);
+            }
+            (drafts, styles, frame, old_tag)
+        };
+
+        let before = self.state();
+        let mut z_index = self.pages[page_position]
+            .elements
+            .iter()
+            .map(|element| element.z_index)
+            .max()
+            .unwrap_or(-1);
+        // On a scan, removing the recognised words removes nothing a reader
+        // sees: the words are in the picture. They are covered in the paper
+        // they were printed on, and the new text is set over the cover.
+        let covers: Vec<PdfCanvasElement> = match scan.as_ref() {
+            Some(colors) => {
+                let (page_width, page_height) = {
+                    let page = &self.pages[page_position];
+                    (page.width, page.height)
+                };
+                // The words' box and whatever of their ink runs past it — the
+                // edge of a letter the recognition box cut through — padded.
+                let pad = 0.12 * block.font_size;
+                let inked = colors.ink_bounds.unwrap_or(block.bounds);
+                let (ink_left, ink_top) = (
+                    block.bounds.left.min(inked.left),
+                    block.bounds.top.min(inked.top),
+                );
+                let (ink_right, ink_bottom) = (
+                    block.bounds.right().max(inked.right()),
+                    block.bounds.bottom().max(inked.bottom()),
+                );
+                // The margin goes into paper only: never over a letter beside
+                // the words that recognition did not read, or the line above.
+                let (left, top, right, bottom) = match colors.mask.as_ref() {
+                    Some(mask) => (
+                        mask.clear_across(ink_top, ink_bottom, ink_left, ink_left - pad),
+                        mask.clear_down(ink_left, ink_right, ink_top, ink_top - pad),
+                        mask.clear_across(ink_top, ink_bottom, ink_right, ink_right + pad),
+                        mask.clear_down(ink_left, ink_right, ink_bottom, ink_bottom + pad),
+                    ),
+                    None => (
+                        ink_left - pad,
+                        ink_top - pad,
+                        ink_right + pad,
+                        ink_bottom + pad,
+                    ),
+                };
+                let (left, top) = (left.max(0.0), top.max(0.0));
+                let (right, bottom) = (right.min(page_width), bottom.min(page_height));
+                let mut areas: Vec<(f64, f64, f64, f64)> = Vec::new();
+                match &keep {
+                    None => areas.push((left, top, right, bottom)),
+                    Some(kept) => {
+                        // The kept pixels stay: what is removed from the line
+                        // they end on is covered from where its pixels start,
+                        // and every line below it whole.
+                        let line_top = |number: usize| {
+                            if number == 0 {
+                                top
+                            } else {
+                                (block.lines[number].bounds.top - pad).max(0.0)
+                            }
+                        };
+                        if kept.removes_on_line && kept.line < block.lines.len() {
+                            let from = if kept.fresh_line {
+                                left
+                            } else {
+                                kept.cover_from.max(left)
+                            };
+                            let line_bottom = if kept.line + 1 >= block.lines.len() {
+                                bottom
+                            } else {
+                                (block.lines[kept.line].bounds.bottom() + pad).min(page_height)
+                            };
+                            if right - from > 0.01 {
+                                areas.push((from, line_top(kept.line), right, line_bottom));
+                            }
+                        }
+                        if kept.line + 1 < block.lines.len() {
+                            areas.push((left, line_top(kept.line + 1), right, bottom));
+                        }
+                    }
+                }
+                let byte = |value: f64| (value.clamp(0.0, 1.0) * 255.0).round() as u8;
+                let paper = super::image::solid_color_image(
+                    byte(colors.paper.red),
+                    byte(colors.paper.green),
+                    byte(colors.paper.blue),
+                )?;
+                let mut covers = Vec::with_capacity(areas.len());
+                for (area_left, area_top, area_right, area_bottom) in areas {
+                    z_index = z_index.saturating_add(1);
+                    covers.push(cover_element(
+                        self.take_element_id()?,
+                        page_index,
+                        PdfCanvasBounds {
+                            left: area_left,
+                            top: area_top,
+                            width: (area_right - area_left).max(0.01),
+                            height: (area_bottom - area_top).max(0.01),
+                        },
+                        paper.clone(),
+                        z_index,
+                    ));
+                }
+                covers
+            }
+            None => Vec::new(),
+        };
+        // The tag the new runs share. Never one a frame or a recognised block
+        // on this page already uses, or two blocks would gather as one.
+        let mut tag = self.take_element_id()?;
+        while self.pages[page_position].text_frames.contains_key(&tag)
+            || self.pages[page_position]
+                .elements
+                .iter()
+                .any(|element| element.block_index == Some(tag))
+        {
+            tag = self.take_element_id()?;
+        }
+        let kept_count = keep.as_ref().map_or(0, |kept| kept.whole.len());
+        let mut created = Vec::with_capacity(drafts.len());
+        for (word, draft) in drafts.into_iter().enumerate() {
+            let style = &styles[draft.style];
+            let font_name = match &draft.face {
+                Face::Source(name) => Some(name.clone()),
+                Face::Standard(face) => Some(format!("@{}", face.base_font())),
+                Face::Embedded(face) => Some(format!("+{}", face.0.key())),
+            };
+            z_index = z_index.saturating_add(1);
+            let id = self.take_element_id()?;
+            created.push(block_text_element(BlockTextElement {
+                id,
+                page_index,
+                text: draft.text,
+                font_name,
+                font_size: style.size,
+                color: style.color,
+                bounds: PdfCanvasBounds {
+                    left: draft.x,
+                    top: draft.baseline - style.size * ASCENT,
+                    width: draft.width.max(0.01),
+                    height: style.size,
+                },
+                z_index,
+                block: tag,
+                line: draft.line,
+                word: (word + kept_count) as u32,
+                skew: style.skew,
+            }));
+        }
+
+        // Where each word kept whole now sits in the block: line, then word.
+        let kept_whole: HashMap<u32, (u32, u32)> = keep
+            .as_ref()
+            .map(|kept| {
+                kept.whole
+                    .iter()
+                    .enumerate()
+                    .map(|(word, (id, line))| (*id, (*line as u32, word as u32)))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let mut new_ids: Vec<u32> = keep
+            .iter()
+            .flat_map(|kept| kept.whole.iter().map(|(id, _)| *id))
+            .collect();
+        new_ids.extend(created.iter().map(|element| element.id));
+        let page = &mut self.pages[page_position];
+        page.elements.retain(|element| {
+            !wanted.contains(&element.id) || kept_whole.contains_key(&element.id)
+        });
+        for element in page.elements.iter_mut() {
+            if let Some((line, word)) = kept_whole.get(&element.id) {
+                element.block_index = Some(tag);
+                element.line_index = Some(*line);
+                element.word_index = Some(*word);
+            }
+        }
+        if let Some(old) = old_tag {
+            page.text_frames.remove(&old);
+        }
+        if !new_ids.is_empty() {
+            page.text_frames.insert(tag, frame);
+        }
+        page.elements.extend(covers);
+        page.elements.extend(created);
+        page.invalidate_index();
+        self.refresh_page_text(page_position);
+        self.recompute_text_ranges()?;
+        self.record_state(before, true);
+        self.batch_outcome(page_index, &new_ids, 0.0, 0.0, None, None)
     }
 
     pub fn replace_element_text(
@@ -2978,6 +3881,7 @@ impl PdfCanvas {
             source_operation: None,
             source_string: None,
             source_stream: None,
+            skew: 0.0,
         };
         let inserted_at = self.pages[page_position].elements.len();
         self.pages[page_position].elements.push(element.clone());
@@ -3105,6 +4009,7 @@ impl PdfCanvas {
             source_operation: None,
             source_string: None,
             source_stream: None,
+            skew: 0.0,
         };
         let inserted_at = self.pages[page_position].elements.len();
         self.pages[page_position].elements.push(element.clone());
@@ -3748,6 +4653,7 @@ impl PdfCanvas {
             source_operation: None,
             source_string: None,
             source_stream: None,
+            skew: 0.0,
         };
         let inserted_at = self.pages[page_position].elements.len();
         self.pages[page_position].elements.push(element.clone());
@@ -4007,7 +4913,7 @@ impl PdfCanvas {
         style: PdfAnnotationStyle,
         author: String,
     ) -> Result<PdfCanvasEditOutcome> {
-        validate_drawn_text(&text, self.embedded_font.as_deref())?;
+        validate_drawn_text(&text, &self.fonts)?;
         self.validate_bounds(page_index, bounds)?;
         if callout.is_empty() {
             return self.insert_annotation(
@@ -4185,7 +5091,7 @@ impl PdfCanvas {
                 "a stamp is a single line; use a text box for more than one".to_string(),
             ));
         }
-        validate_drawn_text(&label, self.embedded_font.as_deref())?;
+        validate_drawn_text(&label, &self.fonts)?;
         self.insert_annotation(
             page_index,
             PdfAnnotationKind::Stamp,
@@ -4349,6 +5255,7 @@ impl PdfCanvas {
             source_operation: None,
             source_string: None,
             source_stream: None,
+            skew: 0.0,
         };
         let inserted_at = self.pages[page_position].elements.len();
         self.pages[page_position].elements.push(element.clone());
@@ -4432,7 +5339,7 @@ impl PdfCanvas {
         // have retyped them since the file opened.
         if adopted.kind == PdfAnnotationKind::TextBox {
             adopted.label = element.text.clone().unwrap_or_default();
-            validate_drawn_text(&adopted.label, self.embedded_font.as_deref())?;
+            validate_drawn_text(&adopted.label, &self.fonts)?;
         }
         self.change_element(element_id, |element| {
             element.annotation = Some(adopted);
@@ -4538,6 +5445,7 @@ impl PdfCanvas {
             source_operation: None,
             source_string: None,
             source_stream: None,
+            skew: 0.0,
         };
         let inserted_at = self.pages[page_position].elements.len();
         self.pages[page_position].elements.push(element.clone());
@@ -4606,6 +5514,7 @@ impl PdfCanvas {
                 may_target_other_pages: false,
                 resize_refusal: None,
                 annotation_refusal: None,
+                text_frames: BTreeMap::new(),
             },
         );
         self.normalize_page_indices();
@@ -5353,6 +6262,47 @@ impl PdfCanvas {
         expected_fingerprint: &str,
         results: Vec<PdfOcrPageResult>,
     ) -> Result<PdfOcrApplyOutcome> {
+        self.apply_ocr_with_scans(
+            expected_revision,
+            current_revision,
+            expected_fingerprint,
+            results,
+            &HashMap::new(),
+        )
+    }
+
+    /// The picture a page shows under everything else — the scan of a
+    /// scanned page: the largest upright image it draws by name.
+    pub fn scan_image(&self, page_index: u32) -> Option<(String, PdfCanvasBounds)> {
+        let page = self.page(page_index).ok()?;
+        if page.mode == PdfCanvasPageMode::EditableBlank {
+            return None;
+        }
+        let area = |element: &&PdfCanvasElement| element.bounds.width * element.bounds.height;
+        let image = page
+            .elements
+            .iter()
+            .filter(|element| {
+                element.kind == PdfCanvasElementKind::Image
+                    && element.resource_name.is_some()
+                    && element.source_axis_aligned
+                    && element.rotation_degrees.abs() < 0.01
+            })
+            .max_by(|a, b| area(a).total_cmp(&area(b)))?;
+        Some((image.resource_name.clone()?, image.bounds))
+    }
+
+    /// Apply recognition, with the pixels of the scans the words were read
+    /// from, by page. With a page's pixels each word is sized and set on its
+    /// baseline from its own ink; without, from its box.
+    pub fn apply_ocr_with_scans(
+        &mut self,
+        expected_revision: u64,
+        current_revision: u64,
+        expected_fingerprint: &str,
+        results: Vec<PdfOcrPageResult>,
+        scans: &HashMap<u32, ScanPixels>,
+    ) -> Result<PdfOcrApplyOutcome> {
         if self.can_undo() || self.can_redo() || self.has_user_edits() {
             return Err(CoreError::Decode(
                 "OCR cannot be applied while the positioned canvas has edit history; save and reopen the exact PDF bytes first"
@@ -5399,7 +6349,7 @@ impl PdfCanvas {
 
         let mut words_added = 0u32;
         for result in results {
-            words_added = words_added.saturating_add(self.apply_ocr_page(result)?);
+            words_added = words_added.saturating_add(self.apply_ocr_page(result, scans)?);
         }
         self.recompute_text_ranges()?;
         for page_index in seen.iter().copied() {
@@ -5428,7 +6378,11 @@ impl PdfCanvas {
         })
     }
 
-    fn apply_ocr_page(&mut self, result: PdfOcrPageResult) -> Result<u32> {
+    fn apply_ocr_page(
+        &mut self,
+        result: PdfOcrPageResult,
+        scans: &HashMap<u32, ScanPixels>,
+    ) -> Result<u32> {
         let mut staged = Vec::new();
         let mut lines = Vec::new();
         let mut words_added = 0u32;
@@ -5534,16 +6488,23 @@ impl PdfCanvas {
         }
         let words_added = words_added.min(staged.len() as u32);
 
+        // The type each word was printed in: its size and baseline, from its
+        // own ink where the scan can be read, so a retyped word comes out as
+        // tall as the one it replaces and sitting where it sat.
+        let scan = scans.get(&page_index);
+        let typed: Vec<(PdfCanvasBounds, f64)> = staged
+            .iter()
+            .map(|item| recognised_type_box(item, scan, &self.fonts))
+            .collect();
         let mut created = Vec::with_capacity(staged.len());
-        for item in staged {
+        for (item, (bounds, font_size)) in staged.into_iter().zip(typed) {
             let id = self.take_element_id()?;
-            let font_size = item.bounds.height.max(1.0);
             created.push(PdfCanvasElement {
                 id,
                 page_index,
                 kind: PdfCanvasElementKind::OcrText,
                 origin: PdfCanvasElementOrigin::Ocr,
-                bounds: item.bounds,
+                bounds,
                 rotation_degrees: normalize_degrees(item.rotation_degrees),
                 z_index: i32::MAX / 4 + item.block_index as i32,
                 locked: false,
@@ -5590,6 +6551,7 @@ impl PdfCanvas {
                 source_operation: None,
                 source_string: None,
                 source_stream: None,
+                skew: 0.0,
             });
         }
 
@@ -5741,6 +6703,103 @@ impl CanvasChange {
 }
 
 #[derive(Debug)]
+/// The pixels of a page's scan, and where on the page they are drawn.
+pub struct ScanPixels {
+    pub width: u32,
+    pub height: u32,
+    /// Three bytes a pixel, rows from the top.
+    pub rgb: Vec<u8>,
+    pub image: PdfCanvasBounds,
+}
+
+/// A recognised word's type box — `size` tall, set on its baseline the way any
+/// run of text is — and its size.
+///
+/// A recognition box holds a word's ink, and how much of an em that is depends
+/// on its letters and on the face. The ink's height is read off the scan where
+/// there is one, or taken from the box; the letters' reach is measured by
+/// drawing them in the face a rewrite would use. Size is the one over the
+/// other, and the baseline sits the letters' measured depth above the ink's
+/// bottom. A word that cannot be measured keeps its box.
+fn recognised_type_box(
+    item: &PendingOcrElement,
+    scan: Option<&ScanPixels>,
+    fonts: &FontSet,
+) -> (PdfCanvasBounds, f64) {
+    let word = item.bounds;
+    let unmeasured = (word, word.height.max(1.0));
+    if item.rotation_degrees.abs() > 0.01 {
+        return unmeasured;
+    }
+    let Some((above, below)) = super::reach::text_reach(&item.text, fonts) else {
+        return unmeasured;
+    };
+    let (ink_top, ink_bottom) = scan
+        .and_then(|scan| ink_rows(scan, word))
+        .unwrap_or((word.top, word.bottom()));
+    let size = (ink_bottom - ink_top) / (above - below);
+    // A measurement far from the box it came from was read off something else
+    // — a rule, a stamp, a neighbouring line.
+    if !(size.is_finite() && size >= word.height * 0.5 && size <= word.height * 4.0) {
+        return unmeasured;
+    }
+    let baseline = ink_bottom + below * size;
+    (
+        PdfCanvasBounds {
+            left: word.left,
+            top: baseline - size * super::blocks::ASCENT,
+            width: word.width,
+            height: size,
+        },
+        size,
+    )
+}
+
+/// The first and last rows of ink of the word at `word` on a scan, in page
+/// points, including ink the recognition box cut through.
+fn ink_rows(scan: &ScanPixels, word: PdfCanvasBounds) -> Option<(f64, f64)> {
+    let colors = sample_scan_colors(&scan.rgb, scan.width, scan.height, scan.image, word);
+    let area = colors.ink_bounds?;
+    let paper = [colors.paper.red, colors.paper.green, colors.paper.blue].map(|c| c * 255.0);
+    let luma = |pixel: [f64; 3]| 0.299 * pixel[0] + 0.587 * pixel[1] + 0.114 * pixel[2];
+    let paper_luma = luma(paper);
+    let (columns, rows) = (scan.width as f64, scan.height as f64);
+    let pixel_width = scan.image.width / columns;
+    let pixel_height = scan.image.height / rows;
+    let inked = |x: f64, y: f64| {
+        let column = ((x - scan.image.left) / scan.image.width * columns).floor();
+        let row = ((y - scan.image.top) / scan.image.height * rows).floor();
+        if column < 0.0 || row < 0.0 || column >= columns || row >= rows {
+            return false;
+        }
+        let index = (row as usize * scan.width as usize + column as usize) * 3;
+        scan.rgb.get(index..index + 3).is_some_and(|pixel| {
+            (luma([pixel[0], pixel[1], pixel[2]].map(f64::from)) - paper_luma).abs() > 60.0
+        })
+    };
+    let row_inked = |y: f64| {
+        let mut x = area.left;
+        while x <= area.right() {
+            if inked(x, y) {
+                return true;
+            }
+            x += pixel_width;
+        }
+        false
+    };
+    let mut first = None;
+    let mut last = None;
+    let mut y = area.top + pixel_height / 2.0;
+    while y <= area.bottom() {
+        if row_inked(y) {
+            first.get_or_insert(y - pixel_height / 2.0);
+            last = Some(y + pixel_height / 2.0);
+        }
+        y += pixel_height;
+    }
+    Some((first?, last?))
+}
+
 struct PendingOcrElement {
     text: String,
     text_prefix: String,
@@ -5761,7 +6820,10 @@ fn page_elements(
     page_indices: &HashMap<ObjectId, u32>,
     layers: &HashMap<ObjectId, PdfLayer>,
     next_id: &mut u32,
-) -> Vec<PdfCanvasElement> {
+) -> (
+    Vec<PdfCanvasElement>,
+    BTreeMap<u32, super::blocks::PdfTextFrame>,
+) {
     let transform = PageCoordinates::new(page);
     let content = page_content(document, page);
     let operations = parse_content(&content);
@@ -5783,6 +6845,9 @@ fn page_elements(
     let mut group_metadata: Vec<Option<u32>> = Vec::new();
     let mut decoration_metadata: Vec<Option<DecorationMetadata>> = Vec::new();
     let mut layer_metadata: Vec<Option<CanvasLayerScope>> = Vec::new();
+    // Text a block rewrite set, and the frame it was set in.
+    let mut text_block_metadata: Vec<Option<TextBlockMetadata>> = Vec::new();
+    let mut text_frames: BTreeMap<u32, super::blocks::PdfTextFrame> = BTreeMap::new();
     let mut path_points: Vec<(f64, f64)> = Vec::new();
     // Paint state. PDF starts every page with black in DeviceGray and a line
     // width of 1.0, so those are the defaults rather than "unset".
@@ -5877,18 +6942,21 @@ fn page_elements(
                 group_metadata.push(None);
                 decoration_metadata.push(None);
                 layer_metadata.push(None);
+                text_block_metadata.push(None);
             }
             "BDC" => {
                 image_metadata.push(read_titan_image_metadata(operation));
                 group_metadata.push(read_titan_group_metadata(operation));
                 decoration_metadata.push(read_titan_decoration_metadata(operation));
                 layer_metadata.push(read_optional_content(document, page, operation, layers));
+                text_block_metadata.push(read_titan_text_block_metadata(operation));
             }
             "EMC" => {
                 image_metadata.pop();
                 group_metadata.pop();
                 decoration_metadata.pop();
                 layer_metadata.pop();
+                text_block_metadata.pop();
             }
             "W" | "W*" => clip_pending = true,
             "m" | "l" => add_path_point(operation, 0, ctm, &mut path_points),
@@ -6121,6 +7189,14 @@ fn page_elements(
                         None,
                         Some((block, line, word)),
                     );
+                    // The colour the run is filled with, so a rewrite of red
+                    // text is red. Black stays unstated, as it always was.
+                    // The lean comes with it: a producer with no italic face
+                    // slants an upright one, and nothing else records that.
+                    if let Some(element) = out.last_mut() {
+                        element.color = text_fill(item);
+                        element.skew = item.skew;
+                    }
                     z_index = z_index.saturating_add(1);
                 }
             }
@@ -6133,7 +7209,20 @@ fn page_elements(
         // down the whole stack, so `hidden` is an OR over it.
         let current_layer = layer_metadata.iter().rev().flatten().next();
         let layer_hidden = layer_metadata.iter().flatten().any(|scope| scope.hidden);
+        let current_text_block = text_block_metadata.iter().rev().flatten().next().cloned();
         for element in &mut out[first_new_element..] {
+            if let Some((tag, line, word, frame)) = current_text_block.as_ref() {
+                if element.kind == PdfCanvasElementKind::Text {
+                    element.block_index = Some(*tag);
+                    element.line_index = Some(*line);
+                    // The run's place in the order it was typed, which a line
+                    // read right to left does not show on the page.
+                    if word.is_some() {
+                        element.word_index = *word;
+                    }
+                    text_frames.insert(*tag, frame.clone());
+                }
+            }
             element.group_id = current_group;
             if let Some(scope) = current_layer {
                 element.layer_ids.clone_from(&scope.ids);
@@ -6199,6 +7288,11 @@ fn page_elements(
         );
         if let Some(element) = out.last_mut() {
             element.locked = item.source.is_none();
+            element.skew = item.skew;
+            // Without this, every paragraph in a form — which is every
+            // paragraph, for producers that wrap the whole page in one — came
+            // back black when it was rewritten.
+            element.color = text_fill(item);
         }
         z_index = z_index.saturating_add(1);
     }
@@ -6212,7 +7306,7 @@ fn page_elements(
         z_index,
         &mut out,
     );
-    out
+    (out, text_frames)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -6251,7 +7345,13 @@ fn push_element(
         group_id: None,
         decoration_kind: None,
         underlay: false,
-        text,
+        // A page draws a run in the order it reads; the canvas holds text in
+        // the order it was typed, and for a run in one direction the one
+        // turns back into the other.
+        text: match kind {
+            PdfCanvasElementKind::Text => text.map(|text| super::bidi::visual(&text).into_owned()),
+            _ => text,
+        },
         text_prefix: String::new(),
         text_suffix: String::new(),
         font_name,
@@ -6291,6 +7391,7 @@ fn push_element(
         source_operation: source_operation.and_then(|value| u32::try_from(value).ok()),
         source_string: source_string.and_then(|value| u32::try_from(value).ok()),
         source_stream,
+        skew: 0.0,
     });
 }
 
@@ -6421,6 +7522,7 @@ fn append_annotations(
             source_operation: None,
             source_string: None,
             source_stream: None,
+            skew: 0.0,
         });
         z_index = z_index.saturating_add(1);
     }
@@ -6742,6 +7844,62 @@ fn read_titan_image_metadata(
     (crop.is_some() || mask.is_some()).then_some((crop, mask))
 }
 
+/// What a block rewrite recorded around the text it set: the block tag, the
+/// line, the run's place in the order it was typed (absent in files written
+/// before it was recorded), and the frame.
+type TextBlockMetadata = (u32, u32, Option<u32>, super::blocks::PdfTextFrame);
+
+/// The block tag, line, typed order and frame of text a block rewrite set.
+fn read_titan_text_block_metadata(operation: &Operation) -> Option<TextBlockMetadata> {
+    if operation.name(0) != Some("TitanTextBlock") {
+        return None;
+    }
+    let dictionary = operation.operands.get(1).and_then(Object::as_dict)?;
+    let whole = |value: &Object| value.as_i64().and_then(|value| u32::try_from(value).ok());
+    let tag = dictionary
+        .get("TitanBlock")
+        .and_then(whole)
+        .filter(|tag| *tag != 0)?;
+    let line = dictionary.get("TitanLine").and_then(whole).unwrap_or(0);
+    let word = dictionary.get("TitanWord").and_then(whole);
+    let numbers: Vec<f64> = dictionary
+        .get("TitanFrame")
+        .and_then(Object::as_array)?
+        .iter()
+        .map(Object::as_f64)
+        .collect::<Option<_>>()?;
+    let [left, baseline, width, line_height, first_line_indent] = numbers.as_slice() else {
+        return None;
+    };
+    if !numbers.iter().all(|value| value.is_finite()) || *width <= 0.0 || *line_height <= 0.0 {
+        return None;
+    }
+    let alignment = dictionary
+        .get("TitanAlign")
+        .and_then(Object::as_name)
+        .and_then(super::blocks::PdfTextAlignment::from_pdf_name)
+        .unwrap_or(super::blocks::PdfTextAlignment::Left);
+    let hard_breaks = dictionary
+        .get("TitanBreaks")
+        .and_then(Object::as_array)
+        .map(|values| values.iter().filter_map(whole).collect())
+        .unwrap_or_default();
+    Some((
+        tag,
+        line,
+        word,
+        super::blocks::PdfTextFrame {
+            left: *left,
+            baseline: *baseline,
+            width: *width,
+            line_height: *line_height,
+            alignment,
+            first_line_indent: *first_line_indent,
+            hard_breaks,
+        },
+    ))
+}
+
 fn read_titan_group_metadata(operation: &Operation) -> Option<u32> {
     if operation.name(0) != Some("TitanGroup") {
         return None;
@@ -6867,6 +8025,14 @@ fn operation_matrix(operation: &Operation) -> Option<Matrix> {
 /// CMYK. Anything else is a separation, an indexed palette or a pattern, whose
 /// value cannot be known without the resource — those return `None` and leave
 /// the previous colour in force rather than guessing at black.
+/// The colour a text run is filled with, as the text walk read it in the
+/// stream that drew the run. Black stays unstated, as it always has, and so
+/// does a colour the walk could not read as one.
+fn text_fill(item: &super::text::TextItem) -> Option<PdfCanvasColor> {
+    let [red, green, blue] = item.fill?;
+    (red != 0.0 || green != 0.0 || blue != 0.0).then_some(PdfCanvasColor { red, green, blue })
+}
+
 fn operation_color(operation: &Operation) -> Option<PdfCanvasColor> {
     let mut operands = Vec::new();
     while let Some(value) = operation.number(operands.len()) {
@@ -7124,6 +8290,604 @@ fn form_reference(
         return None;
     }
     Some((*id, dict))
+}
+
+/// The paper a block of recognised words is printed on, and the ink it is
+/// printed in.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ScanColors {
+    pub paper: PdfCanvasColor,
+    pub ink: PdfCanvasColor,
+    /// The words' box grown outwards while ink still touches it, in page
+    /// points. A recognition box often falls a little short of a word's first
+    /// or last letter; a cover cut to the box leaves that sliver showing.
+    pub ink_bounds: Option<PdfCanvasBounds>,
+    /// How thick the words' strokes are, in page points: the middle length of
+    /// the runs of ink across them. Read against the type size, it says
+    /// whether the words were printed bold.
+    pub stroke: Option<f64>,
+    /// Which of the scan's pixels over and just around the words are ink:
+    /// where their letters part, and where a word's last letter really ends.
+    pub mask: Option<InkMask>,
+}
+
+impl ScanColors {
+    /// What a scan whose pixels cannot be read is taken to be.
+    pub const PLAIN: ScanColors = ScanColors {
+        paper: PdfCanvasColor {
+            red: 1.0,
+            green: 1.0,
+            blue: 1.0,
+        },
+        ink: PdfCanvasColor {
+            red: 0.0,
+            green: 0.0,
+            blue: 0.0,
+        },
+        ink_bounds: None,
+        stroke: None,
+        mask: None,
+    };
+}
+
+/// Read the paper and ink of the words at `block` from an RGB image drawn at
+/// `image` — both in page points.
+///
+/// Paper is the colour most of a ring just outside the words is: a scan's grey
+/// or cream, not an assumed white, so a cover over retyped words does not show
+/// as a white patch. Ink is the average of the pixels inside the words that
+/// stand furthest from the paper, whichever way — dark type on light paper,
+/// or light type on a dark band.
+pub fn sample_scan_colors(
+    rgb: &[u8],
+    width: u32,
+    height: u32,
+    image: PdfCanvasBounds,
+    block: PdfCanvasBounds,
+) -> ScanColors {
+    let (columns, rows) = (width as usize, height as usize);
+    if columns == 0
+        || rows == 0
+        || image.width <= 0.0
+        || image.height <= 0.0
+        || rgb.len() < columns * rows * 3
+    {
+        return ScanColors::PLAIN;
+    }
+    let at = |x: f64, y: f64| -> Option<[u8; 3]> {
+        let column = ((x - image.left) / image.width * width as f64).floor();
+        let row = ((y - image.top) / image.height * height as f64).floor();
+        if column < 0.0 || row < 0.0 || column >= width as f64 || row >= height as f64 {
+            return None;
+        }
+        let index = (row as usize * columns + column as usize) * 3;
+        Some([rgb[index], rgb[index + 1], rgb[index + 2]])
+    };
+    let luma = |pixel: [f64; 3]| 0.299 * pixel[0] + 0.587 * pixel[1] + 0.114 * pixel[2];
+    let color = |pixel: [f64; 3]| PdfCanvasColor {
+        red: (pixel[0] / 255.0).clamp(0.0, 1.0),
+        green: (pixel[1] / 255.0).clamp(0.0, 1.0),
+        blue: (pixel[2] / 255.0).clamp(0.0, 1.0),
+    };
+
+    // Paper: the commonest colour on a ring a little outside the words.
+    let pad = (block.height * 0.3).max(1.0);
+    let ring = PdfCanvasBounds {
+        left: block.left - pad,
+        top: block.top - pad,
+        width: block.width + 2.0 * pad,
+        height: block.height + 2.0 * pad,
+    };
+    let mut buckets: HashMap<(u8, u8, u8), (u32, [u64; 3])> = HashMap::new();
+    const STEPS: u32 = 64;
+    for step in 0..=STEPS {
+        let t = f64::from(step) / f64::from(STEPS);
+        let x = ring.left + ring.width * t;
+        let y = ring.top + ring.height * t;
+        for (sx, sy) in [
+            (x, ring.top),
+            (x, ring.bottom()),
+            (ring.left, y),
+            (ring.right(), y),
+        ] {
+            if let Some(pixel) = at(sx, sy) {
+                let entry = buckets
+                    .entry((pixel[0] >> 4, pixel[1] >> 4, pixel[2] >> 4))
+                    .or_insert((0, [0; 3]));
+                entry.0 += 1;
+                for (sum, value) in entry.1.iter_mut().zip(pixel) {
+                    *sum += u64::from(value);
+                }
+            }
+        }
+    }
+    let Some((count, sums)) = buckets.values().copied().max_by_key(|(count, _)| *count) else {
+        return ScanColors::PLAIN;
+    };
+    let paper = [0, 1, 2].map(|channel| sums[channel] as f64 / f64::from(count));
+    let paper_luma = luma(paper);
+
+    // Ink: the pixels inside the words that stand clearly apart from the
+    // paper, on whichever side there are more of, and of those the most
+    // extreme third — the cores of the strokes, not their anti-aliased edges.
+    let across = (block.width / image.width * width as f64).max(1.0);
+    let down = (block.height / image.height * height as f64).max(1.0);
+    let step_x = block.width / across.min(240.0);
+    let step_y = block.height / down.min(120.0);
+    let mut darker: Vec<(f64, [f64; 3])> = Vec::new();
+    let mut lighter: Vec<(f64, [f64; 3])> = Vec::new();
+    let mut y = block.top;
+    while y <= block.bottom() {
+        let mut x = block.left;
+        while x <= block.right() {
+            if let Some(pixel) = at(x, y) {
+                let pixel = pixel.map(f64::from);
+                let difference = luma(pixel) - paper_luma;
+                if difference < -60.0 {
+                    darker.push((luma(pixel), pixel));
+                } else if difference > 60.0 {
+                    lighter.push((luma(pixel), pixel));
+                }
+            }
+            x += step_x;
+        }
+        y += step_y;
+    }
+    let ink = if darker.len() >= lighter.len() {
+        darker.sort_by(|a, b| a.0.total_cmp(&b.0));
+        darker
+    } else {
+        lighter.sort_by(|a, b| b.0.total_cmp(&a.0));
+        lighter
+    };
+    if ink.is_empty() {
+        return ScanColors {
+            paper: color(paper),
+            ink: ScanColors::PLAIN.ink,
+            ink_bounds: None,
+            stroke: None,
+            mask: None,
+        };
+    }
+    let core = &ink[..ink.len().div_ceil(3)];
+    let average = [0, 1, 2].map(|channel| {
+        core.iter().map(|(_, pixel)| pixel[channel]).sum::<f64>() / core.len() as f64
+    });
+
+    let pixel_width = image.width / width as f64;
+    let pixel_height = image.height / height as f64;
+    let inked = |x: f64, y: f64| {
+        at(x, y).is_some_and(|pixel| (luma(pixel.map(f64::from)) - paper_luma).abs() > 60.0)
+    };
+    let column_inked = |x: f64, top: f64, bottom: f64| {
+        let mut y = top;
+        while y <= bottom {
+            if inked(x, y) {
+                return true;
+            }
+            y += pixel_height;
+        }
+        false
+    };
+    let row_inked = |y: f64, left: f64, right: f64| {
+        let mut x = left;
+        while x <= right {
+            if inked(x, y) {
+                return true;
+            }
+            x += pixel_width;
+        }
+        false
+    };
+
+    // The box grown while ink touches its edge, a column or row of pixels at a
+    // time, and never further than half an em across or a third of one up and
+    // down. Across, it stops at the first clean column: the letter the box cut
+    // through ends there, and whatever follows — a colon, the seconds of a time
+    // recognition did not read — is not the box's. Up and down it stops at two
+    // clean rows, so the dot of an i stays with its stem.
+    let grow = |start: f64, step: f64, reach: f64, stop: usize, inked_at: &dyn Fn(f64) -> bool| {
+        let mut edge = start;
+        let mut clean = 0;
+        let mut at = start + step;
+        while (at - start).abs() <= reach {
+            if inked_at(at) {
+                edge = at;
+                clean = 0;
+            } else {
+                clean += 1;
+                if clean >= stop {
+                    break;
+                }
+            }
+            at += step;
+        }
+        edge
+    };
+    let (top, bottom) = (block.top, block.bottom());
+    let left = grow(block.left, -pixel_width, block.height * 0.5, 1, &|x| {
+        column_inked(x, top, bottom)
+    });
+    let right = grow(block.right(), pixel_width, block.height * 0.5, 1, &|x| {
+        column_inked(x, top, bottom)
+    });
+    let top = grow(block.top, -pixel_height, block.height * 0.35, 2, &|y| {
+        row_inked(y, left, right)
+    });
+    let bottom = grow(block.bottom(), pixel_height, block.height * 0.35, 2, &|y| {
+        row_inked(y, left, right)
+    });
+    let ink_bounds = PdfCanvasBounds {
+        left,
+        top,
+        width: (right - left).max(0.01),
+        height: (bottom - top).max(0.01),
+    };
+
+    // Stroke thickness: the middle length of the runs of ink met crossing the
+    // words row by row. Strokes are most of what a row crosses; the bars of an
+    // "E" or a "T" are few, and the middle of the lengths ignores them.
+    let mut runs: Vec<f64> = Vec::new();
+    let mut y = block.top + pixel_height / 2.0;
+    while y <= block.bottom() {
+        let mut x = block.left;
+        let mut run = 0usize;
+        while x <= block.right() + pixel_width {
+            if x <= block.right() && inked(x, y) {
+                run += 1;
+            } else if run > 0 {
+                runs.push(run as f64 * pixel_width);
+                run = 0;
+            }
+            x += pixel_width;
+        }
+        y += pixel_height;
+    }
+    runs.sort_by(|a, b| a.total_cmp(b));
+    // Too few pixels across the words to tell a stroke from a smudge.
+    let stroke =
+        (runs.len() >= 8 && block.height / pixel_height >= 10.0).then(|| runs[runs.len() / 2]);
+
+    // The ink pixel by pixel over the grown box and as far around it as the
+    // box could grow — which is further than a cover's margin reaches, so the
+    // margin can be kept off ink too — unless that is more pixels than a block
+    // of words could ever cover.
+    let column_at = |x: f64| ((x - image.left) / pixel_width).floor();
+    let row_at = |y: f64| ((y - image.top) / pixel_height).floor();
+    let last_column_index = (columns - 1) as f64;
+    let last_row_index = (rows - 1) as f64;
+    let (across, down) = (block.height * 0.5, block.height * 0.35);
+    let first_column =
+        (column_at(ink_bounds.left - across) - 1.0).clamp(0.0, last_column_index) as usize;
+    let last_column =
+        (column_at(ink_bounds.right() + across) + 1.0).clamp(0.0, last_column_index) as usize;
+    let first_row = (row_at(ink_bounds.top - down) - 1.0).clamp(0.0, last_row_index) as usize;
+    let last_row = (row_at(ink_bounds.bottom() + down) + 1.0).clamp(0.0, last_row_index) as usize;
+    let (mask_columns, mask_rows) = (last_column + 1 - first_column, last_row + 1 - first_row);
+    let mask = (mask_columns * mask_rows <= 4_000_000).then(|| {
+        let mut inked = Vec::with_capacity(mask_columns * mask_rows);
+        for row in first_row..=last_row {
+            for column in first_column..=last_column {
+                let index = (row * columns + column) * 3;
+                let pixel = [rgb[index], rgb[index + 1], rgb[index + 2]].map(f64::from);
+                inked.push((luma(pixel) - paper_luma).abs() > 60.0);
+            }
+        }
+        InkMask {
+            left: image.left + first_column as f64 * pixel_width,
+            top: image.top + first_row as f64 * pixel_height,
+            pixel_width,
+            pixel_height,
+            columns: mask_columns,
+            rows: mask_rows,
+            inked,
+        }
+    });
+
+    ScanColors {
+        paper: color(paper),
+        ink: color(average),
+        ink_bounds: Some(ink_bounds),
+        stroke,
+        mask,
+    }
+}
+
+/// Which of a scan's pixels, over and just around a block of words, are ink.
+#[derive(Debug, Clone, PartialEq)]
+pub struct InkMask {
+    /// The top left corner of the first pixel, in page points.
+    pub left: f64,
+    pub top: f64,
+    /// One pixel's size, in page points.
+    pub pixel_width: f64,
+    pub pixel_height: f64,
+    pub columns: usize,
+    pub rows: usize,
+    /// Row by row, whether each pixel stands clearly apart from the paper.
+    pub inked: Vec<bool>,
+}
+
+impl InkMask {
+    /// The first and last columns, then rows, of pixels `area` reaches.
+    fn span(&self, area: PdfCanvasBounds) -> Option<(usize, usize, usize, usize)> {
+        if self.columns == 0 || self.rows == 0 || self.inked.len() < self.columns * self.rows {
+            return None;
+        }
+        let first_column = ((area.left - self.left) / self.pixel_width).floor();
+        let last_column = ((area.right() - self.left) / self.pixel_width).floor();
+        let first_row = ((area.top - self.top) / self.pixel_height).floor();
+        let last_row = ((area.bottom() - self.top) / self.pixel_height).floor();
+        if !(first_column.is_finite() && last_column.is_finite())
+            || last_column < 0.0
+            || last_row < 0.0
+            || first_column >= self.columns as f64
+            || first_row >= self.rows as f64
+        {
+            return None;
+        }
+        Some((
+            first_column.max(0.0) as usize,
+            (last_column as usize).min(self.columns - 1),
+            first_row.max(0.0) as usize,
+            (last_row as usize).min(self.rows - 1),
+        ))
+    }
+
+    fn column_inked(&self, column: usize, first_row: usize, last_row: usize) -> bool {
+        (first_row..=last_row).any(|row| self.inked[row * self.columns + column])
+    }
+
+    /// Where the ink across `area`'s rows starts and ends: its first and last
+    /// inked columns, followed outwards while the ink runs on past its edges —
+    /// a letter the recognition box cut through — for up to half its height.
+    pub fn ink_across(&self, area: PdfCanvasBounds) -> Option<(f64, f64)> {
+        let (first, last, top, bottom) = self.span(area)?;
+        let reach = (area.height * 0.5 / self.pixel_width).ceil() as usize;
+        let mut start = (first..=last).find(|column| self.column_inked(*column, top, bottom))?;
+        let mut end = (first..=last)
+            .rev()
+            .find(|column| self.column_inked(*column, top, bottom))?;
+        while start > 0
+            && first.saturating_sub(start) < reach
+            && self.column_inked(start - 1, top, bottom)
+        {
+            start -= 1;
+        }
+        while end + 1 < self.columns
+            && end.saturating_sub(last) < reach
+            && self.column_inked(end + 1, top, bottom)
+        {
+            end += 1;
+        }
+        Some((
+            self.left + start as f64 * self.pixel_width,
+            self.left + (end + 1) as f64 * self.pixel_width,
+        ))
+    }
+
+    /// Where paper running from `from` towards `to`, across the rows from `top`
+    /// to `bottom`, first meets ink: the near edge of the first inked column —
+    /// or `to`, when there is none on the way or no pixels are known there.
+    pub fn clear_across(&self, top: f64, bottom: f64, from: f64, to: f64) -> f64 {
+        let area = PdfCanvasBounds {
+            left: from.min(to),
+            top,
+            width: (to - from).abs(),
+            height: (bottom - top).max(0.0),
+        };
+        let Some((first, last, first_row, last_row)) = self.span(area) else {
+            return to;
+        };
+        let columns: Vec<usize> = if to >= from {
+            (first..=last).collect()
+        } else {
+            (first..=last).rev().collect()
+        };
+        for column in columns {
+            let (near, far) = (
+                self.left + column as f64 * self.pixel_width,
+                self.left + (column + 1) as f64 * self.pixel_width,
+            );
+            // The column `from` stands in is the ink's own, not the next.
+            if (to >= from && far <= from) || (to < from && near >= from) {
+                continue;
+            }
+            if self.column_inked(column, first_row, last_row) {
+                return if to >= from {
+                    near.max(from)
+                } else {
+                    far.min(from)
+                };
+            }
+        }
+        to
+    }
+
+    /// [`Self::clear_across`] up or down: where paper running from `from`
+    /// towards `to`, across the columns from `left` to `right`, first meets ink.
+    pub fn clear_down(&self, left: f64, right: f64, from: f64, to: f64) -> f64 {
+        let area = PdfCanvasBounds {
+            left,
+            top: from.min(to),
+            width: (right - left).max(0.0),
+            height: (to - from).abs(),
+        };
+        let Some((first_column, last_column, first, last)) = self.span(area) else {
+            return to;
+        };
+        let rows: Vec<usize> = if to >= from {
+            (first..=last).collect()
+        } else {
+            (first..=last).rev().collect()
+        };
+        for row in rows {
+            let (near, far) = (
+                self.top + row as f64 * self.pixel_height,
+                self.top + (row + 1) as f64 * self.pixel_height,
+            );
+            if (to >= from && far <= from) || (to < from && near >= from) {
+                continue;
+            }
+            if (first_column..=last_column).any(|column| self.inked[row * self.columns + column]) {
+                return if to >= from {
+                    near.max(from)
+                } else {
+                    far.min(from)
+                };
+            }
+        }
+        to
+    }
+
+    /// The lengths of the runs of ink met crossing `area` row by row, in page
+    /// points: across a word, mostly the thickness of its strokes.
+    pub fn runs(&self, area: PdfCanvasBounds) -> Vec<f64> {
+        let Some((first, last, top, bottom)) = self.span(area) else {
+            return Vec::new();
+        };
+        let mut runs = Vec::new();
+        for row in top..=bottom {
+            let mut run = 0usize;
+            for column in first..=last {
+                if self.inked[row * self.columns + column] {
+                    run += 1;
+                } else if run > 0 {
+                    runs.push(run as f64 * self.pixel_width);
+                    run = 0;
+                }
+            }
+            if run > 0 {
+                runs.push(run as f64 * self.pixel_width);
+            }
+        }
+        runs
+    }
+
+    /// Where letters part across `area`'s rows: each run of clean columns with
+    /// ink on both sides, by its left and right edges, left to right.
+    pub fn gaps(&self, area: PdfCanvasBounds) -> Vec<(f64, f64)> {
+        let Some((first, last, top, bottom)) = self.span(area) else {
+            return Vec::new();
+        };
+        let mut gaps = Vec::new();
+        let mut seen_ink = false;
+        let mut clean_from: Option<usize> = None;
+        for column in first..=last {
+            if self.column_inked(column, top, bottom) {
+                if let Some(from) = clean_from.take() {
+                    gaps.push((
+                        self.left + from as f64 * self.pixel_width,
+                        self.left + column as f64 * self.pixel_width,
+                    ));
+                }
+                seen_ink = true;
+            } else if seen_ink && clean_from.is_none() {
+                clean_from = Some(column);
+            }
+        }
+        gaps
+    }
+}
+
+/// A paper-coloured cover over recognised words on a scan: a one-pixel image
+/// stretched over them, which moves, deletes and saves like any other image.
+fn cover_element(
+    id: u32,
+    page_index: u32,
+    bounds: PdfCanvasBounds,
+    image: CanvasImage,
+    z_index: i32,
+) -> PdfCanvasElement {
+    PdfCanvasElement {
+        id,
+        page_index,
+        kind: PdfCanvasElementKind::Image,
+        origin: PdfCanvasElementOrigin::User,
+        bounds,
+        rotation_degrees: 0.0,
+        z_index,
+        locked: false,
+        group_id: None,
+        decoration_kind: None,
+        underlay: false,
+        text: None,
+        text_prefix: String::new(),
+        text_suffix: String::new(),
+        font_name: None,
+        font_size: None,
+        color: None,
+        invisible: false,
+        confidence: None,
+        language: None,
+        block_index: None,
+        line_index: None,
+        word_index: None,
+        resource_name: None,
+        annotation_kind: None,
+        link_target: None,
+        link_target_modified: false,
+        annotation: None,
+        annotation_index: None,
+        reply_to: None,
+        source_style: None,
+        source_annotation: None,
+        image: Some(image),
+        image_crop: None,
+        image_mask: None,
+        opacity: 1.0,
+        blend_mode: PdfCanvasBlendMode::Normal,
+        ink: None,
+        inline_image: None,
+        source_axis_aligned: true,
+        source_quad: None,
+        layer_ids: Vec::new(),
+        layer_name: None,
+        layer_hidden: false,
+        path_points: Vec::new(),
+        path_paint: None,
+        clip_points: Vec::new(),
+        clip_bounds: None,
+        source_operation: None,
+        source_string: None,
+        source_stream: None,
+        skew: 0.0,
+    }
+}
+
+/// An image XObject in a file, as 8-bit RGB: what [`sample_scan_colors`]
+/// reads a scan's paper and ink from.
+pub fn embedded_image_rgb(
+    bytes: &[u8],
+    password: Option<&str>,
+    page_index: u32,
+    resource_name: Option<&str>,
+) -> Result<(u32, u32, Vec<u8>)> {
+    let resource_name = resource_name.ok_or_else(|| {
+        CoreError::UnsupportedFormat(
+            "this element is not an image drawn from a named resource".to_string(),
+        )
+    })?;
+    let document = PdfDocument::parse_with_password(bytes, password.unwrap_or(""))?;
+    let page = pages(&document)
+        .into_iter()
+        .find(|page| page.index as u32 == page_index)
+        .ok_or_else(|| CoreError::Decode(format!("page {} is not in this PDF", page_index + 1)))?;
+    let object = document
+        .resolve_in(&page.resources, "XObject")
+        .and_then(Object::as_dict)
+        .and_then(|xobjects| xobjects.get(resource_name))
+        .map(|value| document.resolve(value))
+        .ok_or_else(|| {
+            CoreError::Decode(format!(
+                "this page has no image resource named /{resource_name}"
+            ))
+        })?;
+    let stream = object
+        .as_stream()
+        .ok_or_else(|| CoreError::Decode(format!("/{resource_name} is not an image stream")))?;
+    let decoded = super::filter::decode_stream(stream)?;
+    super::image::xobject_rgb(&stream.dict, &decoded, &document)
 }
 
 /// Read an image XObject back out of the file it came with.
@@ -7657,6 +9421,1024 @@ fn normalize_region(region: PdfCanvasBounds, bounds: PdfCanvasBounds) -> Annotat
         top: (region.top - bounds.top) / bounds.height,
         right: (region.right() - bounds.left) / bounds.width,
         bottom: (region.bottom() - bounds.top) / bounds.height,
+    }
+}
+
+/// The longest text one block may be rewritten with.
+const MAX_BLOCK_TEXT_UTF16: usize = 200_000;
+
+/// Line endings as the layout understands them, and nothing it cannot set.
+fn normalize_block_text(text: &str) -> Result<String> {
+    let text = text.replace("\r\n", "\n").replace('\r', "\n");
+    if text
+        .chars()
+        .any(|character| character.is_control() && character != '\n' && character != '\t')
+    {
+        return Err(CoreError::Decode(
+            "text in a PDF block cannot contain control characters".to_string(),
+        ));
+    }
+    if text.encode_utf16().count() > MAX_BLOCK_TEXT_UTF16 {
+        return Err(CoreError::Decode(
+            "that text is too long for one block".to_string(),
+        ));
+    }
+    Ok(text)
+}
+
+/// How one run of a block is drawn: the font, the size and the colour.
+#[derive(Debug, Clone, PartialEq)]
+struct BlockStyle {
+    font_name: Option<String>,
+    size: f64,
+    color: Option<PdfCanvasColor>,
+    /// The lean of a faked italic, as the tangent of the slant.
+    skew: f64,
+    /// How much wider than its face draws it the text is set: below one for
+    /// type narrower than the face, as a scan's often is.
+    stretch: f64,
+}
+
+/// What draws one character of a rewritten block.
+#[derive(Debug, Clone, PartialEq)]
+enum Face {
+    /// The document's own font, by its resource name.
+    Source(String),
+    /// A standard face every viewer supplies.
+    Standard(super::standard::StandardFace),
+    /// A face from the fonts the canvas falls back on.
+    Embedded(FallbackFace),
+}
+
+/// A fallback face in a [`Face`], compared by the face it names.
+#[derive(Clone)]
+struct FallbackFace(std::sync::Arc<EmbeddedFont>);
+
+impl PartialEq for FallbackFace {
+    fn eq(&self, other: &Self) -> bool {
+        std::sync::Arc::ptr_eq(&self.0, &other.0) || self.0.key() == other.0.key()
+    }
+}
+
+impl std::fmt::Debug for FallbackFace {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "FallbackFace({})", self.0.key())
+    }
+}
+
+/// Measure runs set in a fallback face the way the face draws them.
+///
+/// Such a face can join letters or set ligatures, so a run is narrower or wider
+/// than its characters measured one at a time. Each run is measured shaped, and
+/// what follows it on its line moves by the difference, so the words keep the
+/// gaps they were laid out with.
+fn shape_fallback_widths(drafts: &mut [TextDraft], size_of: &dyn Fn(usize) -> f64) {
+    let mut line = None;
+    let mut shift = 0.0;
+    for draft in drafts.iter_mut() {
+        if line != Some(draft.line) {
+            line = Some(draft.line);
+            shift = 0.0;
+        }
+        draft.x += shift;
+        let Face::Embedded(face) = &draft.face else {
+            continue;
+        };
+        let Some(run) = super::shape::shape(&face.0, &draft.text) else {
+            continue;
+        };
+        if run.glyphs.iter().any(|glyph| glyph.glyph.glyph_id == 0) {
+            continue;
+        }
+        let width = run.width / 1000.0 * size_of(draft.style);
+        shift += width - draft.width;
+        draft.width = width;
+    }
+}
+
+/// Put each line of a rewritten block in the order it reads.
+///
+/// The drafts are laid out from the left in the order the text was typed. A
+/// line holding right-to-left text is split wherever the direction changes,
+/// each part at its own place, and every right-to-left stretch is mirrored
+/// where it stands. The drafts stay in typed order — only their places move —
+/// so the save draws them in typed order, and reading the page back recovers
+/// the text as it was typed.
+fn order_for_reading(
+    drafts: Vec<TextDraft>,
+    text: &str,
+    lines: &[super::reflow::LaidLine],
+    advance: &dyn Fn(usize, char) -> f64,
+) -> Vec<TextDraft> {
+    // Which paragraph each laid line belongs to: a hard break starts the next.
+    let mut paragraph_of_line = Vec::with_capacity(lines.len());
+    let mut paragraph = 0usize;
+    for line in lines {
+        if line.hard_break {
+            paragraph += 1;
+        }
+        paragraph_of_line.push(paragraph);
+    }
+    let paragraphs_rtl: Vec<bool> = text
+        .split('\n')
+        .map(super::bidi::paragraph_is_rtl)
+        .collect();
+
+    let mut out = Vec::with_capacity(drafts.len());
+    let mut remaining = drafts.into_iter().peekable();
+    while let Some(first) = remaining.next() {
+        let line_number = first.line;
+        let mut line = vec![first];
+        while remaining
+            .peek()
+            .is_some_and(|draft| draft.line == line_number)
+        {
+            line.extend(remaining.next());
+        }
+
+        // The line's text as a reader meets it, with a space wherever two
+        // drafts do not touch, so spaces take their direction from the words
+        // around them.
+        let mut line_text = String::new();
+        let mut owner: Vec<Option<(usize, usize)>> = Vec::new();
+        for (index, draft) in line.iter().enumerate() {
+            if index > 0 {
+                let previous = &line[index - 1];
+                if draft.x - (previous.x + previous.width) > 0.01 {
+                    line_text.push(' ');
+                    owner.push(None);
+                }
+            }
+            for (offset, character) in draft.text.chars().enumerate() {
+                line_text.push(character);
+                owner.push(Some((index, offset)));
+            }
+        }
+        let rtl = paragraphs_rtl
+            .get(
+                paragraph_of_line
+                    .get(line_number as usize)
+                    .copied()
+                    .unwrap_or(0),
+            )
+            .copied()
+            .unwrap_or(false);
+        let levels = super::bidi::line_levels(&line_text, rtl);
+
+        // Split every draft where the level of its characters changes.
+        let mut level_of: Vec<Vec<u8>> = line
+            .iter()
+            .map(|draft| vec![0; draft.text.chars().count()])
+            .collect();
+        for (position, slot) in owner.iter().enumerate() {
+            if let Some((index, offset)) = slot {
+                level_of[*index][*offset] = levels[position];
+            }
+        }
+        let mut parts: Vec<(TextDraft, u8)> = Vec::new();
+        for (index, draft) in line.into_iter().enumerate() {
+            let mut x = draft.x;
+            let mut current: Option<(TextDraft, u8)> = None;
+            for (offset, character) in draft.text.chars().enumerate() {
+                let level = level_of[index][offset];
+                let width = advance(draft.style, character);
+                match current.as_mut() {
+                    Some((part, part_level)) if *part_level == level => {
+                        part.text.push(character);
+                        part.width += width;
+                    }
+                    _ => {
+                        parts.extend(current.take());
+                        current = Some((
+                            TextDraft {
+                                text: character.to_string(),
+                                face: draft.face.clone(),
+                                x,
+                                width,
+                                baseline: draft.baseline,
+                                style: draft.style,
+                                line: draft.line,
+                            },
+                            level,
+                        ));
+                    }
+                }
+                x += width;
+            }
+            parts.extend(current);
+        }
+
+        let places = super::bidi::mirror_runs(
+            &parts
+                .iter()
+                .map(|(part, level)| (part.x, part.width, *level))
+                .collect::<Vec<_>>(),
+        );
+        for ((mut part, _), x) in parts.into_iter().zip(places) {
+            part.x = x;
+            out.push(part);
+        }
+    }
+    out
+}
+
+/// A piece of laid-out text in one face, waiting for its object id.
+struct TextDraft {
+    text: String,
+    face: Face,
+    x: f64,
+    width: f64,
+    baseline: f64,
+    style: usize,
+    line: u32,
+}
+
+/// The fonts one style can draw with, and their encodings, looked up once.
+struct StyleFonts<'a> {
+    source: Option<(String, &'a super::font::Font, HashMap<String, u32>)>,
+    standard: super::standard::StandardFace,
+    standard_map: HashMap<String, u32>,
+    size: f64,
+    stretch: f64,
+}
+
+/// Decides, per character, which face draws it and how far it advances.
+struct FaceResolver<'a> {
+    styles: Vec<StyleFonts<'a>>,
+    fallback: &'a FontSet,
+    /// What the new text says about its language, for the fallback faces.
+    hint: Hint,
+}
+
+impl<'a> FaceResolver<'a> {
+    fn new(
+        styles: &[BlockStyle],
+        fonts: Option<&'a HashMap<String, super::font::Font>>,
+        fallback: &'a FontSet,
+        hint: Hint,
+    ) -> Self {
+        use super::standard::StandardFace;
+
+        let styles = styles
+            .iter()
+            .map(|style| {
+                let name = style.font_name.as_deref();
+                let named_face = name
+                    .and_then(|name| name.strip_prefix('@'))
+                    .and_then(StandardFace::from_base_font);
+                let source = match (name, named_face) {
+                    (Some(name), None) => fonts
+                        .and_then(|fonts| fonts.get_key_value(name))
+                        .map(|(name, font)| (name.clone(), font, font.reverse_map())),
+                    _ => None,
+                };
+                let standard = named_face
+                    .or_else(|| {
+                        source
+                            .as_ref()
+                            .map(|(_, font, _)| StandardFace::resembling(font))
+                    })
+                    .unwrap_or(StandardFace::Helvetica);
+                StyleFonts {
+                    source,
+                    standard,
+                    standard_map: super::font::Font::standard(standard).reverse_map(),
+                    size: style.size,
+                    stretch: style.stretch,
+                }
+            })
+            .collect();
+        FaceResolver {
+            styles,
+            fallback,
+            hint,
+        }
+    }
+
+    fn face(&self, style: usize, character: char) -> Option<Face> {
+        let fonts = self.styles.get(style)?;
+        let key = character.to_string();
+        if let Some((name, _, map)) = &fonts.source {
+            if map.contains_key(&key) {
+                return Some(Face::Source(name.clone()));
+            }
+        }
+        if fonts.standard_map.contains_key(&key) {
+            return Some(Face::Standard(fonts.standard));
+        }
+        if let Some(font) = self.fallback.for_char(character, self.hint) {
+            return Some(Face::Embedded(FallbackFace(font)));
+        }
+        None
+    }
+
+    /// The character's advance in points.
+    fn advance(&self, style: usize, character: char) -> f64 {
+        let Some(fonts) = self.styles.get(style) else {
+            return 0.0;
+        };
+        let key = character.to_string();
+        let mut thousandths = match self.face(style, character) {
+            Some(Face::Source(_)) => fonts
+                .source
+                .as_ref()
+                .and_then(|(_, font, map)| map.get(&key).map(|code| font.width(*code)))
+                .unwrap_or(0.0),
+            Some(Face::Standard(face)) => fonts
+                .standard_map
+                .get(&key)
+                .map(|code| face.width(*code))
+                .unwrap_or(0.0),
+            Some(Face::Embedded(face)) => face
+                .0
+                .glyph_for(character as u32)
+                .map(|glyph| face.0.advance(glyph))
+                .unwrap_or(500.0),
+            None => fonts.standard.width(32),
+        };
+        // Words are placed apart by the width of the space between them, and
+        // some subsets carry a space glyph with no width at all. Words set that
+        // close would read as one.
+        if character == ' ' && thousandths < 150.0 {
+            thousandths = fonts.standard.width(32);
+        }
+        thousandths / 1000.0 * fonts.size * fonts.stretch
+    }
+}
+
+/// Give each character of the new text the style of the old text it stands
+/// in for.
+///
+/// Every word the edit left alone keeps its style exactly, wherever it now
+/// sits — found as the longest common subsequence of words, so a bold phrase
+/// in the middle of a paragraph stays bold however much was typed before and
+/// after it. Anything typed takes the style of the text before it, the way a
+/// cursor carries the formatting it sits in.
+fn inherit_styles(
+    old_chars: &[char],
+    old_styles: &[usize],
+    new_chars: &[char],
+    fallback: usize,
+) -> Vec<(char, usize)> {
+    if old_chars.len() != old_styles.len() {
+        return new_chars
+            .iter()
+            .map(|character| (*character, fallback))
+            .collect();
+    }
+    let old_words = word_spans(old_chars);
+    let new_words = word_spans(new_chars);
+    let same = |old: usize, new: usize| {
+        old_chars[old_words[old].clone()] == new_chars[new_words[new].clone()]
+    };
+
+    // Which old word each new word is, if it is one left unchanged.
+    let (count_old, count_new) = (old_words.len(), new_words.len());
+    let mut matched: Vec<Option<usize>> = vec![None; count_new];
+    if count_old.saturating_mul(count_new) <= MAX_STYLE_DIFF_CELLS {
+        let width = count_new + 1;
+        let mut table = vec![0u32; (count_old + 1) * width];
+        for old in (0..count_old).rev() {
+            for new in (0..count_new).rev() {
+                table[old * width + new] = if same(old, new) {
+                    table[(old + 1) * width + new + 1] + 1
+                } else {
+                    table[(old + 1) * width + new].max(table[old * width + new + 1])
+                };
+            }
+        }
+        let (mut old, mut new) = (0, 0);
+        while old < count_old && new < count_new {
+            if same(old, new) {
+                matched[new] = Some(old);
+                old += 1;
+                new += 1;
+            } else if table[(old + 1) * width + new] >= table[old * width + new + 1] {
+                old += 1;
+            } else {
+                new += 1;
+            }
+        }
+    } else {
+        // Too long to compare word by word: keep what is unchanged at either
+        // end, which covers typing into one place in a very long block.
+        let prefix = (0..count_old.min(count_new))
+            .take_while(|index| same(*index, *index))
+            .count();
+        for (index, slot) in matched.iter_mut().enumerate().take(prefix) {
+            *slot = Some(index);
+        }
+        let suffix = (0..count_old.min(count_new) - prefix)
+            .take_while(|back| same(count_old - 1 - back, count_new - 1 - back))
+            .count();
+        for back in 0..suffix {
+            matched[count_new - 1 - back] = Some(count_old - 1 - back);
+        }
+    }
+
+    let mut styles: Vec<Option<usize>> = vec![None; new_chars.len()];
+    for (new, old) in matched.iter().enumerate() {
+        if let Some(old) = old {
+            for (offset, position) in new_words[new].clone().enumerate() {
+                styles[position] = Some(old_styles[old_words[*old].start + offset]);
+            }
+        }
+    }
+    // Typed text follows what precedes it; text typed before anything that
+    // survived takes the style of what follows.
+    let mut previous = None;
+    for style in &mut styles {
+        match style {
+            Some(known) => previous = Some(*known),
+            None => *style = previous,
+        }
+    }
+    let mut next = None;
+    for style in styles.iter_mut().rev() {
+        match style {
+            Some(known) => next = Some(*known),
+            None => *style = next,
+        }
+    }
+    new_chars
+        .iter()
+        .zip(styles)
+        .map(|(character, style)| (*character, style.unwrap_or(fallback)))
+        .collect()
+}
+
+/// Past this many word-pair comparisons the style diff falls back to matching
+/// the unchanged ends only. About four megabytes of table.
+const MAX_STYLE_DIFF_CELLS: usize = 1_000_000;
+
+/// A word with the whitespace that follows it, as ranges of characters.
+///
+/// Carrying the space with the word keeps the diff from lining up the gaps
+/// between words instead of the words, which all look alike.
+fn word_spans(chars: &[char]) -> Vec<std::ops::Range<usize>> {
+    let mut out = Vec::new();
+    let mut start = 0usize;
+    let mut index = 0usize;
+    while index < chars.len() {
+        while index < chars.len() && !chars[index].is_whitespace() {
+            index += 1;
+        }
+        while index < chars.len() && chars[index].is_whitespace() {
+            index += 1;
+        }
+        out.push(start..index);
+        start = index;
+    }
+    out
+}
+
+/// How far a one-line block may grow to the right: to the page's own margin,
+/// mirrored, or to the next block on its row, whichever comes first.
+fn room_to_the_right(
+    page: &PdfCanvasPage,
+    block: &super::blocks::PdfTextBlock,
+    blocks: &[super::blocks::PdfTextBlock],
+) -> f64 {
+    let margin = blocks
+        .iter()
+        .map(|other| other.bounds.left)
+        .fold(page.width, f64::min)
+        .clamp(18.0, (page.width / 4.0).max(18.0));
+    let mut right = page.width - margin;
+    for other in blocks {
+        if other.id == block.id {
+            continue;
+        }
+        let same_row =
+            other.bounds.top < block.bounds.bottom() && other.bounds.bottom() > block.bounds.top;
+        if same_row && other.bounds.left >= block.bounds.right() - 0.5 {
+            right = right.min(other.bounds.left - 2.0);
+        }
+    }
+    (right - block.bounds.left).max(block.bounds.width)
+}
+
+/// How a block of recognised words was printed, against the faces a rewrite
+/// can set it in.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct PrintedType {
+    /// The face whose strokes come nearest the words' own.
+    face: super::standard::StandardFace,
+    /// How much wider than that face draws them the words' letters ran: below
+    /// one for type narrower than the face.
+    stretch: f64,
+}
+
+/// Measure how the recognised words of `block` were printed.
+///
+/// The words are drawn in the regular and the bold sans, at the block's size
+/// and on the scan's own grid of pixels, and each drawing's ink is compared
+/// with the scan's: how wide the words run, and how thick their strokes are
+/// across. The face whose strokes come nearest — once narrowed or widened to
+/// the scan's width, which thins or thickens them by as much — is the one.
+/// Nothing about a face or a letter is assumed; both sides are measured the
+/// same way. `None` when no word can be measured.
+fn printed_type(
+    page: &PdfCanvasPage,
+    block: &super::blocks::PdfTextBlock,
+    colors: &ScanColors,
+) -> Option<PrintedType> {
+    use super::standard::StandardFace;
+
+    let mask = colors.mask.as_ref()?;
+    let size = block.font_size;
+    if !(size.is_finite() && size > 0.0 && mask.pixel_width > 0.0) {
+        return None;
+    }
+    let middle = |values: &mut Vec<f64>| {
+        values.sort_by(f64::total_cmp);
+        values.get(values.len() / 2).copied()
+    };
+
+    // The words' ink on the scan: how wide each runs, and the runs of ink met
+    // crossing its rows.
+    let mut texts: Vec<&str> = Vec::new();
+    let mut scan_width = 0.0;
+    let mut scan_runs: Vec<f64> = Vec::new();
+    for id in &block.element_ids {
+        let Some(word) = page.elements.iter().find(|element| element.id == *id) else {
+            continue;
+        };
+        let text = word.text.as_deref().unwrap_or_default().trim();
+        if word.origin != PdfCanvasElementOrigin::Ocr
+            || word.rotation_degrees.abs() > 0.01
+            || text.is_empty()
+            || super::writer::encode_cp1252(text).is_err()
+        {
+            continue;
+        }
+        let Some((left, right)) = mask.ink_across(word.bounds) else {
+            continue;
+        };
+        texts.push(text);
+        scan_width += right - left;
+        scan_runs.extend(mask.runs(PdfCanvasBounds {
+            left,
+            top: word.bounds.top,
+            width: right - left,
+            height: word.bounds.height,
+        }));
+    }
+    if texts.is_empty() || scan_runs.len() < 8 || scan_width <= 0.0 {
+        return None;
+    }
+    let scan_stroke = middle(&mut scan_runs)?;
+
+    // A word to a line, two ems apart, on a page as wide as the longest word
+    // could run.
+    let pitch = 2.0 * size;
+    let longest = texts.iter().map(|text| text.chars().count()).max()?;
+    let page_width = size * (2.0 + longest as f64);
+    let page_height = pitch * (texts.len() + 1) as f64;
+    let scale = 1.0 / mask.pixel_width;
+    if page_width * scale * page_height * scale > 16_000_000.0 {
+        return None;
+    }
+    let mut best: Option<(f64, PrintedType)> = None;
+    for face in [StandardFace::Helvetica, StandardFace::HelveticaBold] {
+        let Ok(pdf) =
+            super::writer::text_sample_pdf(&texts, face.base_font(), size, page_width, pitch)
+        else {
+            continue;
+        };
+        let Ok(drawn) = super::raster::render_page(&pdf, 0, scale as f32) else {
+            continue;
+        };
+        let (columns, rows) = (drawn.width as usize, drawn.height as usize);
+        if columns == 0 || rows == 0 || drawn.pixels.len() < columns * rows * 4 {
+            continue;
+        }
+        let across = columns as f64 / page_width;
+        let down = rows as f64 / page_height;
+        // Ink told from the paper as the scan's is: well darker than white,
+        // however the drawing stores coverage.
+        let inked = |x: usize, y: usize| {
+            let at = (y * columns + x) * 4;
+            let pixel = &drawn.pixels[at..at + 4];
+            let luma = 0.299 * f64::from(pixel[0])
+                + 0.587 * f64::from(pixel[1])
+                + 0.114 * f64::from(pixel[2]);
+            f64::from(pixel[3]) - luma > 60.0
+        };
+        let mut width = 0.0;
+        let mut runs: Vec<f64> = Vec::new();
+        let mut measured = true;
+        for index in 0..texts.len() {
+            let baseline = pitch * (index + 1) as f64;
+            let top = ((baseline - size) * down).floor().max(0.0) as usize;
+            let bottom = (((baseline + 0.5 * size) * down).ceil() as usize).min(rows);
+            let ink: Vec<usize> = (0..columns)
+                .filter(|&x| (top..bottom).any(|y| inked(x, y)))
+                .collect();
+            let (Some(&first), Some(&last)) = (ink.first(), ink.last()) else {
+                measured = false;
+                break;
+            };
+            width += (last + 1 - first) as f64 / across;
+            for y in top..bottom {
+                let mut run = 0usize;
+                for x in first..=last {
+                    if inked(x, y) {
+                        run += 1;
+                    } else if run > 0 {
+                        runs.push(run as f64 / across);
+                        run = 0;
+                    }
+                }
+                if run > 0 {
+                    runs.push(run as f64 / across);
+                }
+            }
+        }
+        let Some(stroke) = measured.then(|| middle(&mut runs)).flatten() else {
+            continue;
+        };
+        if width <= 0.0 || stroke <= 0.0 {
+            continue;
+        }
+        let stretch = scan_width / width;
+        let distance = (scan_stroke / (stroke * stretch)).ln().abs();
+        if best.is_none_or(|(nearest, _)| distance < nearest) {
+            best = Some((
+                distance,
+                PrintedType {
+                    face,
+                    stretch: (stretch * 1000.0).round() / 1000.0,
+                },
+            ));
+        }
+    }
+    best.map(|(_, printed)| printed)
+        .filter(|printed| (0.5..=2.0).contains(&printed.stretch))
+}
+
+/// The stretch a run an earlier rewrite set was set with — how much wider
+/// than its standard face draws its text the run's box is — so setting it
+/// again keeps type matched to a narrow scan as narrow. One for anything else.
+fn set_run_stretch(page: &PdfCanvasPage, element: &PdfCanvasElement) -> f64 {
+    use super::standard::StandardFace;
+
+    let rewritten = element.origin == PdfCanvasElementOrigin::User
+        && element.kind == PdfCanvasElementKind::Text
+        && element
+            .block_index
+            .is_some_and(|tag| page.text_frames.contains_key(&tag));
+    let face = element
+        .font_name
+        .as_deref()
+        .and_then(|name| name.strip_prefix('@'))
+        .and_then(StandardFace::from_base_font);
+    let (true, Some(face), Some(text), Some(size)) =
+        (rewritten, face, element.text.as_deref(), element.font_size)
+    else {
+        return 1.0;
+    };
+    let map = super::font::Font::standard(face).reverse_map();
+    let mut natural = 0.0;
+    for character in text.chars() {
+        let Some(code) = map.get(&character.to_string()) else {
+            return 1.0;
+        };
+        natural += face.width(*code) / 1000.0 * size;
+    }
+    if natural <= 0.0 {
+        return 1.0;
+    }
+    let stretch = (element.bounds.width / natural * 100.0).round() / 100.0;
+    if (stretch - 1.0).abs() < 0.015 || !(0.5..=2.0).contains(&stretch) {
+        1.0
+    } else {
+        stretch
+    }
+}
+
+/// What of a scanned block a retype leaves as it is.
+struct KeptPrefix {
+    /// How many characters of the new text are kept.
+    chars: usize,
+    /// Words kept whole, each with the block line it is on.
+    whole: Vec<(u32, usize)>,
+    /// Where the new text starts on `line`: straight after the kept pixels.
+    edge: f64,
+    /// Where what is removed from `line` starts: where its pixels start, and
+    /// never into the kept ones.
+    cover_from: f64,
+    /// The block line the kept start ends on, and its baseline.
+    line: usize,
+    baseline: f64,
+    /// Whether the kept start ends with a line break, so the new text starts
+    /// a line of its own.
+    fresh_line: bool,
+    /// Lines up to and including `line` that open after an explicit break.
+    breaks: Vec<u32>,
+    /// Whether anything on `line` after the kept start is removed.
+    removes_on_line: bool,
+}
+
+/// The start of a scanned block that a retype leaves unchanged.
+///
+/// The words the old and new text begin with unchanged stay as they are, the
+/// scan's own pixels. The first word that differs, and everything after it,
+/// is redrawn. `None` when nothing is kept.
+fn kept_scan_prefix(
+    page: &PdfCanvasPage,
+    block: &super::blocks::PdfTextBlock,
+    new_text: &str,
+    colors: &ScanColors,
+) -> Option<KeptPrefix> {
+    use super::standard::StandardFace;
+
+    let old: Vec<char> = block.text.chars().collect();
+    let new: Vec<char> = new_text.chars().collect();
+    // Right-to-left text is kept in reading order, not the order it is drawn
+    // in, so its start is not where its pixels start.
+    if old == new
+        || block.char_elements.len() != old.len()
+        || super::bidi::has_rtl(&block.text)
+        || super::bidi::has_rtl(new_text)
+    {
+        return None;
+    }
+    let mut shared = old.iter().zip(&new).take_while(|(a, b)| a == b).count();
+    // Only unchanged whole words are kept: the shared start backs off to the
+    // last place both texts part words. A word the retype changed at all — an
+    // amount given another digit, a name with a letter fixed — is redrawn
+    // whole, in the type the block is set in, never half scan and half type.
+    let word_break = |text: &[char], at: usize| {
+        at == 0 || at >= text.len() || text[at].is_whitespace() || text[at - 1].is_whitespace()
+    };
+    while shared > 0 && !(word_break(&old, shared) && word_break(&new, shared)) {
+        shared -= 1;
+    }
+    if shared == 0 {
+        return None;
+    }
+    let element = |id: u32| page.elements.iter().find(|element| element.id == id);
+    let line_of = |id: u32| {
+        block
+            .lines
+            .iter()
+            .position(|line| line.element_ids.contains(&id))
+    };
+    let own_text = |id: u32| -> Vec<char> {
+        element(id)
+            .and_then(|element| element.text.as_deref())
+            .unwrap_or_default()
+            .chars()
+            .collect()
+    };
+
+    // The shared start run by run, in reading order, with how many of each
+    // run's own characters it covers. A space the layout implied between runs,
+    // or a line break, is in no run's text and covers nothing.
+    let mut covered: Vec<(u32, usize)> = Vec::new();
+    for (index, character) in old.iter().enumerate().take(shared) {
+        let id = block.char_elements[index];
+        if covered.last().is_none_or(|(last, _)| *last != id) {
+            if covered.iter().any(|(known, _)| *known == id) {
+                return None;
+            }
+            covered.push((id, 0));
+        }
+        let text = own_text(id);
+        let entry = covered.last_mut()?;
+        if text.get(entry.1) == Some(character) {
+            entry.1 += 1;
+        }
+    }
+
+    let mut whole: Vec<(u32, usize)> = Vec::new();
+    for (position, (id, count)) in covered.iter().copied().enumerate() {
+        let length = own_text(id).len();
+        if count == length && length > 0 {
+            whole.push((id, line_of(id)?));
+        } else if position + 1 == covered.len() {
+            // A run whose own text the shared start does not reach the end of
+            // is not an unchanged word: it is redrawn with the rest.
+            shared = block.char_elements.iter().position(|known| *known == id)?;
+        } else {
+            return None;
+        }
+    }
+
+    if shared == 0 || whole.is_empty() {
+        return None;
+    }
+
+    // Runs on a line that are not kept whole.
+    let removed_on = |line: usize| -> Vec<&PdfCanvasElement> {
+        block
+            .lines
+            .get(line)
+            .map(|line| {
+                line.element_ids
+                    .iter()
+                    .filter(|id| !whole.iter().any(|(kept, _)| kept == *id))
+                    .filter_map(|id| element(*id))
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    let (mut line, mut edge, mut cover_from) = {
+        let (last, line) = *whole.last()?;
+        let run = element(last)?;
+        // Only a recognised word's pixels are its own; under text a retype
+        // set lie pixels already covered.
+        let mask = colors
+            .mask
+            .as_ref()
+            .filter(|_| run.origin == PdfCanvasElementOrigin::Ocr);
+        let kept_end = mask
+            .and_then(|mask| mask.ink_across(run.bounds))
+            .map_or(run.bounds.right(), |(_, end)| end);
+        // The scan's own spacing: the middle width of the gaps between the
+        // letters of the words kept on the line, half of it each side of a
+        // new letter. A word of one letter has no gaps of its own.
+        let mut spacings: Vec<f64> = whole
+            .iter()
+            .filter(|(_, on)| *on == line)
+            .filter_map(|(id, _)| element(*id))
+            .filter(|word| word.origin == PdfCanvasElementOrigin::Ocr)
+            .flat_map(|word| {
+                colors
+                    .mask
+                    .as_ref()
+                    .map(|mask| mask.gaps(word.bounds))
+                    .unwrap_or_default()
+            })
+            .map(|(from, to)| to - from)
+            .collect();
+        spacings.sort_by(f64::total_cmp);
+        let spacing = spacings.get(spacings.len() / 2).copied().unwrap_or(0.0);
+        let next = removed_on(line)
+            .into_iter()
+            .filter(|other| other.bounds.left >= run.bounds.left)
+            .min_by(|a, b| a.bounds.left.total_cmp(&b.bounds.left));
+        let ends_in_space = old[shared - 1].is_whitespace();
+        let edge = match next {
+            // Where the next word began, so the new text starts there.
+            Some(next) if ends_in_space => next.bounds.left.max(kept_end),
+            None if ends_in_space => {
+                kept_end
+                    + spacing / 2.0
+                    + StandardFace::Helvetica.width(32) / 1000.0 * block.font_size
+            }
+            _ => kept_end + spacing / 2.0,
+        };
+        let next_ink = next.map(|next| {
+            colors
+                .mask
+                .as_ref()
+                .and_then(|mask| mask.ink_across(next.bounds))
+                .map_or(next.bounds.left, |(start, _)| start.min(next.bounds.left))
+        });
+        let cover_from = next_ink.unwrap_or(edge).min(edge).max(kept_end);
+        (line, edge, cover_from)
+    };
+    let mut baseline = block.lines.get(line)?.baseline;
+
+    // Lines up to the kept one that open after an explicit break.
+    let opens_after_break = |number: usize| {
+        block
+            .lines
+            .get(number)
+            .and_then(|line| line.element_ids.first())
+            .and_then(|first| block.char_elements.iter().position(|id| id == first))
+            .is_some_and(|at| at > 0 && old[at - 1] == '\n')
+    };
+    let mut breaks: Vec<u32> = (1..=line)
+        .filter(|number| opens_after_break(*number))
+        .map(|number| number as u32)
+        .collect();
+    let mut removes_on_line = !removed_on(line).is_empty();
+    // A kept start ending in a line break: the new text starts the next line.
+    let fresh_line = old[shared - 1] == '\n';
+    if fresh_line {
+        line += 1;
+        edge = block.bounds.left;
+        cover_from = block.bounds.left;
+        baseline = block
+            .lines
+            .get(line)
+            .map_or(baseline + block.line_height, |next| next.baseline);
+        breaks.push(line as u32);
+        removes_on_line = line < block.lines.len();
+    }
+
+    Some(KeptPrefix {
+        chars: shared,
+        whole,
+        edge,
+        cover_from,
+        line,
+        baseline,
+        fresh_line,
+        breaks,
+        removes_on_line,
+    })
+}
+
+/// How far a block set against the right may grow to the left: to the page's
+/// own margin, or to the text before it on its row, whichever comes first.
+fn room_to_the_left(
+    page: &PdfCanvasPage,
+    block: &super::blocks::PdfTextBlock,
+    blocks: &[super::blocks::PdfTextBlock],
+) -> f64 {
+    let margin = blocks
+        .iter()
+        .map(|other| other.bounds.left)
+        .fold(page.width, f64::min)
+        .clamp(18.0, (page.width / 4.0).max(18.0));
+    let mut left = margin;
+    for other in blocks {
+        if other.id == block.id {
+            continue;
+        }
+        let same_row =
+            other.bounds.top < block.bounds.bottom() && other.bounds.bottom() > block.bounds.top;
+        if same_row && other.bounds.right() <= block.bounds.left + 0.5 {
+            left = left.max(other.bounds.right() + 2.0);
+        }
+    }
+    (block.bounds.right() - left).max(block.bounds.width)
+}
+
+/// Everything that differs between the runs a block rewrite creates.
+struct BlockTextElement {
+    id: u32,
+    page_index: u32,
+    text: String,
+    font_name: Option<String>,
+    font_size: f64,
+    color: Option<PdfCanvasColor>,
+    bounds: PdfCanvasBounds,
+    z_index: i32,
+    block: u32,
+    line: u32,
+    word: u32,
+    skew: f64,
+}
+
+fn block_text_element(spec: BlockTextElement) -> PdfCanvasElement {
+    PdfCanvasElement {
+        id: spec.id,
+        page_index: spec.page_index,
+        kind: PdfCanvasElementKind::Text,
+        origin: PdfCanvasElementOrigin::User,
+        bounds: spec.bounds,
+        rotation_degrees: 0.0,
+        z_index: spec.z_index,
+        locked: false,
+        group_id: None,
+        decoration_kind: None,
+        underlay: false,
+        text: Some(spec.text),
+        text_prefix: String::new(),
+        text_suffix: String::new(),
+        font_name: spec.font_name,
+        font_size: Some(spec.font_size),
+        color: spec.color,
+        invisible: false,
+        confidence: None,
+        language: None,
+        block_index: Some(spec.block),
+        line_index: Some(spec.line),
+        word_index: Some(spec.word),
+        resource_name: None,
+        annotation_kind: None,
+        link_target: None,
+        link_target_modified: false,
+        annotation: None,
+        annotation_index: None,
+        reply_to: None,
+        source_style: None,
+        source_annotation: None,
+        image: None,
+        image_crop: None,
+        image_mask: None,
+        opacity: 1.0,
+        blend_mode: PdfCanvasBlendMode::Normal,
+        ink: None,
+        inline_image: None,
+        source_axis_aligned: true,
+        source_quad: None,
+        layer_ids: Vec::new(),
+        layer_name: None,
+        layer_hidden: false,
+        path_points: Vec::new(),
+        path_paint: None,
+        clip_points: Vec::new(),
+        clip_bounds: None,
+        source_operation: None,
+        source_string: None,
+        source_stream: None,
+        skew: spec.skew,
     }
 }
 

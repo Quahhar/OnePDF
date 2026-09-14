@@ -3817,6 +3817,50 @@ fn no_edit_the_canvas_accepts_is_refused_by_the_save() {
             }
         }
 
+        // The text blocks, which are what an editor actually rewrites. A block
+        // is many runs at once, so a refusal any one of them could raise has to
+        // arrive at the keystroke like every other.
+        for page in canvas.pages() {
+            let Ok(blocks) = canvas.text_blocks(page.index) else {
+                continue;
+            };
+            for block in blocks {
+                for operation in ["block text", "block move"] {
+                    let Ok(mut document) = Document::open(&bytes, FormatId::Pdf) else {
+                        continue;
+                    };
+                    let accepted = match operation {
+                        "block text" => document
+                            .replace_pdf_text_block(
+                                block.element_ids.clone(),
+                                format!("{} Zq", block.text),
+                            )
+                            .is_ok(),
+                        _ => document
+                            .move_pdf_text_block(
+                                block.element_ids.clone(),
+                                PdfCanvasBounds {
+                                    left: block.bounds.left + 4.0,
+                                    top: block.bounds.top + 4.0,
+                                    width: (block.bounds.width - 8.0).max(12.0),
+                                    height: block.bounds.height.max(1.0),
+                                },
+                            )
+                            .is_ok(),
+                    };
+                    if !accepted {
+                        continue;
+                    }
+                    if let Err(error) = document.encode() {
+                        gaps.push(format!(
+                            "{name} page {} block {} [{operation}] -> {error}",
+                            page.index, block.id
+                        ));
+                    }
+                }
+            }
+        }
+
         // The page-level operations, which no amount of walking the elements
         // reaches. A page can refuse for reasons none of its objects can see —
         // it is the page that carries `/Thumb`, `/PieceInfo` and the boxes a

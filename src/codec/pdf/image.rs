@@ -803,6 +803,49 @@ pub(crate) fn xobject_preview_bytes(
     decoded: &crate::codec::pdf::filter::Decoded,
     document: &crate::codec::pdf::document::PdfDocument,
 ) -> Result<(&'static str, Vec<u8>, u32, u32)> {
+    match xobject_picture(dict, decoded, document)? {
+        XObjectPicture::Jpeg {
+            data,
+            width,
+            height,
+        } => Ok(("jpeg", data, width, height)),
+        XObjectPicture::Samples(image) => {
+            let (format, bytes) = preview_bytes(&image)?;
+            Ok((format, bytes, image.width, image.height))
+        }
+    }
+}
+
+/// The same image as 8-bit RGB samples, row by row from the top: what a scan's
+/// paper and ink are read from.
+pub(crate) fn xobject_rgb(
+    dict: &Dictionary,
+    decoded: &crate::codec::pdf::filter::Decoded,
+    document: &crate::codec::pdf::document::PdfDocument,
+) -> Result<(u32, u32, Vec<u8>)> {
+    match xobject_picture(dict, decoded, document)? {
+        XObjectPicture::Jpeg { data, .. } => jpeg_rgb(&data),
+        XObjectPicture::Samples(image) => canvas_image_rgb(&image),
+    }
+}
+
+/// An image XObject read back out of its file: the JPEG it is stored as, or its
+/// samples. One reading, so a preview and a sample of the same image cannot
+/// disagree about what the image is.
+enum XObjectPicture {
+    Jpeg {
+        data: Vec<u8>,
+        width: u32,
+        height: u32,
+    },
+    Samples(CanvasImage),
+}
+
+fn xobject_picture(
+    dict: &Dictionary,
+    decoded: &crate::codec::pdf::filter::Decoded,
+    document: &crate::codec::pdf::document::PdfDocument,
+) -> Result<XObjectPicture> {
     let number = |key: &str| -> Option<f64> {
         dict.get(key)
             .map(|value| document.resolve(value))
@@ -820,7 +863,11 @@ pub(crate) fn xobject_preview_bytes(
     // lossless and free.
     match decoded.image_filter.as_deref() {
         Some("DCTDecode") | Some("DCT") => {
-            return Ok(("jpeg", decoded.data.clone(), width, height))
+            return Ok(XObjectPicture::Jpeg {
+                data: decoded.data.clone(),
+                width,
+                height,
+            })
         }
         Some(other) => {
             return Err(CoreError::Decode(format!(
@@ -874,8 +921,66 @@ pub(crate) fn xobject_preview_bytes(
         alpha: None,
         invert_components: false,
     };
-    let (format, bytes) = preview_bytes(&image)?;
-    Ok((format, bytes, width, height))
+    Ok(XObjectPicture::Samples(image))
+}
+
+/// An image's pixels as 8-bit RGB, row by row from the top.
+pub(crate) fn canvas_image_rgb(image: &CanvasImage) -> Result<(u32, u32, Vec<u8>)> {
+    if image.filter == CanvasImageFilter::Dct {
+        return jpeg_rgb(&image.data);
+    }
+    let pixel_count = (image.width as usize)
+        .checked_mul(image.height as usize)
+        .ok_or_else(image_too_large)?;
+    if pixel_count > MAX_PNG_PIXELS {
+        return Err(CoreError::Decode(format!(
+            "this image is {} by {} pixels, larger than the {MAX_PNG_PIXELS}-pixel limit",
+            image.width, image.height
+        )));
+    }
+    let channels = image.color_space.channels();
+    let samples = inflate_zlib_strict_limited(
+        &image.data,
+        pixel_count
+            .checked_mul(channels)
+            .ok_or_else(image_too_large)?,
+    )?;
+    if samples.len() < pixel_count * channels {
+        return Err(CoreError::Decode(
+            "this image holds fewer samples than its width and height require".to_string(),
+        ));
+    }
+    let mut rgb = Vec::with_capacity(pixel_count * 3);
+    for index in 0..pixel_count {
+        let at = index * channels;
+        let pixel = match image.color_space {
+            CanvasImageColorSpace::Gray => [samples[at]; 3],
+            CanvasImageColorSpace::Rgb => [samples[at], samples[at + 1], samples[at + 2]],
+            CanvasImageColorSpace::Cmyk => {
+                let read = |offset: usize| {
+                    let value = samples[at + offset];
+                    if image.invert_components {
+                        255 - value
+                    } else {
+                        value
+                    }
+                };
+                let black = read(3);
+                let combine =
+                    |ink: u8| (((255 - ink) as u32 * (255 - black) as u32) / 255).min(255) as u8;
+                [combine(read(0)), combine(read(1)), combine(read(2))]
+            }
+        };
+        rgb.extend_from_slice(&pixel);
+    }
+    Ok((image.width, image.height, rgb))
+}
+
+fn jpeg_rgb(data: &[u8]) -> Result<(u32, u32, Vec<u8>)> {
+    let decoded = ::image::load_from_memory_with_format(data, ::image::ImageFormat::Jpeg)
+        .map_err(|error| CoreError::Decode(format!("this JPEG could not be decoded: {error}")))?
+        .to_rgb8();
+    Ok((decoded.width(), decoded.height(), decoded.into_raw()))
 }
 
 /// The embedded image, in bytes a UI can hand straight to an image decoder.

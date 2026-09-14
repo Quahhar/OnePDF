@@ -78,16 +78,20 @@ UNICODE_FONT_UNITS_PER_EM = 1000
 UNICODE_FONT_NUM_GLYPHS = len(UNICODE_FONT_GLYPHS) + 1  # + .notdef
 
 
-def _ttf_box_glyph() -> bytes:
-    """One simple closed contour. A real outline, so the font is renderable."""
+def _ttf_box_glyph(height: int = 700) -> bytes:
+    """One simple closed contour. A real outline, so the font is renderable.
+
+    `height` lets two glyphs of one face look different on a rendered page,
+    which is how a test can see the order they were drawn in.
+    """
     # numberOfContours=1, xMin/yMin/xMax/yMax
-    out = struct.pack(">hhhhh", 1, 50, 0, 550, 700)
+    out = struct.pack(">hhhhh", 1, 50, 0, 550, height)
     out += struct.pack(">H", 3)          # endPtsOfContours: 4 points (index 3)
     out += struct.pack(">H", 0)          # instructionLength
     # flags: on-curve (bit 0), x and y as signed 16-bit deltas
     out += bytes([0x01, 0x01, 0x01, 0x01])
     out += struct.pack(">hhhh", 50, 500, 0, -500)     # x deltas
-    out += struct.pack(">hhhh", 0, 0, 700, 0)         # y deltas
+    out += struct.pack(">hhhh", 0, 0, height, 0)      # y deltas
     return out
 
 
@@ -155,20 +159,23 @@ def build_font(
     glyphs=UNICODE_FONT_GLYPHS,
     family: str = "Titan Unicode",
     postscript: str = "TitanUnicode",
+    heights: "dict[int, int] | None" = None,
+    extra_tables: "dict[bytes, bytes] | None" = None,
 ) -> bytes:
     num_glyphs = len(glyphs) + 1  # + .notdef
     mapping = {cp: gid for cp, gid, _, _ in glyphs}
     advances = {gid: advance for _, gid, advance, _ in glyphs}
     advances[0] = 500  # .notdef
+    heights = heights or {}
 
-    glyph = _ttf_box_glyph()
-    # Every glyph shares one outline; only the advances differ, which is all the
-    # PDF side reads. loca is the long form, so indexToLocFormat is 1.
+    # Every glyph is the same box unless `heights` makes one taller or shorter;
+    # the advances differ, which is what the PDF side reads. loca is the long
+    # form, so indexToLocFormat is 1.
     glyf = b""
     loca_offsets = []
-    for _ in range(num_glyphs):
+    for gid in range(num_glyphs):
         loca_offsets.append(len(glyf))
-        glyf += glyph
+        glyf += _ttf_box_glyph(heights.get(gid, 700))
     loca_offsets.append(len(glyf))
     loca = b"".join(struct.pack(">I", offset) for offset in loca_offsets)
 
@@ -260,6 +267,7 @@ def build_font(
         b"hhea": hhea, b"hmtx": hmtx, b"loca": loca, b"maxp": maxp,
         b"name": name, b"post": post,
     }
+    tables.update(extra_tables or {})
 
     tags = sorted(tables)
     num_tables = len(tags)
@@ -299,6 +307,123 @@ def build_unicode_font() -> bytes:
 def build_latin_font() -> bytes:
     """A face that covers `A` and nothing else, for testing fallback."""
     return build_font(LATIN_FONT_GLYPHS, "Titan Latin", "TitanLatin")
+
+
+# Two faces that share nothing but a space, so a paragraph holding both scripts
+# can only be drawn by falling back from one to the other.
+HEBREW_FONT_GLYPHS = [
+    (0x0020, 1, 250, "space"),
+    (0x05D0, 2, 550, "alef"),
+    (0x05D1, 3, 560, "bet"),
+]
+CJK_FONT_GLYPHS = [
+    (0x0020, 1, 500, "space"),
+    (0x4E2D, 2, 1000, "zhong"),
+    (0x6587, 3, 1000, "wen"),
+]
+
+
+def build_hebrew_font() -> bytes:
+    """A face with Hebrew letters and no Latin or CJK at all.
+
+    Alef is a tall box and bet a short one, so a rendered page shows which way
+    a line of them was drawn.
+    """
+    return build_font(
+        HEBREW_FONT_GLYPHS, "Titan Hebrew", "TitanHebrew", heights={2: 700, 3: 300}
+    )
+
+
+def build_cjk_font() -> bytes:
+    """A face with two Han characters and no Latin or Hebrew at all."""
+    return build_font(CJK_FONT_GLYPHS, "Titan CJK", "TitanCJK")
+
+
+# A face whose own shaping rules join two characters into one glyph. Private
+# Use Area codepoints, so no standard font can draw them and the text has to
+# reach this face. The two components are tall boxes; the ligature is a short
+# one, so a rendered page shows whether the rule was applied.
+LIGATURE_FONT_GLYPHS = [
+    (0x0020, 1, 250, "space"),
+    (0xE001, 2, 600, "first"),
+    (0xE002, 3, 600, "second"),
+    (0xE000, 4, 700, "joined"),
+]
+
+
+def _gsub_ligature(first: int, second: int, joined: int) -> bytes:
+    """A GSUB table with one `liga` feature: `first second` -> `joined`.
+
+    Offered under both the `DFLT` and `latn` scripts, so a shaper finds it
+    whatever script it decides the text is in.
+    """
+    # LangSys: no reordering table, no required feature, feature 0.
+    lang_sys = struct.pack(">HHHH", 0, 0xFFFF, 1, 0)
+    # Script: default LangSys straight after its own 4-byte header.
+    script = struct.pack(">HH", 4, 0) + lang_sys
+    script_list = struct.pack(">H", 2)
+    script_offset = 2 + 6 * 2
+    script_list += struct.pack(">4sH", b"DFLT", script_offset)
+    script_list += struct.pack(">4sH", b"latn", script_offset)
+    script_list += script
+
+    feature = struct.pack(">HHH", 0, 1, 0)
+    feature_list = struct.pack(">H4sH", 1, b"liga", 2 + 6) + feature
+
+    coverage = struct.pack(">HHH", 1, 1, first)
+    ligature = struct.pack(">HHH", joined, 2, second)
+    ligature_set = struct.pack(">HH", 1, 4) + ligature
+    subtable_header = 2 + 2 + 2 + 2  # format, coverage offset, set count, set offset
+    subtable = struct.pack(
+        ">HHHH", 1, subtable_header, 1, subtable_header + len(coverage)
+    ) + coverage + ligature_set
+    lookup = struct.pack(">HHHH", 4, 0, 1, 8) + subtable
+    lookup_list = struct.pack(">HH", 1, 4) + lookup
+
+    header = 10
+    script_at = header
+    feature_at = script_at + len(script_list)
+    lookup_at = feature_at + len(feature_list)
+    return (
+        struct.pack(">HHHHH", 1, 0, script_at, feature_at, lookup_at)
+        + script_list
+        + feature_list
+        + lookup_list
+    )
+
+
+def build_ligature_font() -> bytes:
+    """Two characters the face's own GSUB joins into a single short glyph."""
+    return build_font(
+        LIGATURE_FONT_GLYPHS,
+        "Titan Ligature",
+        "TitanLigature",
+        heights={2: 700, 3: 700, 4: 300},
+        extra_tables={b"GSUB": _gsub_ligature(2, 3, 4)},
+    )
+
+
+def build_collection(*faces: bytes) -> bytes:
+    """A TrueType collection holding these faces, in order.
+
+    Each face is copied whole after the collection header. The table offsets in
+    a collection count from the start of the file, not of the face, so every
+    offset in each face's directory is moved by where the face now starts.
+    """
+    out = bytearray(struct.pack(">4sII", b"ttcf", 0x00010000, len(faces)))
+    out += bytes(4 * len(faces))
+    for index, face in enumerate(faces):
+        out += b"\x00" * (-len(out) % 4)
+        start = len(out)
+        struct.pack_into(">I", out, 12 + 4 * index, start)
+        font = bytearray(face)
+        num_tables = struct.unpack(">H", font[4:6])[0]
+        for table in range(num_tables):
+            at = 12 + 16 * table + 8
+            offset = struct.unpack(">I", font[at:at + 4])[0]
+            struct.pack_into(">I", font, at, offset + start)
+        out += font
+    return bytes(out)
 
 
 def build_restricted_font() -> bytes:
@@ -1352,6 +1477,10 @@ if __name__ == "__main__":
         ("titan-unicode.ttf", build_unicode_font()),
         ("titan-latin.ttf", build_latin_font()),
         ("titan-restricted.ttf", build_restricted_font()),
+        ("titan-hebrew.ttf", build_hebrew_font()),
+        ("titan-cjk.ttf", build_cjk_font()),
+        ("titan-ligature.ttf", build_ligature_font()),
+        ("titan-collection.ttc", build_collection(build_latin_font(), build_unicode_font())),
     ]:
         (HERE / name).write_bytes(data)
         print(f"{name}: {len(data)} bytes")

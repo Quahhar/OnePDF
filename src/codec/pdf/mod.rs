@@ -35,6 +35,8 @@
 //! page, fully modelled, and are regenerated freely.
 
 pub mod annot;
+pub(crate) mod bidi;
+pub mod blocks;
 pub mod canvas;
 pub mod content;
 pub mod crypt;
@@ -45,6 +47,7 @@ pub mod export;
 pub mod filter;
 pub mod flatten;
 pub mod font;
+pub mod fontset;
 pub mod forms;
 mod image;
 pub mod image_document;
@@ -54,8 +57,12 @@ pub mod optimize;
 pub mod page;
 pub mod page_ops;
 pub mod raster;
+pub(crate) mod reach;
 pub mod redact;
+pub(crate) mod reflow;
 pub mod security;
+pub(crate) mod shape;
+pub mod standard;
 pub mod structure;
 pub mod text;
 pub mod writer;

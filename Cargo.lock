@@ -934,6 +934,7 @@ dependencies = [
  "stringprep",
  "subsetter",
  "thiserror",
+ "unicode-bidi",
 ]
 
 [[package]]

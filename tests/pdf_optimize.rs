@@ -138,9 +138,7 @@ fn a_large_image_is_downsampled_without_changing_its_page_footprint() {
         .expect("page")
         .elements
         .iter()
-        .find(|element| {
-            element.kind == one_pdf::codec::pdf::canvas::PdfCanvasElementKind::Image
-        })
+        .find(|element| element.kind == one_pdf::codec::pdf::canvas::PdfCanvasElementKind::Image)
         .expect("image")
         .bounds;
 
@@ -156,9 +154,7 @@ fn a_large_image_is_downsampled_without_changing_its_page_footprint() {
         .expect("page")
         .elements
         .iter()
-        .find(|element| {
-            element.kind == one_pdf::codec::pdf::canvas::PdfCanvasElementKind::Image
-        })
+        .find(|element| element.kind == one_pdf::codec::pdf::canvas::PdfCanvasElementKind::Image)
         .expect("image")
         .bounds;
     assert_eq!(after, before);

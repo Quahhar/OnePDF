@@ -14,13 +14,15 @@
 //! program embedded, glyph-indexed through `Identity-H`, and a `/ToUnicode`
 //! CMap so the text can be extracted again exactly as it went in.
 //!
-//! # Whole program, not a subset
+//! # A subset, not the whole program
 //!
-//! The font is embedded complete, with `/CIDToGIDMap /Identity`. Subsetting
-//! would produce smaller files, but it means rewriting `glyf`, `loca`, `hmtx`,
-//! `cmap` and the composite-glyph closure — and a subsetter that drops one
-//! component glyph produces a file that opens fine and renders a hole. The
-//! larger file is the safer trade until a subsetter can be tested properly.
+//! Only the glyphs a save draws are embedded. The whole program was embedded
+//! once, and that was a fair trade for one small Latin face; it is not for the
+//! faces a phone falls back on, where a CJK collection is twenty megabytes and
+//! every save would carry all of it. Subsetting is done by `subsetter`, which
+//! handles the composite-glyph closure and CFF as well as TrueType outlines —
+//! the part a hand-written subsetter gets wrong by producing a file that opens
+//! fine and renders a hole.
 //!
 //! # Rights are checked before anything is written
 //!
@@ -29,6 +31,9 @@
 //! the user may send to someone else.
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
+
+use subsetter::GlyphRemapper;
 
 use crate::core::error::{CoreError, Result};
 
@@ -37,8 +42,11 @@ use super::object::{Dictionary, Object, ObjectId, Stream, StringFormat};
 /// A parsed, embeddable font program.
 #[derive(Debug, Clone)]
 pub struct EmbeddedFont {
-    /// The original bytes, embedded verbatim as `/FontFile2`.
+    /// The font file's bytes, which a save reduces to a subset.
     pub data: Vec<u8>,
+    /// Which face of a collection this is; 0 for a file holding one face.
+    pub face_index: u32,
+    pub outlines: Outlines,
     pub postscript_name: String,
     pub units_per_em: u16,
     pub num_glyphs: u16,
@@ -67,10 +75,29 @@ pub struct ShapedGlyph {
     pub text: String,
 }
 
+/// How a face draws its glyphs, which decides how its subset is written.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Outlines {
+    /// `glyf` outlines: embedded as `/FontFile2`.
+    TrueType,
+    /// `CFF ` outlines: embedded as OpenType in `/FontFile3`.
+    Cff,
+    /// `CFF2` outlines, which PDF has no form for: converted to TrueType as
+    /// the subset is made.
+    Cff2,
+}
+
 impl EmbeddedFont {
-    /// Parse and validate a TrueType/OpenType font program.
+    /// Parse and validate a TrueType/OpenType font program: a file holding one
+    /// face, or the first face of a collection.
     pub fn parse(data: Vec<u8>) -> Result<Self> {
-        let tables = read_table_directory(&data)?;
+        Self::parse_face(data, 0)
+    }
+
+    /// Parse one face of a font file. `face_index` picks the face in a
+    /// collection (`.ttc`), and must be 0 for a file holding a single font.
+    pub fn parse_face(data: Vec<u8>, face_index: u32) -> Result<Self> {
+        let tables = read_table_directory(&data, face_index)?;
 
         let head = table(&data, &tables, "head")?;
         if head.len() < 54 {
@@ -154,14 +181,17 @@ impl EmbeddedFont {
             None => false,
         };
 
-        // Glyph outlines have to be present in one of the two forms, or the
+        // Glyph outlines have to be present in one of their three forms, or the
         // embedded program draws nothing.
-        let has_outlines = (tables.contains_key("glyf") && tables.contains_key("loca"))
-            || tables.contains_key("CFF ")
-            || tables.contains_key("CFF2");
-        if !has_outlines {
+        let outlines = if tables.contains_key("glyf") && tables.contains_key("loca") {
+            Outlines::TrueType
+        } else if tables.contains_key("CFF ") {
+            Outlines::Cff
+        } else if tables.contains_key("CFF2") {
+            Outlines::Cff2
+        } else {
             return Err(malformed("it carries no glyph outlines"));
-        }
+        };
 
         let cmap_table = table(&data, &tables, "cmap")?;
         let (cmap, is_symbolic) = read_cmap(cmap_table)?;
@@ -179,6 +209,8 @@ impl EmbeddedFont {
 
         Ok(EmbeddedFont {
             data,
+            face_index,
+            outlines,
             postscript_name,
             units_per_em,
             num_glyphs,
@@ -241,127 +273,17 @@ impl EmbeddedFont {
         text.chars().all(|c| self.glyph_for(c as u32).is_some())
     }
 
-    /// Build the PDF objects for this font, ready to append.
+    /// A stable name for this face: its PostScript name, and its place in a
+    /// collection when it came from one.
     ///
-    /// Returns the object id of the Type0 font — the one a content stream names
-    /// through its resource dictionary — and every object that must be written.
-    pub fn to_pdf_objects(
-        &self,
-        glyphs: &[ShapedGlyph],
-        next: &mut u32,
-    ) -> Result<(ObjectId, Vec<(ObjectId, Object)>)> {
-        let mut objects = Vec::new();
-        let mut take = || -> Result<ObjectId> {
-            let id = *next;
-            *next = next.checked_add(1).ok_or_else(|| {
-                CoreError::Encode(
-                    "PDF has no object numbers left for an incremental update".to_string(),
-                )
-            })?;
-            Ok((id, 0))
-        };
-
-        let font_file_id = take()?;
-        let descriptor_id = take()?;
-        let cid_font_id = take()?;
-        let to_unicode_id = take()?;
-        let type0_id = take()?;
-
-        // The font program itself, uncompressed. /Length1 is required for a
-        // TrueType program and is the unencoded length.
-        let mut file_dict = Dictionary::new();
-        file_dict.set("Length", Object::Integer(self.data.len() as i64));
-        file_dict.set("Length1", Object::Integer(self.data.len() as i64));
-        objects.push((
-            font_file_id,
-            Object::Stream(Stream {
-                dict: file_dict,
-                raw: self.data.clone(),
-            }),
-        ));
-
-        let scale = 1000.0 / self.units_per_em as f64;
-        let mut descriptor = Dictionary::new();
-        descriptor.set("Type", Object::Name("FontDescriptor".to_string()));
-        descriptor.set("FontName", Object::Name(self.postscript_name.clone()));
-        descriptor.set("Flags", Object::Integer(self.descriptor_flags()));
-        descriptor.set(
-            "FontBBox",
-            Object::Array(
-                self.bbox
-                    .iter()
-                    .map(|value| Object::Real((*value as f64 * scale).round()))
-                    .collect(),
-            ),
-        );
-        descriptor.set("ItalicAngle", Object::Real(self.italic_angle));
-        descriptor.set("Ascent", Object::Real((self.ascent as f64 * scale).round()));
-        descriptor.set(
-            "Descent",
-            Object::Real((self.descent as f64 * scale).round()),
-        );
-        descriptor.set(
-            "CapHeight",
-            Object::Real(if self.cap_height != 0 {
-                (self.cap_height as f64 * scale).round()
-            } else {
-                (self.ascent as f64 * scale).round()
-            }),
-        );
-        // StemV has no reliable source in the font tables. A viewer only uses it
-        // to synthesise a substitute face, which cannot happen here because the
-        // real program is embedded.
-        descriptor.set("StemV", Object::Integer(80));
-        descriptor.set("FontFile2", Object::Reference(font_file_id));
-        objects.push((descriptor_id, Object::Dictionary(descriptor)));
-
-        let mut cid_font = Dictionary::new();
-        cid_font.set("Type", Object::Name("Font".to_string()));
-        cid_font.set("Subtype", Object::Name("CIDFontType2".to_string()));
-        cid_font.set("BaseFont", Object::Name(self.postscript_name.clone()));
-        let mut system_info = Dictionary::new();
-        system_info.set(
-            "Registry",
-            Object::String(b"Adobe".to_vec(), StringFormat::Literal),
-        );
-        system_info.set(
-            "Ordering",
-            Object::String(b"Identity".to_vec(), StringFormat::Literal),
-        );
-        system_info.set("Supplement", Object::Integer(0));
-        cid_font.set("CIDSystemInfo", Object::Dictionary(system_info));
-        cid_font.set("FontDescriptor", Object::Reference(descriptor_id));
-        cid_font.set("DW", Object::Integer(1000));
-        cid_font.set("W", Object::Array(self.width_array(glyphs)));
-        // The whole program is embedded, so a CID *is* a glyph index.
-        cid_font.set("CIDToGIDMap", Object::Name("Identity".to_string()));
-        objects.push((cid_font_id, Object::Dictionary(cid_font)));
-
-        let cmap = self.to_unicode_cmap(glyphs);
-        let mut cmap_dict = Dictionary::new();
-        cmap_dict.set("Length", Object::Integer(cmap.len() as i64));
-        objects.push((
-            to_unicode_id,
-            Object::Stream(Stream {
-                dict: cmap_dict,
-                raw: cmap,
-            }),
-        ));
-
-        let mut type0 = Dictionary::new();
-        type0.set("Type", Object::Name("Font".to_string()));
-        type0.set("Subtype", Object::Name("Type0".to_string()));
-        type0.set("BaseFont", Object::Name(self.postscript_name.clone()));
-        // Identity-H: a two-byte code in the string *is* the glyph index.
-        type0.set("Encoding", Object::Name("Identity-H".to_string()));
-        type0.set(
-            "DescendantFonts",
-            Object::Array(vec![Object::Reference(cid_font_id)]),
-        );
-        type0.set("ToUnicode", Object::Reference(to_unicode_id));
-        objects.push((type0_id, Object::Dictionary(type0)));
-
-        Ok((type0_id, objects))
+    /// A canvas object drawn with this face carries the key, so the save draws
+    /// it with the face it was measured with, whichever fonts are loaded then.
+    pub fn key(&self) -> String {
+        if self.face_index == 0 {
+            self.postscript_name.clone()
+        } else {
+            format!("{}-{}", self.postscript_name, self.face_index)
+        }
     }
 
     fn descriptor_flags(&self) -> i64 {
@@ -381,16 +303,255 @@ impl EmbeddedFont {
         }
         flags
     }
+}
+
+/// One font's share of a save: the glyphs drawn with it, numbered for a subset.
+///
+/// The program embedded is a subset holding only those glyphs, and a subset's
+/// glyphs are numbered consecutively. So a glyph gets its new number the first
+/// time anything in the save draws it, the content stream is written with that
+/// number, and the subset built at the end from the same numbering matches
+/// every string already written — whichever page, annotation or font asked
+/// first.
+#[derive(Clone)]
+pub struct FontSubset {
+    font: Arc<EmbeddedFont>,
+    remapper: GlyphRemapper,
+    /// Subset glyph number to the characters it draws, for `/ToUnicode`.
+    text: BTreeMap<u16, String>,
+}
+
+impl FontSubset {
+    pub fn new(font: Arc<EmbeddedFont>) -> Self {
+        FontSubset {
+            font,
+            remapper: GlyphRemapper::new(),
+            text: BTreeMap::new(),
+        }
+    }
+
+    pub fn font(&self) -> &Arc<EmbeddedFont> {
+        &self.font
+    }
+
+    /// Whether anything has been drawn with this font yet.
+    pub fn is_empty(&self) -> bool {
+        self.text.is_empty()
+    }
+
+    /// Encode glyphs as an `Identity-H` operand: two bytes per glyph, numbered
+    /// for the subset.
+    ///
+    /// Returns a complete PDF string *token*, not bare bytes — the caller drops
+    /// this straight in front of `Tj`. Hex rather than literal because glyph
+    /// numbers are full-range binary: a literal string would need every `(`,
+    /// `)` and backslash byte escaped, and a stray NUL is far easier to get
+    /// wrong.
+    pub fn encode(&mut self, glyphs: &[ShapedGlyph]) -> Vec<u8> {
+        let mut out = Vec::with_capacity(glyphs.len() * 4 + 2);
+        out.push(b'<');
+        for glyph in glyphs {
+            let code = self.remapper.remap(glyph.glyph_id);
+            self.text.entry(code).or_insert_with(|| glyph.text.clone());
+            out.extend_from_slice(format!("{code:04X}").as_bytes());
+        }
+        out.push(b'>');
+        out
+    }
+
+    /// Build the PDF objects for the subset, ready to append.
+    ///
+    /// Returns the object id of the Type0 font — the one a content stream names
+    /// through its resource dictionary — and every object that must be written.
+    pub fn to_pdf_objects(&self, next: &mut u32) -> Result<(ObjectId, Vec<(ObjectId, Object)>)> {
+        let font = &*self.font;
+        let reduced = match font.outlines {
+            Outlines::Cff2 => {
+                subsetter::subset_with_variations(&font.data, font.face_index, &[], &self.remapper)
+            }
+            Outlines::TrueType | Outlines::Cff => {
+                subsetter::subset(&font.data, font.face_index, &self.remapper)
+            }
+        };
+        let program = reduced.map_err(|error| {
+            CoreError::Encode(format!(
+                "the font {} could not be reduced to the characters this document uses: {error}",
+                font.postscript_name
+            ))
+        })?;
+        // CFF outlines stay CFF; TrueType and CFF2 come out as TrueType.
+        let compact = program.starts_with(b"OTTO");
+
+        let mut objects = Vec::new();
+        let mut take = || -> Result<ObjectId> {
+            let id = *next;
+            *next = next.checked_add(1).ok_or_else(|| {
+                CoreError::Encode(
+                    "PDF has no object numbers left for an incremental update".to_string(),
+                )
+            })?;
+            Ok((id, 0))
+        };
+
+        let font_file_id = take()?;
+        let descriptor_id = take()?;
+        let cid_font_id = take()?;
+        let to_unicode_id = take()?;
+        let type0_id = take()?;
+
+        // A subset's name carries a six-letter tag, so a reader never mistakes
+        // it for the whole face and substitutes an installed copy for glyphs
+        // the subset does not have.
+        let name = format!("{}+{}", self.tag(), font.postscript_name);
+
+        let mut file_dict = Dictionary::new();
+        file_dict.set("Length", Object::Integer(program.len() as i64));
+        if compact {
+            file_dict.set("Subtype", Object::Name("OpenType".to_string()));
+        } else {
+            // /Length1 is required for a TrueType program and is the unencoded
+            // length.
+            file_dict.set("Length1", Object::Integer(program.len() as i64));
+        }
+        objects.push((
+            font_file_id,
+            Object::Stream(Stream {
+                dict: file_dict,
+                raw: program,
+            }),
+        ));
+
+        let scale = 1000.0 / font.units_per_em as f64;
+        let mut descriptor = Dictionary::new();
+        descriptor.set("Type", Object::Name("FontDescriptor".to_string()));
+        descriptor.set("FontName", Object::Name(name.clone()));
+        descriptor.set("Flags", Object::Integer(font.descriptor_flags()));
+        descriptor.set(
+            "FontBBox",
+            Object::Array(
+                font.bbox
+                    .iter()
+                    .map(|value| Object::Real((*value as f64 * scale).round()))
+                    .collect(),
+            ),
+        );
+        descriptor.set("ItalicAngle", Object::Real(font.italic_angle));
+        descriptor.set("Ascent", Object::Real((font.ascent as f64 * scale).round()));
+        descriptor.set(
+            "Descent",
+            Object::Real((font.descent as f64 * scale).round()),
+        );
+        descriptor.set(
+            "CapHeight",
+            Object::Real(if font.cap_height != 0 {
+                (font.cap_height as f64 * scale).round()
+            } else {
+                (font.ascent as f64 * scale).round()
+            }),
+        );
+        // StemV has no reliable source in the font tables. A viewer only uses it
+        // to synthesise a substitute face, which cannot happen here because the
+        // real program is embedded.
+        descriptor.set("StemV", Object::Integer(80));
+        descriptor.set(
+            if compact { "FontFile3" } else { "FontFile2" },
+            Object::Reference(font_file_id),
+        );
+        objects.push((descriptor_id, Object::Dictionary(descriptor)));
+
+        let mut cid_font = Dictionary::new();
+        cid_font.set("Type", Object::Name("Font".to_string()));
+        let subtype = if compact {
+            "CIDFontType0"
+        } else {
+            "CIDFontType2"
+        };
+        cid_font.set("Subtype", Object::Name(subtype.to_string()));
+        cid_font.set("BaseFont", Object::Name(name.clone()));
+        let mut system_info = Dictionary::new();
+        system_info.set(
+            "Registry",
+            Object::String(b"Adobe".to_vec(), StringFormat::Literal),
+        );
+        system_info.set(
+            "Ordering",
+            Object::String(b"Identity".to_vec(), StringFormat::Literal),
+        );
+        system_info.set("Supplement", Object::Integer(0));
+        cid_font.set("CIDSystemInfo", Object::Dictionary(system_info));
+        cid_font.set("FontDescriptor", Object::Reference(descriptor_id));
+        cid_font.set("DW", Object::Integer(1000));
+        cid_font.set("W", Object::Array(self.width_array()));
+        if !compact {
+            // The subset is numbered the way the content stream is, so a CID
+            // *is* a glyph index. A CFF subset is CID-keyed the same way, and a
+            // CIDFontType0 takes no map at all.
+            cid_font.set("CIDToGIDMap", Object::Name("Identity".to_string()));
+        }
+        objects.push((cid_font_id, Object::Dictionary(cid_font)));
+
+        let cmap = self.to_unicode_cmap();
+        let mut cmap_dict = Dictionary::new();
+        cmap_dict.set("Length", Object::Integer(cmap.len() as i64));
+        objects.push((
+            to_unicode_id,
+            Object::Stream(Stream {
+                dict: cmap_dict,
+                raw: cmap,
+            }),
+        ));
+
+        let mut type0 = Dictionary::new();
+        type0.set("Type", Object::Name("Font".to_string()));
+        type0.set("Subtype", Object::Name("Type0".to_string()));
+        type0.set("BaseFont", Object::Name(name));
+        // Identity-H: a two-byte code in the string *is* the CID.
+        type0.set("Encoding", Object::Name("Identity-H".to_string()));
+        type0.set(
+            "DescendantFonts",
+            Object::Array(vec![Object::Reference(cid_font_id)]),
+        );
+        type0.set("ToUnicode", Object::Reference(to_unicode_id));
+        objects.push((type0_id, Object::Dictionary(type0)));
+
+        Ok((type0_id, objects))
+    }
+
+    /// Six capital letters naming this subset, the same for the same glyphs.
+    fn tag(&self) -> String {
+        // FNV-1a over the face and the glyphs in subset order.
+        let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+        let mut mix = |byte: u8| {
+            hash ^= byte as u64;
+            hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+        };
+        for byte in self.font.postscript_name.bytes() {
+            mix(byte);
+        }
+        for glyph in self.remapper.remapped_gids() {
+            let [high, low] = glyph.to_be_bytes();
+            mix(high);
+            mix(low);
+        }
+        (0..6)
+            .map(|place| (b'A' + ((hash >> (place * 5)) % 26) as u8) as char)
+            .collect()
+    }
 
     /// `/W`, listing only the glyphs actually used.
     ///
     /// A viewer takes any glyph missing from this array to be `/DW` wide, so
     /// every glyph that is drawn has to appear even when its width happens to
     /// equal the default.
-    fn width_array(&self, glyphs: &[ShapedGlyph]) -> Vec<Object> {
-        let used: BTreeMap<u16, f64> = glyphs
-            .iter()
-            .map(|glyph| (glyph.glyph_id, self.advance(glyph.glyph_id)))
+    fn width_array(&self) -> Vec<Object> {
+        let original: Vec<u16> = self.remapper.remapped_gids().collect();
+        let used: BTreeMap<u16, f64> = self
+            .text
+            .keys()
+            .map(|code| {
+                let glyph = original.get(*code as usize).copied().unwrap_or(0);
+                (*code, self.font.advance(glyph))
+            })
             .collect();
 
         let mut out = Vec::new();
@@ -418,19 +579,12 @@ impl EmbeddedFont {
         out
     }
 
-    /// The `/ToUnicode` CMap: glyph index back to the characters it drew.
+    /// The `/ToUnicode` CMap: glyph number back to the characters it drew.
     ///
     /// Without this, a glyph-indexed font extracts as mojibake — the codes in
     /// the content stream are glyph numbers with no inherent meaning. Titan's
     /// own reader depends on it, and so does every other PDF tool.
-    fn to_unicode_cmap(&self, glyphs: &[ShapedGlyph]) -> Vec<u8> {
-        let mut mapping: BTreeMap<u16, String> = BTreeMap::new();
-        for glyph in glyphs {
-            mapping
-                .entry(glyph.glyph_id)
-                .or_insert_with(|| glyph.text.clone());
-        }
-
+    fn to_unicode_cmap(&self) -> Vec<u8> {
         let mut out = String::new();
         out.push_str(
             "/CIDInit /ProcSet findresource begin\n\
@@ -445,7 +599,7 @@ impl EmbeddedFont {
         );
 
         // bfchar runs are capped at 100 entries by the specification.
-        let entries: Vec<(&u16, &String)> = mapping.iter().collect();
+        let entries: Vec<(&u16, &String)> = self.text.iter().collect();
         for chunk in entries.chunks(100) {
             out.push_str(&format!("{} beginbfchar\n", chunk.len()));
             for (glyph, text) in chunk {
@@ -468,52 +622,50 @@ impl EmbeddedFont {
     }
 }
 
-/// Encode shaped glyphs as an `Identity-H` operand: two bytes per glyph.
-///
-/// Returns a complete PDF string *token*, not bare bytes — the caller drops
-/// this straight in front of `Tj`. Hex rather than literal because glyph
-/// indices are full-range binary: a literal string would need every `(`, `)`
-/// and backslash byte escaped, and a stray NUL is far easier to get wrong.
-pub fn encode_glyphs(glyphs: &[ShapedGlyph]) -> Vec<u8> {
-    let mut out = Vec::with_capacity(glyphs.len() * 4 + 2);
-    out.push(b'<');
-    for glyph in glyphs {
-        out.extend_from_slice(format!("{:04X}", glyph.glyph_id).as_bytes());
-    }
-    out.push(b'>');
-    out
-}
-
 fn malformed(reason: &str) -> CoreError {
     CoreError::Encode(format!(
         "that font file cannot be embedded because {reason}"
     ))
 }
 
-fn read_table_directory(data: &[u8]) -> Result<BTreeMap<String, (usize, usize)>> {
+/// The tables of one face. `face` picks the face in a collection (`.ttc`), and
+/// must be 0 for a file holding a single font.
+fn read_table_directory(data: &[u8], face: u32) -> Result<BTreeMap<String, (usize, usize)>> {
     if data.len() < 12 {
         return Err(malformed("it is too short to be a font"));
     }
-    let tag = read_u32(data, 0)?;
-    // 0x00010000 is TrueType outlines, `OTTO` is CFF, `true`/`ttcf` appear on
-    // Apple platforms. A collection needs a face chosen first, which the API
-    // does not offer yet.
-    if tag == 0x7474_6366 {
-        return Err(malformed(
-            "it is a font collection; extract a single face from it first",
-        ));
-    }
+    // A collection is a header naming where each face's own directory starts.
+    // The table offsets inside a face's directory count from the start of the
+    // file, not of the face, so nothing below changes once `start` is known.
+    let start = if read_u32(data, 0)? == 0x7474_6366 {
+        let faces = read_u32(data, 8)?;
+        if face >= faces {
+            return Err(malformed(&format!(
+                "it is a collection of {faces} faces and has no face {face}"
+            )));
+        }
+        read_u32(data, 12 + 4 * face as usize)? as usize
+    } else if face != 0 {
+        return Err(malformed(&format!(
+            "it holds a single face, not a collection with a face {face}"
+        )));
+    } else {
+        0
+    };
+    let tag = read_u32(data, start)?;
+    // 0x00010000 is TrueType outlines, `OTTO` is CFF, `true` appears on Apple
+    // platforms.
     if !matches!(tag, 0x0001_0000 | 0x4F54_544F | 0x7472_7565) {
         return Err(malformed("it is not a TrueType or OpenType font"));
     }
 
-    let num_tables = read_u16(data, 4)? as usize;
+    let num_tables = read_u16(data, start + 4)? as usize;
     if num_tables == 0 {
         return Err(malformed("it declares no tables"));
     }
     let mut tables = BTreeMap::new();
     for index in 0..num_tables {
-        let record = 12 + index * 16;
+        let record = start + 12 + index * 16;
         if record + 16 > data.len() {
             return Err(malformed("its table directory is truncated"));
         }

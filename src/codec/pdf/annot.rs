@@ -29,8 +29,9 @@
 use super::canvas::{PdfCanvasBounds, PdfCanvasColor, PdfCanvasElement, PdfCanvasPoint};
 use super::document::PdfDocument;
 use super::edit::{display_matrix, inverse, pdf_date_now, pdf_number, rect_object};
-use super::embed::{encode_glyphs, EmbeddedFont, ShapedGlyph};
+use super::embed::EmbeddedFont;
 use super::font::Font;
+use super::fontset::{FontSet, SaveFonts};
 use super::object::{write_literal_string, Dictionary, Object, StringFormat};
 use super::page::{Page, Rect};
 use super::text::Matrix;
@@ -236,12 +237,10 @@ pub(crate) struct PlannedAnnotation {
     pub(crate) appearance: Vec<u8>,
     pub(crate) bbox: Rect,
     pub(crate) resources: Dictionary,
-    /// Glyphs drawn through the embedded Unicode font, so the font written for
-    /// this save covers them.
-    pub(crate) embedded_glyphs: Vec<ShapedGlyph>,
-    /// Whether `resources` still needs `/Font << /TtnU … >>` filled in with the
-    /// font object number the save allocates.
-    pub(crate) needs_embedded_font: bool,
+    /// The fallback face the picture's text is drawn in, by key, when it needs
+    /// one: `resources` still needs `/Font << /TtnU … >>` filled in with the
+    /// object number the save gives that face's subset.
+    pub(crate) fallback_font: Option<String>,
     /// Whether the picture blends with what is under it, which a file
     /// declaring an older PDF version is entitled to ignore.
     pub(crate) uses_transparency: bool,
@@ -342,7 +341,7 @@ pub(crate) fn plan_annotation(
     page: &Page,
     element: &PdfCanvasElement,
     annotation: &CanvasAnnotation,
-    embedded_font: Option<&EmbeddedFont>,
+    unicode: &SaveFonts<'_>,
 ) -> Result<PlannedAnnotation> {
     let space = box_space(page, element.bounds)?;
     let kind = annotation.kind;
@@ -389,12 +388,18 @@ pub(crate) fn plan_annotation(
 
     let mut resources = Dictionary::new();
     let mut content = Content::default();
-    let font = match (kind.draws_text(), embedded_font) {
-        (false, _) => AppearanceFont::Standard,
-        (true, Some(embedded)) if !Font::helvetica_win_ansi().covers(&annotation.label) => {
-            AppearanceFont::Embedded(embedded)
+    let font = if !kind.draws_text() || Font::helvetica_win_ansi().covers(&annotation.label) {
+        AppearanceFont::Standard
+    } else {
+        // Lines are drawn one string each, so the breaks are not characters a
+        // face has to have.
+        match unicode
+            .set()
+            .for_text(&annotation.label.replace(['\n', '\r'], ""))
+        {
+            Some(face) => AppearanceFont::Embedded(face, unicode),
+            None => AppearanceFont::Standard,
         }
-        (true, _) => AppearanceFont::Standard,
     };
 
     content.raw("q\n");
@@ -541,16 +546,14 @@ pub(crate) fn plan_annotation(
     }
     content.raw("Q\n");
 
-    let mut embedded_glyphs = Vec::new();
-    let mut needs_embedded_font = false;
+    let mut fallback_font = None;
     if kind.draws_text() {
         let mut fonts = Dictionary::new();
         match &font {
             AppearanceFont::Standard => fonts.set(STANDARD_FONT, standard_font_dict()),
-            AppearanceFont::Embedded(embedded) => {
-                needs_embedded_font = true;
-                embedded_glyphs = embedded.map_text(&annotation.label)?;
-            }
+            // Filled in by the save, which knows the face's object number once
+            // every subset is complete.
+            AppearanceFont::Embedded(face, _) => fallback_font = Some(face.key()),
         }
         resources.set("Font", Object::Dictionary(fonts));
     }
@@ -566,8 +569,7 @@ pub(crate) fn plan_annotation(
             y1: space.rect.height(),
         },
         resources,
-        embedded_glyphs,
-        needs_embedded_font,
+        fallback_font,
         uses_transparency: kind == PdfAnnotationKind::Highlight,
         reply_to: annotation.reply_to,
         element_id: element.id,
@@ -840,13 +842,13 @@ pub(crate) fn validate_region_count(count: usize) -> Result<()> {
 /// Text a text box or stamp will draw, checked against the fonts available.
 ///
 /// Refused rather than written as `?`: the point of a stamp is to be read.
-pub(crate) fn validate_drawn_text(text: &str, embedded: Option<&EmbeddedFont>) -> Result<()> {
+pub(crate) fn validate_drawn_text(text: &str, fonts: &FontSet) -> Result<()> {
     if Font::helvetica_win_ansi().covers(text) {
         return Ok(());
     }
-    match embedded {
-        Some(font) if font.covers(text) => Ok(()),
-        _ => Err(CoreError::Encode(format!(
+    match fonts.for_text(&text.replace(['\n', '\r'], "")) {
+        Some(_) => Ok(()),
+        None => Err(CoreError::Encode(format!(
             "the text {text:?} needs a font that covers it; an annotation is drawn with the standard PDF font, which is Western European only, so register a font before adding it"
         ))),
     }
@@ -1533,14 +1535,16 @@ enum AppearanceFont<'a> {
     /// for a stamp: only Helvetica's own widths are known here, and text
     /// measured with one face and drawn with another overflows its frame.
     Standard,
-    Embedded(&'a EmbeddedFont),
+    /// A face from the fonts the document falls back on, encoded for the
+    /// save's subset of it.
+    Embedded(std::sync::Arc<EmbeddedFont>, &'a SaveFonts<'a>),
 }
 
 impl AppearanceFont<'_> {
     fn resource(&self) -> &'static str {
         match self {
             Self::Standard => STANDARD_FONT,
-            Self::Embedded(_) => EMBEDDED_FONT,
+            Self::Embedded(..) => EMBEDDED_FONT,
         }
     }
 
@@ -1552,7 +1556,7 @@ impl AppearanceFont<'_> {
                 .sum::<f64>()
                 * size
                 / 1000.0),
-            Self::Embedded(font) => Ok(font
+            Self::Embedded(font, _) => Ok(font
                 .map_text(text)?
                 .iter()
                 .map(|glyph| font.advance(glyph.glyph_id))
@@ -1565,7 +1569,7 @@ impl AppearanceFont<'_> {
     fn encode(&self, text: &str) -> Result<Vec<u8>> {
         match self {
             Self::Standard => encode_cp1252(text),
-            Self::Embedded(font) => Ok(encode_glyphs(&font.map_text(text)?)),
+            Self::Embedded(font, save) => Ok(save.encode(font, &font.map_text(text)?)),
         }
     }
 }

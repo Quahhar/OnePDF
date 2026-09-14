@@ -53,8 +53,9 @@ use super::canvas::{
 };
 use super::content::parse_content_strict;
 use super::document::PdfDocument;
-use super::embed::{encode_glyphs, EmbeddedFont, ShapedGlyph};
+use super::embed::{EmbeddedFont, ShapedGlyph};
 use super::font::{page_fonts, Font};
+use super::fontset::{FontSet, SaveFonts};
 use super::image::{CanvasImage, CanvasImageColorSpace};
 use super::navigation::{write_navigation, PdfNavigation};
 use super::object::{
@@ -62,6 +63,7 @@ use super::object::{
     Stream, StringFormat,
 };
 use super::page::{page_content_checked, pages, Page, Rect};
+use super::standard::StandardFace;
 use super::text::{
     extract_page_text, extract_page_text_with_forms, form_use_counts, Matrix, PageText, TextItem,
 };
@@ -90,10 +92,11 @@ pub(crate) fn edit_canvas_with_password(
     current_pages: &[PdfCanvasPage],
     baseline_navigation: &PdfNavigation,
     current_navigation: &PdfNavigation,
-    embedded_font: Option<&EmbeddedFont>,
+    fonts: &FontSet,
 ) -> Result<Vec<u8>> {
     let document = PdfDocument::parse_with_password(original, password)?;
     ensure_incremental_source(&document)?;
+    let unicode = &SaveFonts::new(fonts);
     if canvas_page_structure_changed(baseline_pages, current_pages) {
         return edit_canvas_page_tree(
             &document,
@@ -102,7 +105,7 @@ pub(crate) fn edit_canvas_with_password(
             current_pages,
             baseline_navigation,
             current_navigation,
-            embedded_font,
+            unicode,
         );
     }
     let parsed_pages = pages(&document);
@@ -129,7 +132,7 @@ pub(crate) fn edit_canvas_with_password(
         let page = parsed_by_id.get(&source_id).copied().ok_or_else(|| {
             CoreError::Encode("a PDF canvas page no longer matches its source object".to_string())
         })?;
-        if let Some(edit) = edit_canvas_page(&document, page, baseline, current, embedded_font)? {
+        if let Some(edit) = edit_canvas_page(&document, page, baseline, current, unicode)? {
             edits.push(edit);
         }
     }
@@ -144,7 +147,7 @@ pub(crate) fn edit_canvas_with_password(
         edits,
         baseline_navigation,
         current_navigation,
-        embedded_font,
+        unicode,
     )
 }
 
@@ -306,7 +309,7 @@ fn edit_canvas_page_tree(
     current_pages: &[PdfCanvasPage],
     baseline_navigation: &PdfNavigation,
     current_navigation: &PdfNavigation,
-    embedded_font: Option<&EmbeddedFont>,
+    unicode: &SaveFonts<'_>,
 ) -> Result<Vec<u8>> {
     if current_pages.is_empty() {
         return Err(CoreError::Encode(
@@ -344,12 +347,11 @@ fn edit_canvas_page_tree(
     let page_tree_id = take_object_id(&mut next)?;
     let mut objects: Vec<(ObjectId, Object)> = Vec::new();
     let mut page_ids = Vec::with_capacity(current_pages.len());
-    // The font program and the marks both need object numbers that depend on
+    // The font subsets and the marks both need object numbers that depend on
     // the whole update, so the page dictionaries are finished in a second pass
     // rather than pushed as they are built. Writing them as they came would
     // leave a page naming a font resource nothing ever wrote — text that saves
     // without complaint and draws as nothing.
-    let mut all_glyphs: Vec<ShapedGlyph> = Vec::new();
     let mut pending: Vec<PendingTreePage> = Vec::with_capacity(current_pages.len());
     let mut needs_transparency = false;
 
@@ -360,7 +362,7 @@ fn edit_canvas_page_tree(
         // than from an empty dictionary. A page Titan is creating outright
         // inherits nothing, and builds its own.
         let mut annotations = None;
-        let mut embedded_resource = None;
+        let mut fallback_fonts = Vec::new();
         let (page_id, mut page_dict, content, images, graphics_states, inherited): PendingPageEdit =
             if let Some(source_id) = canvas_page.source_id {
                 let source = parsed_by_id.get(&source_id).copied().ok_or_else(|| {
@@ -380,14 +382,10 @@ fn edit_canvas_page_tree(
                         inherited,
                     )
                 } else {
-                    match edit_canvas_page(document, source, baseline, canvas_page, embedded_font)?
-                    {
+                    match edit_canvas_page(document, source, baseline, canvas_page, unicode)? {
                         Some(edit) => {
                             annotations = edit.annotations;
-                            if !edit.embedded_glyphs.is_empty() {
-                                embedded_resource = Some(edit.embedded_resource.clone());
-                            }
-                            all_glyphs.extend(edit.embedded_glyphs);
+                            fallback_fonts = edit.fallback_fonts;
                             // Replacement streams for Form XObjects this page's
                             // edits rewrote. Dropped here, the page would keep
                             // drawing the text the user just changed.
@@ -413,11 +411,8 @@ fn edit_canvas_page_tree(
                 }
             } else {
                 let page_id = take_object_id(&mut next)?;
-                let created = new_canvas_page(document, canvas_page, embedded_font)?;
-                if !created.embedded_glyphs.is_empty() {
-                    embedded_resource = Some(created.embedded_resource.clone());
-                }
-                all_glyphs.extend(created.embedded_glyphs);
+                let created = new_canvas_page(document, canvas_page, unicode)?;
+                fallback_fonts = created.fallback_fonts;
                 annotations = created.annotations;
                 (
                     page_id,
@@ -480,37 +475,26 @@ fn edit_canvas_page_tree(
             id: page_id,
             dict: page_dict,
             inherited,
-            embedded_resource,
+            fallback_fonts,
             annotations,
         });
     }
 
-    let annotation_glyphs: Vec<ShapedGlyph> = pending
-        .iter()
-        .flat_map(|page| &page.annotations)
-        .flat_map(|annotations| &annotations.added)
-        .flat_map(|annotation| annotation.embedded_glyphs.iter().cloned())
-        .collect();
-    all_glyphs.extend(annotation_glyphs);
-    let embedded_font_id = match (embedded_font, all_glyphs.is_empty()) {
-        (Some(font), false) => {
-            let (id, font_objects) = font.to_pdf_objects(&all_glyphs, &mut next)?;
-            objects.extend(font_objects);
-            Some(id)
-        }
-        _ => None,
-    };
+    // Every page and mark has been planned, so each face's subset holds every
+    // glyph the update draws with it.
+    let (font_ids, font_objects) = unicode.write(&mut next)?;
+    objects.extend(font_objects);
     let link_page_ids: Vec<Option<ObjectId>> = page_ids.iter().copied().map(Some).collect();
 
     for page in pending {
         let mut page_dict = page.dict;
-        if let (Some(resource), Some(font_id)) = (page.embedded_resource, embedded_font_id) {
+        for (key, resource) in &page.fallback_fonts {
             install_font_reference(
                 document,
                 &mut page_dict,
                 &page.inherited,
-                &resource,
-                font_id,
+                resource,
+                fallback_font_id(&font_ids, key)?,
             );
         }
         if let Some(annotations) = page.annotations {
@@ -519,7 +503,7 @@ fn edit_canvas_page_tree(
                 annotations,
                 &link_page_ids,
                 current_navigation,
-                embedded_font_id,
+                &font_ids,
                 &mut next,
                 &mut objects,
             )?;
@@ -559,9 +543,9 @@ struct PendingTreePage {
     /// The page's effective resources, so a font installed into it starts from
     /// what it already inherits rather than hiding it.
     inherited: Dictionary,
-    /// The resource name the page's content used for the embedded font, when
-    /// it drew through one.
-    embedded_resource: Option<String>,
+    /// The fallback faces the page's content drew with, by key, and the
+    /// resource name it gave each.
+    fallback_fonts: Vec<(String, String)>,
     annotations: Option<AnnotationEdit>,
 }
 
@@ -608,9 +592,9 @@ struct NewCanvasPage {
     content: Vec<u8>,
     images: Vec<CanvasImageResource>,
     graphics_states: Vec<CanvasGraphicsState>,
-    embedded_glyphs: Vec<ShapedGlyph>,
-    /// The resource name the content used for the embedded font.
-    embedded_resource: String,
+    /// The fallback faces the content drew with, by key, and the resource name
+    /// it gave each.
+    fallback_fonts: Vec<(String, String)>,
     /// Marks put on a page that did not exist before. They belong in `/Annots`
     /// rather than in the drawing program, so they are planned here and given
     /// object numbers by the save.
@@ -620,7 +604,7 @@ struct NewCanvasPage {
 fn new_canvas_page(
     document: &PdfDocument,
     canvas_page: &PdfCanvasPage,
-    embedded_font: Option<&EmbeddedFont>,
+    unicode: &SaveFonts<'_>,
 ) -> Result<NewCanvasPage> {
     let synthetic = Page {
         index: canvas_page.index as usize,
@@ -649,7 +633,7 @@ fn new_canvas_page(
         .filter(|element| element.kind != PdfCanvasElementKind::Annotation)
         .collect();
     let fallback_resource = "TitanCanvas";
-    let embedded_resource = "TitanUnicode";
+    let mut fallback_fonts = Vec::new();
     let written = write_canvas_additions(
         document,
         &synthetic,
@@ -657,8 +641,8 @@ fn new_canvas_page(
         &HashMap::new(),
         &additions,
         fallback_resource,
-        embedded_resource,
-        embedded_font,
+        &mut fallback_fonts,
+        unicode,
     )?;
     let mut new_marks: Vec<&PdfCanvasElement> = canvas_page
         .elements
@@ -669,12 +653,7 @@ fn new_canvas_page(
     let mut added = Vec::new();
     for element in new_marks {
         let annotation = element.annotation.as_ref().expect("filtered above");
-        added.push(plan_annotation(
-            &synthetic,
-            element,
-            annotation,
-            embedded_font,
-        )?);
+        added.push(plan_annotation(&synthetic, element, annotation, unicode)?);
     }
     let mut new_links: Vec<&PdfCanvasElement> = canvas_page
         .elements
@@ -697,13 +676,15 @@ fn new_canvas_page(
             fallback_resource,
         );
     }
+    for (name, face) in &written.standard_fonts {
+        install_standard_font(document, &mut page_dict, &Dictionary::new(), name, *face);
+    }
     Ok(NewCanvasPage {
         dict: page_dict,
         content: written.bytes,
         images: written.images,
         graphics_states: written.graphics_states,
-        embedded_glyphs: written.embedded_glyphs,
-        embedded_resource: embedded_resource.to_string(),
+        fallback_fonts,
         annotations: (!added.is_empty() || !added_links.is_empty()).then(|| AnnotationEdit {
             entries: Vec::new(),
             rewritten: Vec::new(),
@@ -722,7 +703,7 @@ fn edit_canvas_page(
     page: &Page,
     baseline: &PdfCanvasPage,
     current: &PdfCanvasPage,
-    embedded_font: Option<&EmbeddedFont>,
+    unicode: &SaveFonts<'_>,
 ) -> Result<Option<PageEdit>> {
     // Only a change that rewrites the page's *drawing program* needs this. A
     // turn writes `/Rotate` into the page dictionary and touches nothing else,
@@ -731,7 +712,7 @@ fn edit_canvas_page(
     // the one carrying the dependent data that blocks a rewrite.
     let turned_only =
         baseline.rotate != current.rotate && baseline.file_local_eq_ignoring_rotation(current);
-    let annotations = plan_annotation_edit(document, page, baseline, current, embedded_font)?;
+    let annotations = plan_annotation_edit(document, page, baseline, current, unicode)?;
     // Marking a page up is not redrawing it, so a change that is only marks
     // skips the content rewrite entirely. That is what lets a highlight go on a
     // page whose drawing program Titan refuses to replace — and it is why a
@@ -752,8 +733,7 @@ fn edit_canvas_page(
             annotations,
             images: Vec::new(),
             graphics_states: Vec::new(),
-            embedded_glyphs: Vec::new(),
-            embedded_resource: unique_embedded_font_resource(document, &page.resources),
+            fallback_fonts: Vec::new(),
             resources: page.resources.clone(),
             forms: Vec::new(),
         }));
@@ -762,7 +742,7 @@ fn edit_canvas_page(
         validate_page_content_replacement(page)?;
     }
     if current.mode == PdfCanvasPageMode::EditableBlank {
-        return rebuild_editable_blank_page(document, page, current, embedded_font, annotations)
+        return rebuild_editable_blank_page(document, page, current, unicode, annotations)
             .map(Some);
     }
     let content = page_content_checked(document, page)?;
@@ -770,8 +750,7 @@ fn edit_canvas_page(
     validate_balanced_content(&operations, page.index)?;
     let fonts = page_fonts(document, &page.resources);
     let fallback_resource = unique_canvas_font_resource(document, &page.resources);
-    let embedded_resource = unique_embedded_font_resource(document, &page.resources);
-    let mut embedded_glyphs: Vec<ShapedGlyph> = Vec::new();
+    let mut fallback_fonts = Vec::new();
     let form_counts = form_use_counts(document);
     let extracted = extract_page_text_with_forms(document, page, &form_counts);
     // Keyed by stream as well as by operation: a form's operation 3 and the
@@ -810,7 +789,43 @@ fn edit_canvas_page(
         let after = current_by_id.get(&before.id).copied();
         match before.origin {
             PdfCanvasElementOrigin::Ocr => {
-                if after.is_none_or(|after| visual_element_changed(before, after)) {
+                // A recognised word taken out from under opaque covers the
+                // canvas laid over it is erased faithfully: its letters in the
+                // scan are painted over in the paper around them — by one cover
+                // or several side by side. Anything else done to a recognised
+                // word would leave letters showing that nothing accounts for.
+                let covered = after.is_none() && {
+                    let across_its_rows = |element: &PdfCanvasElement| {
+                        element.bounds.top <= before.bounds.top + 0.01
+                            && element.bounds.bottom() >= before.bounds.bottom() - 0.01
+                    };
+                    let covers = current.elements.iter().filter(|cover| {
+                        cover.kind == PdfCanvasElementKind::Image
+                            && cover.origin == PdfCanvasElementOrigin::User
+                            && !cover.underlay
+                            && cover.opacity >= 1.0
+                            && cover
+                                .image
+                                .as_ref()
+                                .is_some_and(|image| image.format == "solid-rgb")
+                            && across_its_rows(cover)
+                    });
+                    let mut spans: Vec<(f64, f64)> = covers
+                        .map(|element| (element.bounds.left, element.bounds.right()))
+                        .collect();
+                    spans.sort_by(|a, b| a.0.total_cmp(&b.0));
+                    // Walk the spans from the word's left edge; a gap between
+                    // them is letters left showing.
+                    let mut reached = before.bounds.left + 0.01;
+                    for (left, right) in spans {
+                        if left > reached {
+                            break;
+                        }
+                        reached = reached.max(right);
+                    }
+                    reached >= before.bounds.right() - 0.01
+                };
+                if !covered && after.is_none_or(|after| visual_element_changed(before, after)) {
                     return Err(CoreError::Encode(
                         "editing OCR text cannot faithfully erase the original letters inside the scanned page image; convert the page to a new editable document before saving"
                             .to_string(),
@@ -914,8 +929,8 @@ fn edit_canvas_page(
             &fonts,
             &underlays,
             &fallback_resource,
-            &embedded_resource,
-            embedded_font,
+            &mut fallback_fonts,
+            unicode,
         )?;
         let mut overlay = write_canvas_additions(
             document,
@@ -924,8 +939,8 @@ fn edit_canvas_page(
             &fonts,
             &overlays,
             &fallback_resource,
-            &embedded_resource,
-            embedded_font,
+            &mut fallback_fonts,
+            unicode,
         )?;
         if underlay.needs_standard_font || overlay.needs_standard_font {
             install_canvas_font(
@@ -934,6 +949,13 @@ fn edit_canvas_page(
                 &page.resources,
                 &fallback_resource,
             );
+        }
+        for (name, face) in underlay
+            .standard_fonts
+            .iter()
+            .chain(&overlay.standard_fonts)
+        {
+            install_standard_font(document, &mut page_dict, &page.resources, name, *face);
         }
         let mut combined = underlay.bytes;
         if !combined.is_empty() && !combined.ends_with(b"\n") {
@@ -951,8 +973,6 @@ fn edit_canvas_page(
         new_images.append(&mut overlay.images);
         new_graphics_states.append(&mut underlay.graphics_states);
         new_graphics_states.append(&mut overlay.graphics_states);
-        embedded_glyphs.append(&mut underlay.embedded_glyphs);
-        embedded_glyphs.append(&mut overlay.embedded_glyphs);
         // Resolve rather than test for the key: `/Resources null` and a
         // reference to a free object both *have* the key and both resolve to
         // nothing, so a syntactic check would skip the inherited fallback and
@@ -982,8 +1002,7 @@ fn edit_canvas_page(
         annotations,
         images: new_images,
         graphics_states: new_graphics_states,
-        embedded_glyphs,
-        embedded_resource,
+        fallback_fonts,
         resources: page.resources.clone(),
         forms: form_edits,
     }))
@@ -993,12 +1012,12 @@ fn rebuild_editable_blank_page(
     document: &PdfDocument,
     page: &Page,
     canvas_page: &PdfCanvasPage,
-    embedded_font: Option<&EmbeddedFont>,
+    unicode: &SaveFonts<'_>,
     annotations: Option<AnnotationEdit>,
 ) -> Result<PageEdit> {
     let fonts = page_fonts(document, &page.resources);
     let fallback_resource = unique_canvas_font_resource(document, &page.resources);
-    let embedded_resource = unique_embedded_font_resource(document, &page.resources);
+    let mut fallback_fonts = Vec::new();
     let output_page = resized_page(page, canvas_page.width, canvas_page.height);
     let objects: Vec<&PdfCanvasElement> = canvas_page
         .elements
@@ -1018,8 +1037,8 @@ fn rebuild_editable_blank_page(
         &fonts,
         &objects,
         &fallback_resource,
-        &embedded_resource,
-        embedded_font,
+        &mut fallback_fonts,
+        unicode,
     )?;
     let mut page_dict = page.dict.clone();
     if written.needs_standard_font {
@@ -1029,6 +1048,9 @@ fn rebuild_editable_blank_page(
             &page.resources,
             &fallback_resource,
         );
+    }
+    for (name, face) in &written.standard_fonts {
+        install_standard_font(document, &mut page_dict, &page.resources, name, *face);
     }
     if (!written.images.is_empty() || !written.graphics_states.is_empty())
         && dictionary_value_missing(document, &page_dict, "Resources")
@@ -1047,8 +1069,7 @@ fn rebuild_editable_blank_page(
         annotations,
         images: written.images,
         graphics_states: written.graphics_states,
-        embedded_glyphs: written.embedded_glyphs,
-        embedded_resource,
+        fallback_fonts,
         resources: page.resources.clone(),
         // A rebuilt page draws its objects itself; no form stream is patched.
         forms: Vec::new(),
@@ -1738,7 +1759,10 @@ fn plan_source_element_mutation(
                 ))
             })?;
         let map = font.reverse_map();
-        let text = after.text.as_deref().unwrap_or_default();
+        // Held in the order it was typed; the run is drawn in the order it
+        // reads, as the page drew it before.
+        let shown = super::bidi::visual(after.text.as_deref().unwrap_or_default());
+        let text: &str = &shown;
         let codes = mapped_codes(&map, text)?;
         let encoded = encode_string(font, &map, text)?;
         let item = source_text_item(before, text_items)?;
@@ -2137,19 +2161,23 @@ fn embedded_text_scale(
         .iter()
         .map(|glyph| font.advance(glyph.glyph_id) / 1000.0 * font_size)
         .sum();
-    if natural <= 0.0 || box_width <= 0.0 || natural <= box_width {
-        return 1.0;
+    if natural <= 0.0 || box_width <= 0.0 {
+        return 100.0;
     }
-    box_width / natural
+    // A percentage, as `Tz` takes it and as `fit_text_scale` returns it. This
+    // was a fraction, so text in an embedded font was written at `1 Tz` — one
+    // hundredth of its width, a hairline — and read back perfectly while
+    // drawing as nothing.
+    (box_width / natural * 100.0).clamp(1.0, 10_000.0)
 }
 
 /// What one page's additions produced.
 struct CanvasAdditions {
     bytes: Vec<u8>,
     needs_standard_font: bool,
-    /// Glyphs drawn through the embedded font, so `/W` and `/ToUnicode` cover
-    /// every one of them. Empty when nothing needed it.
-    embedded_glyphs: Vec<ShapedGlyph>,
+    /// Standard faces other than Helvetica the additions draw with, and the
+    /// resource name each is installed under.
+    standard_fonts: Vec<(String, StandardFace)>,
     images: Vec<CanvasImageResource>,
     graphics_states: Vec<CanvasGraphicsState>,
 }
@@ -2162,12 +2190,12 @@ fn write_canvas_additions(
     fonts: &HashMap<String, Font>,
     additions: &[&PdfCanvasElement],
     fallback_resource: &str,
-    embedded_resource: &str,
-    embedded_font: Option<&EmbeddedFont>,
+    fallback_fonts: &mut Vec<(String, String)>,
+    unicode: &SaveFonts<'_>,
 ) -> Result<CanvasAdditions> {
     let mut out = Vec::new();
     let mut needs_standard_font = false;
-    let mut embedded_glyphs: Vec<ShapedGlyph> = Vec::new();
+    let mut standard_fonts: Vec<(String, StandardFace)> = Vec::new();
     let mut image_resources = Vec::new();
     let mut graphics_states = Vec::new();
     let mut additions = additions.to_vec();
@@ -2177,22 +2205,69 @@ fn write_canvas_additions(
         match element.kind {
             PdfCanvasElementKind::Text | PdfCanvasElementKind::OcrText => {
                 let visible_text = element.text.clone().unwrap_or_default();
-                let mut emitted_text = visible_text.clone();
+                // Text is held in the order it was typed. A page draws glyphs
+                // left to right, so a run that reads right to left goes down
+                // last letter first.
+                let mut emitted_text = super::bidi::visual(&visible_text).into_owned();
                 // OCR separators are semantic, but whitespace has no painted
                 // glyph. Emit it after the independently positioned word so
                 // extraction survives reopen without fitting that advance
                 // inside the word's bounding box.
                 emitted_text.push_str(&element.text_suffix);
                 let requested = element.font_name.as_deref();
-                let existing = requested.and_then(|name| fonts.get(name).map(|font| (name, font)));
+                // `@` names a standard face rather than a resource: text a block
+                // rewrite set in the face closest to a font whose subset could
+                // not draw it.
+                let standard = requested
+                    .and_then(|name| name.strip_prefix('@'))
+                    .and_then(StandardFace::from_base_font);
+                // `+` names a face from the fonts the document falls back on:
+                // the one the canvas measured the text with.
+                let fallback = requested
+                    .and_then(|name| name.strip_prefix('+'))
+                    .and_then(|key| unicode.set().by_key(key));
+                let existing = if standard.is_some() || fallback.is_some() {
+                    None
+                } else {
+                    requested.and_then(|name| fonts.get(name).map(|font| (name, font)))
+                };
                 let font_size = element.font_size.unwrap_or(element.bounds.height).max(0.1);
 
-                let (encoded, resource, horizontal_scale) = if let Some((resource, font)) = existing
-                {
+                let (encoded, resource, horizontal_scale) = if let Some(face) = standard {
+                    let font = Font::standard(face);
+                    let map = font.reverse_map();
+                    let resource = if face == StandardFace::Helvetica {
+                        needs_standard_font = true;
+                        fallback_resource.to_string()
+                    } else {
+                        let name = standard_font_resource(document, &page.resources, face);
+                        if !standard_fonts.iter().any(|(known, _)| *known == name) {
+                            standard_fonts.push((name.clone(), face));
+                        }
+                        name
+                    };
+                    (
+                        encode_string(&font, &map, &emitted_text)?,
+                        resource,
+                        fit_text_scale(&font, &map, &visible_text, font_size, element.bounds.width)?,
+                    )
+                } else if let Some(font) = &fallback {
+                    fallback_text(
+                        document,
+                        page,
+                        unicode,
+                        fallback_fonts,
+                        font,
+                        &emitted_text,
+                        &visible_text,
+                        font_size,
+                        element.bounds.width,
+                    )?
+                } else if let Some((resource, font)) = existing {
                     let map = font.reverse_map();
                     (
                         encode_string(font, &map, &emitted_text)?,
-                        resource,
+                        resource.to_string(),
                         fit_text_scale(font, &map, &visible_text, font_size, element.bounds.width)?,
                     )
                 } else if Font::helvetica_win_ansi().covers(&emitted_text) {
@@ -2201,7 +2276,7 @@ fn write_canvas_additions(
                     let map = fallback.reverse_map();
                     (
                         encode_string(&fallback, &map, &emitted_text)?,
-                        fallback_resource,
+                        fallback_resource.to_string(),
                         fit_text_scale(
                             &fallback,
                             &map,
@@ -2211,25 +2286,27 @@ fn write_canvas_additions(
                         )?,
                     )
                 } else {
-                    // Outside WinAnsi. This is the CJK/Devanagari case the OCR
-                    // engines produce: without a registered font there is no
-                    // way to draw it, and writing `?` in its place would lose
-                    // exactly the text the user cannot retype.
-                    let Some(embedded) = embedded_font else {
+                    // Outside WinAnsi, and not in a face the canvas chose: text
+                    // added or recognised as a whole, written as one string, so
+                    // one face has to draw all of it. Writing `?` in place of
+                    // what none can draw would lose exactly the text the user
+                    // cannot retype.
+                    let Some(font) = unicode.set().for_text(&emitted_text) else {
                         return Err(CoreError::Encode(format!(
-                            "the text {visible_text:?} needs a font that covers it; the standard PDF font is Western European only, so register a font before saving"
+                            "the text {visible_text:?} needs a font that covers it; the standard PDF font is Western European only and no registered or installed font has all of it, so register a font before saving"
                         )));
                     };
-                    let glyphs = embedded.map_text(&emitted_text)?;
-                    let scale = embedded_text_scale(
-                        embedded,
-                        &embedded.map_text(&visible_text)?,
+                    fallback_text(
+                        document,
+                        page,
+                        unicode,
+                        fallback_fonts,
+                        &font,
+                        &emitted_text,
+                        &visible_text,
                         font_size,
                         element.bounds.width,
-                    );
-                    let encoded = encode_glyphs(&glyphs);
-                    embedded_glyphs.extend(glyphs);
-                    (encoded, embedded_resource, scale)
+                    )?
                 };
                 let state = element_graphics_state(
                     document,
@@ -2243,7 +2320,7 @@ fn write_canvas_additions(
                 out.extend_from_slice(&write_absolute_text(
                     page,
                     element,
-                    resource,
+                    &resource,
                     &encoded,
                     horizontal_scale,
                     state.as_ref().map(|state| state.name.as_str()),
@@ -2395,6 +2472,40 @@ fn write_canvas_additions(
                 ))
             }
         }
+        // Text a block rewrite set carries its frame, so the block reopens as
+        // the same block with the same width instead of being guessed at again.
+        if element.kind == PdfCanvasElementKind::Text
+            && element.origin == PdfCanvasElementOrigin::User
+        {
+            if let Some((tag, frame)) = element
+                .block_index
+                .and_then(|tag| canvas_page.text_frames.get(&tag).map(|frame| (tag, frame)))
+            {
+                let addition = out.split_off(addition_start);
+                let breaks: Vec<String> = frame.hard_breaks.iter().map(u32::to_string).collect();
+                out.extend_from_slice(
+                    format!(
+                        "/TitanTextBlock << /TitanBlock {} /TitanLine {} /TitanWord {} /TitanFrame [{} {} {} {} {}] /TitanAlign /{} /TitanBreaks [{}] >> BDC\n",
+                        tag,
+                        element.line_index.unwrap_or(0),
+                        // The run's place in the order the text was typed. A
+                        // line that reads right to left sits on the page in
+                        // another order, and this is how it reads back as typed.
+                        element.word_index.unwrap_or(0),
+                        pdf_number(frame.left),
+                        pdf_number(frame.baseline),
+                        pdf_number(frame.width),
+                        pdf_number(frame.line_height),
+                        pdf_number(frame.first_line_indent),
+                        frame.alignment.pdf_name(),
+                        breaks.join(" "),
+                    )
+                    .as_bytes(),
+                );
+                out.extend_from_slice(&addition);
+                out.extend_from_slice(b"EMC\n");
+            }
+        }
         if let Some(group_id) = element.group_id {
             let addition = out.split_off(addition_start);
             out.extend_from_slice(
@@ -2427,7 +2538,7 @@ fn write_canvas_additions(
     Ok(CanvasAdditions {
         bytes: out,
         needs_standard_font,
-        embedded_glyphs,
+        standard_fonts,
         images: image_resources,
         graphics_states,
     })
@@ -2693,6 +2804,13 @@ fn write_absolute_text(
     );
     let angle = element.rotation_degrees.to_radians();
     let direction = (angle.cos(), angle.sin());
+    // A faked italic is a sheared text matrix, not a font. Re-emitting the
+    // shear is what keeps a rewritten sentence leaning exactly as it did.
+    let skew = if element.skew.is_finite() {
+        element.skew.clamp(-2.0, 2.0)
+    } else {
+        0.0
+    };
     let display = display_matrix(page);
     let display_inverse = inverse(display)?;
     let start = display_inverse.apply(baseline.0, baseline.1);
@@ -2725,8 +2843,8 @@ fn write_absolute_text(
             if element.invisible { 3 } else { 0 },
             pdf_number(a),
             pdf_number(b),
-            pdf_number(-b),
-            pdf_number(a),
+            pdf_number(skew * a - b),
+            pdf_number(skew * b + a),
             pdf_number(start.0),
             pdf_number(start.1),
         )
@@ -2941,10 +3059,94 @@ fn existing_font_resource(
     })
 }
 
-/// A resource name for the embedded Unicode font, distinct from the standard
-/// one because a page can draw through both at once.
-fn unique_embedded_font_resource(document: &PdfDocument, resources: &Dictionary) -> String {
-    unique_font_resource(document, resources, "TitanUnicode")
+/// The resource name a page's content gives a fallback face, chosen the first
+/// time the page draws with it.
+///
+/// Distinct from the page's own fonts, and from the names its other fallback
+/// faces were given: a page can draw through several at once — an amount in
+/// one face, a name in another, a line in a third script.
+fn fallback_font_resource(
+    document: &PdfDocument,
+    resources: &Dictionary,
+    taken: &mut Vec<(String, String)>,
+    key: &str,
+) -> String {
+    if let Some((_, name)) = taken.iter().find(|(known, _)| known == key) {
+        return name.clone();
+    }
+    let fonts = document
+        .resolve_in(resources, "Font")
+        .and_then(Object::as_dict);
+    let name = (0u32..=u32::MAX)
+        .map(|suffix| {
+            if suffix == 0 {
+                "TitanUnicode".to_string()
+            } else {
+                format!("TitanUnicode{suffix}")
+            }
+        })
+        .find(|candidate| {
+            fonts.is_none_or(|fonts| !fonts.contains(candidate))
+                && taken.iter().all(|(_, name)| name != candidate)
+        })
+        .expect("a page cannot hold every possible resource name");
+    taken.push((key.to_string(), name.clone()));
+    name
+}
+
+/// The object a face's subset was written as.
+///
+/// Every face a page or mark names was drawn with during the same save, so a
+/// miss here is a writer bug rather than something wrong with the document.
+fn fallback_font_id(ids: &HashMap<String, ObjectId>, key: &str) -> Result<ObjectId> {
+    ids.get(key).copied().ok_or_else(|| {
+        CoreError::Encode(format!(
+            "internal error: the font {key} was named on a page but never written"
+        ))
+    })
+}
+
+/// Encode text for a face the document falls back on, and name the face on
+/// the page.
+#[allow(clippy::too_many_arguments)]
+fn fallback_text(
+    document: &PdfDocument,
+    page: &Page,
+    unicode: &SaveFonts<'_>,
+    fallback_fonts: &mut Vec<(String, String)>,
+    font: &std::sync::Arc<EmbeddedFont>,
+    emitted_text: &str,
+    visible_text: &str,
+    font_size: f64,
+    box_width: f64,
+) -> Result<(Vec<u8>, String, f64)> {
+    let resource = fallback_font_resource(document, &page.resources, fallback_fonts, &font.key());
+    // Drawn with the face's own shaping rules — joined letters, conjuncts,
+    // ligatures — in the order the page shows them. Shaping works on the text
+    // as typed and puts it in reading order itself.
+    if let Some(run) = super::shape::shape(font, visible_text)
+        .filter(|run| run.glyphs.iter().all(|glyph| glyph.glyph.glyph_id != 0))
+    {
+        let natural = run.width / 1000.0 * font_size;
+        let shown = super::bidi::visual(visible_text);
+        // Recognition's trailing space, which is text but no shape.
+        let suffix = emitted_text
+            .strip_prefix(shown.as_ref())
+            .unwrap_or_default();
+        let mut glyphs: Vec<ShapedGlyph> =
+            run.glyphs.into_iter().map(|placed| placed.glyph).collect();
+        glyphs.extend(font.map_text(suffix)?);
+        let scale = if natural <= 0.0 || box_width <= 0.0 {
+            100.0
+        } else {
+            (box_width / natural * 100.0).clamp(1.0, 10_000.0)
+        };
+        return Ok((unicode.encode(font, &glyphs), resource, scale));
+    }
+    // A face shaping cannot load draws a character at a time.
+    let glyphs = font.map_text(emitted_text)?;
+    let scale = embedded_text_scale(font, &font.map_text(visible_text)?, font_size, box_width);
+    Ok((unicode.encode(font, &glyphs), resource, scale))
 }
 
 fn unique_font_resource(document: &PdfDocument, resources: &Dictionary, base: &str) -> String {
@@ -2970,6 +3172,61 @@ fn install_canvas_font(
     inherited: &Dictionary,
     resource_name: &str,
 ) {
+    install_standard_font(
+        document,
+        page_dict,
+        inherited,
+        resource_name,
+        StandardFace::Helvetica,
+    );
+}
+
+/// The font dictionary for a standard face, with the widths every viewer lays
+/// it out with.
+///
+/// Helvetica is the canvas dictionary itself, so text written before the other
+/// faces existed still finds and reuses its resource.
+fn standard_font_dictionary(face: StandardFace) -> Dictionary {
+    if face == StandardFace::Helvetica {
+        return canvas_font_dictionary();
+    }
+    let mut font = Dictionary::new();
+    font.set("Type", Object::Name("Font".to_string()));
+    font.set("Subtype", Object::Name("Type1".to_string()));
+    font.set("BaseFont", Object::Name(face.base_font().to_string()));
+    font.set("Encoding", Object::Name("WinAnsiEncoding".to_string()));
+    font.set("FirstChar", Object::Integer(32));
+    font.set("LastChar", Object::Integer(255));
+    font.set(
+        "Widths",
+        Object::Array(
+            (32u32..=255)
+                .map(|code| Object::Real(face.width(code)))
+                .collect(),
+        ),
+    );
+    font
+}
+
+/// The resource name a standard face goes under on this page: its existing
+/// Titan resource when one is already installed, a fresh name otherwise.
+fn standard_font_resource(
+    document: &PdfDocument,
+    resources: &Dictionary,
+    face: StandardFace,
+) -> String {
+    let stem = face.resource_stem();
+    existing_font_resource(document, resources, stem, &standard_font_dictionary(face))
+        .unwrap_or_else(|| unique_font_resource(document, resources, stem))
+}
+
+fn install_standard_font(
+    document: &PdfDocument,
+    page_dict: &mut Dictionary,
+    inherited: &Dictionary,
+    resource_name: &str,
+    face: StandardFace,
+) {
     let mut resources = page_dict
         .get("Resources")
         .map(|value| document.resolve(value))
@@ -2984,7 +3241,10 @@ fn install_canvas_font(
         .unwrap_or_default();
     // Setting an existing name to an identical dictionary is a no-op, which is
     // what makes reusing one safe here rather than needing a second path.
-    fonts.set(resource_name, Object::Dictionary(canvas_font_dictionary()));
+    fonts.set(
+        resource_name,
+        Object::Dictionary(standard_font_dictionary(face)),
+    );
     resources.set("Font", Object::Dictionary(fonts));
     page_dict.set("Resources", Object::Dictionary(resources));
 }
@@ -3357,7 +3617,16 @@ pub fn edit_text_with_password(original: &[u8], updated: &str, password: &str) -
     // The flat-text path only ever patches operands that are already in the
     // file, so it never introduces a glyph the document's own fonts lack.
     let navigation = PdfNavigation::read(&document);
-    append_update(&document, original, changed, &navigation, &navigation, None)
+    // The flat-text path only ever re-encodes text in the page's own fonts.
+    let no_fonts = FontSet::only(std::iter::empty());
+    append_update(
+        &document,
+        original,
+        changed,
+        &navigation,
+        &navigation,
+        &SaveFonts::new(&no_fonts),
+    )
 }
 
 /// A page's rewritten content stream.
@@ -3376,12 +3645,9 @@ struct PageEdit {
     annotations: Option<AnnotationEdit>,
     images: Vec<CanvasImageResource>,
     graphics_states: Vec<CanvasGraphicsState>,
-    /// Glyphs this page drew through the embedded Unicode font. The font
-    /// objects are written once per save, so `/W` and `/ToUnicode` have to
-    /// cover every glyph every page used.
-    embedded_glyphs: Vec<ShapedGlyph>,
-    /// The resource name the content stream used for that font.
-    embedded_resource: String,
+    /// The fallback faces this page drew with, by key, and the resource name
+    /// the content stream gave each. The subsets are written once per save.
+    fallback_fonts: Vec<(String, String)>,
     /// The page's *effective* resources, inheritance already applied. Writing a
     /// new resource has to start from these: a page that inherits its fonts
     /// from the page tree has no local dictionary to extend, and building one
@@ -3439,7 +3705,7 @@ fn plan_annotation_edit(
     page: &Page,
     baseline: &PdfCanvasPage,
     current: &PdfCanvasPage,
-    embedded_font: Option<&EmbeddedFont>,
+    unicode: &SaveFonts<'_>,
 ) -> Result<Option<AnnotationEdit>> {
     let source: Vec<Object> = document
         .resolve_in(&page.dict, "Annots")
@@ -3587,7 +3853,7 @@ fn plan_annotation_edit(
     let mut regenerated = Vec::new();
     for element in new_marks {
         let annotation = element.annotation.as_ref().expect("filtered above");
-        let planned = plan_annotation(page, element, annotation, embedded_font)?;
+        let planned = plan_annotation(page, element, annotation, unicode)?;
         match element.annotation_index.map(|index| index as usize) {
             // Already in `/Annots`: this is a mark that came with the file and
             // has been drawn again, so it replaces itself rather than arriving
@@ -4000,8 +4266,7 @@ fn edit_page(
         annotations: None,
         images: Vec::new(),
         graphics_states: Vec::new(),
-        embedded_glyphs: Vec::new(),
-        embedded_resource: String::new(),
+        fallback_fonts: Vec::new(),
         resources: page.resources.clone(),
         // The flat-text path only ever patches the page's own stream.
         forms: Vec::new(),
@@ -4120,34 +4385,18 @@ fn append_update(
     changed: Vec<PageEdit>,
     baseline_navigation: &PdfNavigation,
     current_navigation: &PdfNavigation,
-    embedded_font: Option<&EmbeddedFont>,
+    unicode: &SaveFonts<'_>,
 ) -> Result<Vec<u8>> {
     let mut next = document.max_object_number() + 1;
     let mut objects = Vec::new();
     let page_ids: Vec<Option<ObjectId>> = pages(document).into_iter().map(|page| page.id).collect();
 
-    // The font program is written once for the whole update, however many
-    // pages drew through it — embedding it per page would multiply a multi-
-    // megabyte CJK face by the page count.
-    let all_glyphs: Vec<ShapedGlyph> = changed
-        .iter()
-        .flat_map(|edit| {
-            edit.embedded_glyphs.iter().cloned().chain(
-                edit.annotations
-                    .iter()
-                    .flat_map(|annotations| &annotations.added)
-                    .flat_map(|annotation| annotation.embedded_glyphs.iter().cloned()),
-            )
-        })
-        .collect();
-    let embedded_font_id = match (embedded_font, all_glyphs.is_empty()) {
-        (Some(font), false) => {
-            let (id, font_objects) = font.to_pdf_objects(&all_glyphs, &mut next)?;
-            objects.extend(font_objects);
-            Some(id)
-        }
-        _ => None,
-    };
+    // Each face's subset is written once for the whole update, however many
+    // pages drew through it — writing it per page would multiply a CJK face by
+    // the page count. Every page and mark was planned before this, so the
+    // subsets hold every glyph the update draws.
+    let (font_ids, font_objects) = unicode.write(&mut next)?;
+    objects.extend(font_objects);
 
     // A soft mask is a PDF 1.4 feature. Emitting one into a file that declares
     // an older version leaves a reader entitled to ignore it and paint the
@@ -4197,7 +4446,6 @@ fn append_update(
 
     for edit in changed {
         let mut page_dict = edit.page_dict;
-        let uses_embedded_font = !edit.embedded_glyphs.is_empty();
         install_image_resources(
             document,
             &mut page_dict,
@@ -4212,13 +4460,13 @@ fn append_update(
             &edit.resources,
             &edit.graphics_states,
         );
-        if let (true, Some(font_id)) = (uses_embedded_font, embedded_font_id) {
+        for (key, resource) in &edit.fallback_fonts {
             install_font_reference(
                 document,
                 &mut page_dict,
                 &edit.resources,
-                &edit.embedded_resource,
-                font_id,
+                resource,
+                fallback_font_id(&font_ids, key)?,
             );
         }
         // Replacement streams for the forms this page's edits changed. These
@@ -4234,7 +4482,7 @@ fn append_update(
                 annotations,
                 &page_ids,
                 current_navigation,
-                embedded_font_id,
+                &font_ids,
                 &mut next,
                 &mut objects,
             )?;
@@ -4269,7 +4517,7 @@ fn write_annotations(
     mut annotations: AnnotationEdit,
     page_ids: &[Option<ObjectId>],
     navigation: &PdfNavigation,
-    embedded_font_id: Option<ObjectId>,
+    font_ids: &HashMap<String, ObjectId>,
     next: &mut u32,
     objects: &mut Vec<(ObjectId, Object)>,
 ) -> Result<()> {
@@ -4333,12 +4581,8 @@ fn write_annotations(
 
     for (position, appearance_id, annotation_id, planned) in pending {
         let mut resources = planned.resources;
-        if planned.needs_embedded_font {
-            let font_id = embedded_font_id.ok_or_else(|| {
-                CoreError::Encode(
-                    "that annotation needs a registered font and none was written".to_string(),
-                )
-            })?;
+        if let Some(key) = &planned.fallback_font {
+            let font_id = fallback_font_id(font_ids, key)?;
             let mut fonts = resources
                 .get("Font")
                 .and_then(Object::as_dict)

@@ -32,8 +32,9 @@ impl NumberingProperties {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub enum NumberFormat {
+    #[default]
     Decimal,
     DecimalZero,
     Bullet,
@@ -126,12 +127,6 @@ impl NumberFormat {
             Self::BulletNone => "none",
             Self::Unknown(value) => value,
         }
-    }
-}
-
-impl Default for NumberFormat {
-    fn default() -> Self {
-        Self::Decimal
     }
 }
 
@@ -474,15 +469,9 @@ fn finish_abstract(abstract_numbering: &mut Option<AbstractNumbering>, table: &m
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 struct CounterState {
     values: [Option<i64>; 9],
-}
-
-impl Default for CounterState {
-    fn default() -> Self {
-        Self { values: [None; 9] }
-    }
 }
 
 /// Resolve list labels in document order and apply level indentation only when

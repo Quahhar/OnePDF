@@ -4,8 +4,10 @@
 //! the machine. A suite that reads `/usr/share/fonts` passes on the developer's
 //! box and silently loses its coverage everywhere else.
 
+use std::sync::Arc;
+
 use one_pdf::codec::pdf::document::PdfDocument;
-use one_pdf::codec::pdf::embed::{encode_glyphs, EmbeddedFont};
+use one_pdf::codec::pdf::embed::{EmbeddedFont, FontSubset};
 use one_pdf::codec::pdf::object::Object;
 use one_pdf::codec::FormatId;
 use one_pdf::core::document::Document;
@@ -17,6 +19,34 @@ fn fixture(name: &str) -> Vec<u8> {
 
 fn font() -> EmbeddedFont {
     EmbeddedFont::parse(fixture("titan-unicode.ttf")).expect("the fixture font should parse")
+}
+
+/// `numGlyphs` from a font program's `maxp` table.
+fn glyph_count(program: &[u8]) -> u16 {
+    let tables = u16::from_be_bytes([program[4], program[5]]) as usize;
+    for index in 0..tables {
+        let record = 12 + index * 16;
+        if &program[record..record + 4] == b"maxp" {
+            let offset =
+                u32::from_be_bytes(program[record + 8..record + 12].try_into().unwrap()) as usize;
+            return u16::from_be_bytes([program[offset + 4], program[offset + 5]]);
+        }
+    }
+    panic!("the program has no maxp table");
+}
+
+/// Font descriptors in a PDF that carry an embedded TrueType program.
+fn truetype_programs(pdf: &[u8]) -> usize {
+    let parsed = PdfDocument::parse(pdf).expect("parse");
+    parsed
+        .objects()
+        .filter(|(_, object)| {
+            object.as_dict().is_some_and(|dict| {
+                dict.get("Type").and_then(Object::as_name) == Some("FontDescriptor")
+                    && dict.contains("FontFile2")
+            })
+        })
+        .count()
 }
 
 // The codepoints the fixture covers, with the advances it declares.
@@ -125,24 +155,33 @@ fn a_truncated_font_is_refused_rather_than_read_past_its_end() {
 }
 
 #[test]
-fn text_becomes_two_byte_identity_codes() {
-    // Identity-H means the codes in the content stream *are* glyph indices.
-    // The result is a complete PDF string token, ready to sit in front of `Tj`:
-    // emitting bare bytes produces `  Tj`, which is an operator with no operand.
-    let font = font();
-    let glyphs = font.map_text("A\u{4E2D}").expect("map");
+fn text_becomes_two_byte_codes_numbered_for_the_subset() {
+    // Identity-H means the codes in the content stream *are* glyph numbers —
+    // in the subset, which numbers glyphs in the order the save first draws
+    // them. Glyph 0 is always .notdef, so the first glyph drawn is 1 whatever
+    // its number in the whole face. The result is a complete PDF string token,
+    // ready to sit in front of `Tj`: emitting bare bytes produces `  Tj`, which
+    // is an operator with no operand.
+    let font = Arc::new(font());
+    let mut subset = FontSubset::new(font.clone());
+    let glyphs = font.map_text("\u{4E2D}A").expect("map");
     assert_eq!(glyphs.len(), 2);
-    assert_eq!(encode_glyphs(&glyphs), b"<00010002>".to_vec());
+    assert_eq!(subset.encode(&glyphs), b"<00010002>".to_vec());
+    // A glyph already drawn keeps the number it was given.
+    let again = font.map_text("A").expect("map");
+    assert_eq!(subset.encode(&again), b"<0002>".to_vec());
 }
 
 #[test]
 fn the_pdf_objects_describe_a_complete_type0_font() {
-    let font = font();
+    let font = Arc::new(font());
     let glyphs = font
         .map_text("A\u{4E2D}\u{0915}\u{05D0}\u{20BB7}")
         .expect("map");
+    let mut subset = FontSubset::new(font.clone());
+    subset.encode(&glyphs);
     let mut next = 10u32;
-    let (type0_id, objects) = font.to_pdf_objects(&glyphs, &mut next).expect("objects");
+    let (type0_id, objects) = subset.to_pdf_objects(&mut next).expect("objects");
 
     let by_id = |id| {
         objects
@@ -164,6 +203,18 @@ fn the_pdf_objects_describe_a_complete_type0_font() {
         Some("Identity-H")
     );
     assert!(type0.contains("ToUnicode"), "no /ToUnicode map");
+    // A subset's name carries a six-letter tag, so a reader never takes it for
+    // the whole face and fills in glyphs the subset does not have.
+    let base = type0
+        .get("BaseFont")
+        .and_then(Object::as_name)
+        .expect("no /BaseFont");
+    let (tag, name) = base.split_once('+').expect("a subset's name carries a tag");
+    assert!(
+        tag.len() == 6 && tag.bytes().all(|byte| byte.is_ascii_uppercase()),
+        "{base}"
+    );
+    assert_eq!(name, "TitanUnicode");
 
     let descendant = type0
         .get("DescendantFonts")
@@ -178,7 +229,8 @@ fn the_pdf_objects_describe_a_complete_type0_font() {
         cid.get("Subtype").and_then(Object::as_name),
         Some("CIDFontType2")
     );
-    // The whole program is embedded, so a CID is a glyph index directly.
+    // The subset is numbered the way the content stream is, so a CID is a
+    // glyph index directly.
     assert_eq!(
         cid.get("CIDToGIDMap").and_then(Object::as_name),
         Some("Identity")
@@ -198,11 +250,11 @@ fn the_pdf_objects_describe_a_complete_type0_font() {
     let Object::Stream(stream) = by_id(font_file) else {
         panic!("the font program is not a stream");
     };
-    assert_eq!(
-        stream.raw,
-        fixture("titan-unicode.ttf"),
-        "the embedded program is not the font that was supplied"
-    );
+    // A subset, not the whole program: still a TrueType font, holding .notdef
+    // and the five glyphs drawn rather than every glyph in the face.
+    assert_eq!(&stream.raw[..4], &[0, 1, 0, 0], "not a TrueType program");
+    assert_eq!(glyph_count(&stream.raw), 6);
+    assert!(glyph_count(&fixture("titan-unicode.ttf")) > 6);
     assert_eq!(
         stream.dict.get("Length1").and_then(Object::as_i64),
         Some(stream.raw.len() as i64),
@@ -214,10 +266,12 @@ fn the_pdf_objects_describe_a_complete_type0_font() {
 fn every_drawn_glyph_gets_a_width() {
     // A glyph missing from /W is drawn at /DW, so a zero-advance combining mark
     // left out of the array would be spaced as if it were 1000 units wide.
-    let font = font();
+    let font = Arc::new(font());
     let glyphs = font.map_text("A\u{0301}").expect("map");
+    let mut subset = FontSubset::new(font.clone());
+    subset.encode(&glyphs);
     let mut next = 1u32;
-    let (_, objects) = font.to_pdf_objects(&glyphs, &mut next).expect("objects");
+    let (_, objects) = subset.to_pdf_objects(&mut next).expect("objects");
 
     let widths = objects
         .iter()
@@ -257,10 +311,12 @@ fn to_unicode_maps_every_glyph_back_including_non_bmp() {
     // Extraction depends entirely on this: the codes in the stream are glyph
     // numbers, which mean nothing without the map. A character outside the
     // basic plane is two UTF-16 units and must be written as a surrogate pair.
-    let font = font();
+    let font = Arc::new(font());
     let glyphs = font.map_text("A\u{20BB7}").expect("map");
+    let mut subset = FontSubset::new(font.clone());
+    subset.encode(&glyphs);
     let mut next = 1u32;
-    let (_, objects) = font.to_pdf_objects(&glyphs, &mut next).expect("objects");
+    let (_, objects) = subset.to_pdf_objects(&mut next).expect("objects");
 
     let cmap = objects
         .iter()
@@ -274,9 +330,9 @@ fn to_unicode_maps_every_glyph_back_including_non_bmp() {
 
     assert!(cmap.contains("beginbfchar"), "{cmap}");
     assert!(cmap.contains("<0001> <0041>"), "Latin A missing: {cmap}");
-    // U+20BB7 is D842 DFB7.
+    // U+20BB7 is D842 DFB7, and it was the second glyph drawn.
     assert!(
-        cmap.contains("<0006> <D842DFB7>"),
+        cmap.contains("<0002> <D842DFB7>"),
         "the non-BMP character was not written as a surrogate pair: {cmap}"
     );
 }
@@ -358,45 +414,21 @@ fn the_embedded_program_is_written_once_for_the_whole_save() {
     }
     let saved = document.encode().expect("save");
 
-    // Counted over *decoded* streams rather than raw bytes: an appended stream
-    // is Flate-encoded, so searching the file for the program's own bytes would
-    // find none and this test would fail for a reason unrelated to what it
-    // checks. It also has to keep working if the encoder changes.
-    let program = fixture("titan-unicode.ttf");
-    let parsed = PdfDocument::parse(&saved).expect("reopen");
-    let occurrences = parsed
-        .objects()
-        .filter(|(_, object)| {
-            parsed
-                .stream_data(object)
-                .is_some_and(|data| data == program)
-        })
-        .count();
+    // Counted by the font descriptors that carry a program, which is what a
+    // second copy would add, rather than by searching for bytes: an appended
+    // stream is Flate-encoded, and a subset is not the fixture's bytes anyway.
+    let programs = truetype_programs(&saved);
     assert_eq!(
-        occurrences, 1,
-        "the font program was embedded {occurrences} times"
-    );
-
-    // And it really is stored compressed, which is the whole reason the check
-    // above cannot be a byte search.
-    let embedded_raw: usize = parsed
-        .objects()
-        .filter_map(|(_, object)| {
-            let stream = object.as_stream()?;
-            (parsed.stream_data(object)? == program).then_some(stream.raw.len())
-        })
-        .sum();
-    assert!(
-        embedded_raw < program.len(),
-        "the embedded program is {embedded_raw} bytes against {} uncompressed",
-        program.len()
+        programs, 1,
+        "the font program was embedded {programs} times"
     );
 }
 
 #[test]
 fn a_document_that_stays_western_european_grows_no_font_program() {
     // Registering a font must not change what a plain Latin edit writes.
-    let mut document = Document::open(&fixture("titan-sample.pdf"), FormatId::Pdf).expect("open");
+    let original = fixture("titan-sample.pdf");
+    let mut document = Document::open(&original, FormatId::Pdf).expect("open");
     document
         .register_pdf_font(fixture("titan-unicode.ttf"))
         .expect("register");
@@ -405,12 +437,10 @@ fn a_document_that_stays_western_european_grows_no_font_program() {
         .expect("add text");
     let saved = document.encode().expect("save");
 
-    let program = fixture("titan-unicode.ttf");
-    assert!(
-        !saved
-            .windows(program.len())
-            .any(|window| window == program.as_slice()),
-        "a Latin-only edit embedded the font program anyway"
+    assert_eq!(
+        truetype_programs(&saved),
+        truetype_programs(&original),
+        "a Latin-only edit embedded a font program anyway"
     );
 }
 

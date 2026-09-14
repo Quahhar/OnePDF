@@ -3,9 +3,7 @@
 use std::sync::Arc;
 
 use one_pdf::codec::pdf::crypt::{PdfAuthentication, PdfPermissions};
-use one_pdf::codec::pdf::security::{
-    pdf_security_info, rewrite_pdf_security, PdfSecurityOptions,
-};
+use one_pdf::codec::pdf::security::{pdf_security_info, rewrite_pdf_security, PdfSecurityOptions};
 use one_pdf::codec::pdf::{read_pdf, read_pdf_with_password, PdfCanvas, PdfDocument};
 
 fn fixture(name: &str) -> Vec<u8> {

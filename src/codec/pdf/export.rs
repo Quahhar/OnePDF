@@ -13,7 +13,7 @@
 //! standard faces, so selecting a font does not make an ASCII export grow by a
 //! font program. Missing glyphs and restricted embedding licences refuse.
 
-use super::embed::{encode_glyphs, EmbeddedFont, ShapedGlyph};
+use super::embed::{EmbeddedFont, FontSubset, ShapedGlyph};
 use super::font::Font;
 use super::writer::{encode_cp1252, PdfWriter};
 use crate::codec::ooxml::docx_format::{FormattedParagraph, FormattedRun};
@@ -97,6 +97,9 @@ struct Piece {
     /// Present when this piece is drawn through the caller-supplied Type0 font.
     /// Keeping the glyphs avoids shaping once for layout and again for output.
     embedded_glyphs: Option<Vec<ShapedGlyph>>,
+    /// Those glyphs as a string operand, numbered for the font's subset. Set
+    /// once the whole document is laid out, before the subset is written.
+    encoded: Option<Vec<u8>>,
 }
 
 /// A laid-out line, ready to draw.
@@ -119,7 +122,17 @@ pub fn write_formatted_pdf_with(
     paragraphs: &[FormattedParagraph],
     font: Option<&EmbeddedFont>,
 ) -> Result<Vec<u8>> {
-    let lines = layout(paragraphs, font)?;
+    let mut lines = layout(paragraphs, font)?;
+    // A glyph gets its subset number the first time it is encoded, so every
+    // piece is encoded before the subset is written.
+    let mut subset = font.map(|font| FontSubset::new(std::sync::Arc::new(font.clone())));
+    if let Some(subset) = subset.as_mut() {
+        for piece in lines.iter_mut().flat_map(|line| line.pieces.iter_mut()) {
+            if let Some(glyphs) = &piece.embedded_glyphs {
+                piece.encoded = Some(subset.encode(glyphs));
+            }
+        }
+    }
     let pages = paginate(&lines);
 
     let catalog = 1u32;
@@ -129,18 +142,9 @@ pub fn write_formatted_pdf_with(
     // the pages. The optional program is allocated only when it is used.
     let first_font = 4u32;
     let mut next = first_font + Face::ALL.len() as u32;
-    let used_glyphs: Vec<ShapedGlyph> = lines
-        .iter()
-        .flat_map(|line| line.pieces.iter())
-        .filter_map(|piece| piece.embedded_glyphs.as_ref())
-        .flatten()
-        .cloned()
-        .collect();
-    let embedded = if used_glyphs.is_empty() {
-        None
-    } else {
-        let selected = font.expect("embedded pieces require a selected font");
-        Some(selected.to_pdf_objects(&used_glyphs, &mut next)?)
+    let embedded = match subset.as_ref().filter(|subset| !subset.is_empty()) {
+        Some(subset) => Some(subset.to_pdf_objects(&mut next)?),
+        None => None,
     };
     let first_page = next;
 
@@ -273,6 +277,7 @@ fn layout(paragraphs: &[FormattedParagraph], font: Option<&EmbeddedFont>) -> Res
                         color: run.format.color,
                         advance,
                         embedded_glyphs,
+                        encoded: None,
                     }),
                 }
             }
@@ -394,13 +399,13 @@ fn content_stream(page: &[&Line]) -> Result<Vec<u8>> {
                 ));
                 current_color = piece.color;
             }
-            match &piece.embedded_glyphs {
-                Some(glyphs) => out.push_str(&format!(
+            match &piece.encoded {
+                Some(code) => out.push_str(&format!(
                     "/FU {} Tf\n1 0 0 1 {} {} Tm\n{} Tj\n",
                     trim_number(piece.size),
                     trim_number(x),
                     trim_number(y),
-                    String::from_utf8(encode_glyphs(glyphs)).expect("glyph token is ASCII")
+                    String::from_utf8_lossy(code)
                 )),
                 None => out.push_str(&format!(
                     "/{} {} Tf\n1 0 0 1 {} {} Tm\n({}) Tj\n",

@@ -29,7 +29,8 @@
 //! replaces a user's characters with `?` is the one failure an editor must
 //! never have.
 
-use super::embed::{encode_glyphs, EmbeddedFont, ShapedGlyph};
+use super::embed::{EmbeddedFont, FontSubset, ShapedGlyph};
+use super::fontset::FontSet;
 use super::object::{write_object, Object};
 use crate::core::error::{CoreError, Result};
 
@@ -92,6 +93,12 @@ pub(crate) fn write_blank_page_pdf(width: f64, height: f64) -> Result<Vec<u8>> {
 /// text never grows an embedded font program, which on a phone is the
 /// difference between a few kilobytes and a few megabytes.
 pub fn write_text_pdf_with(text: &str, font: Option<&EmbeddedFont>) -> Result<Vec<u8>> {
+    write_text_pdf_with_fonts(text, &FontSet::only(font.cloned()))
+}
+
+/// The same, drawing text Helvetica cannot with the first of `fonts` that has
+/// every character of it.
+pub fn write_text_pdf_with_fonts(text: &str, fonts: &FontSet) -> Result<Vec<u8>> {
     let lines: Vec<&str> = text.split('\n').collect();
     match lines
         .iter()
@@ -99,8 +106,8 @@ pub fn write_text_pdf_with(text: &str, font: Option<&EmbeddedFont>) -> Result<Ve
         .collect::<Result<Vec<Vec<u8>>>>()
     {
         Ok(encoded) => write_standard_pdf(&encoded),
-        Err(refusal) => match font {
-            Some(font) => write_embedded_pdf(&lines, font),
+        Err(refusal) => match fonts.for_text(&lines.concat()) {
+            Some(font) => write_embedded_pdf(&lines, &font),
             None => Err(refusal),
         },
     }
@@ -189,16 +196,28 @@ fn write_embedded_pdf(lines: &[&str], font: &EmbeddedFont) -> Result<Vec<u8>> {
     } else {
         Vec::new()
     };
-    let pages = paginate(&shaped);
+    // A glyph gets its subset number the first time it is encoded, so every
+    // line is encoded before the subset is written.
+    let mut subset = FontSubset::new(std::sync::Arc::new(font.clone()));
+    let blank = subset.encode(&blank);
+    let encoded: Vec<Vec<u8>> = shaped
+        .iter()
+        .map(|line| {
+            if line.is_empty() {
+                blank.clone()
+            } else {
+                subset.encode(line)
+            }
+        })
+        .collect();
+    let pages = paginate(&encoded);
 
     let catalog = 1u32;
     let page_tree = 2u32;
     // The font's own objects come next, so their count does not have to be
     // known here — `to_pdf_objects` allocates them and reports what it used.
     let mut next = 3u32;
-    let mut all_glyphs: Vec<ShapedGlyph> = shaped.iter().flatten().cloned().collect();
-    all_glyphs.extend(blank.iter().cloned());
-    let (font_id, font_objects) = font.to_pdf_objects(&all_glyphs, &mut next)?;
+    let (font_id, font_objects) = subset.to_pdf_objects(&mut next)?;
     let info = next;
     let first_page = next + 1;
 
@@ -217,9 +236,137 @@ fn write_embedded_pdf(lines: &[&str], font: &EmbeddedFont) -> Result<Vec<u8>> {
     for (index, page_lines) in pages.iter().enumerate() {
         let page_id = page_ids[index];
         write_page(&mut file, page_id, page_tree, font_id.0);
-        file.stream(page_id + 1, &embedded_content_stream(page_lines, &blank));
+        file.stream(page_id + 1, &embedded_content_stream(page_lines));
     }
 
+    Ok(file.finish(catalog, info))
+}
+
+/// A one-page PDF of single characters in one face, for measuring their ink.
+///
+/// Character `i` is drawn at `size` with its origin `pitch * i + pitch / 4`
+/// from the left and `baseline` up from the bottom of a page `height` tall and
+/// `pitch` wide per character. `font` is the face to draw with; `None` is the
+/// standard sans, which then has to be able to encode every character.
+pub(crate) fn glyph_sample_pdf(
+    chars: &[char],
+    font: Option<&EmbeddedFont>,
+    size: f64,
+    pitch: f64,
+    height: f64,
+    baseline: f64,
+) -> Result<Vec<u8>> {
+    let width = chars.len().max(1) as f64 * pitch;
+    let catalog = 1u32;
+    let page_tree = 2u32;
+    let mut next = 3u32;
+    let (font_id, font_objects, codes) = match font {
+        None => {
+            let codes = chars
+                .iter()
+                .map(|character| {
+                    let bytes = encode_cp1252(&character.to_string())?;
+                    let mut out = vec![b'('];
+                    escape_literal(&bytes, &mut out);
+                    out.push(b')');
+                    Ok(out)
+                })
+                .collect::<Result<Vec<Vec<u8>>>>()?;
+            let id = next;
+            next += 1;
+            (id, Vec::new(), codes)
+        }
+        Some(font) => {
+            let mut subset = FontSubset::new(std::sync::Arc::new(font.clone()));
+            let codes = chars
+                .iter()
+                .map(|character| Ok(subset.encode(&font.map_text(&character.to_string())?)))
+                .collect::<Result<Vec<Vec<u8>>>>()?;
+            let (id, objects) = subset.to_pdf_objects(&mut next)?;
+            (id.0, objects, codes)
+        }
+    };
+    let info = next;
+    let page = next + 1;
+    let content = next + 2;
+
+    let mut file = PdfWriter::new(content as usize);
+    file.write_header();
+    write_catalog_and_tree(&mut file, catalog, page_tree, &[page]);
+    if font.is_none() {
+        file.object(
+            font_id,
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+        );
+    }
+    for (id, object) in &font_objects {
+        file.raw_object(id.0, object);
+    }
+    write_info(&mut file, info);
+    file.object(
+        page,
+        &format!(
+            "<< /Type /Page /Parent {page_tree} 0 R /MediaBox [0 0 {width} {height}] \
+             /Resources << /Font << /F1 {font_id} 0 R >> >> /Contents {content} 0 R >>"
+        ),
+    );
+    let mut stream = Vec::new();
+    for (index, code) in codes.iter().enumerate() {
+        stream.extend_from_slice(
+            format!(
+                "BT /F1 {size} Tf 1 0 0 1 {} {baseline} Tm ",
+                pitch * index as f64 + pitch / 4.0
+            )
+            .as_bytes(),
+        );
+        stream.extend_from_slice(code);
+        stream.extend_from_slice(b" Tj ET\n");
+    }
+    file.stream(content, &stream);
+    Ok(file.finish(catalog, info))
+}
+
+/// A one-page PDF of words in a standard face, for measuring their ink.
+///
+/// Word `i` is drawn at `size`, its origin `size` in from the left edge and its
+/// baseline `pitch * (i + 1)` down from the top of a page `width` wide and
+/// `pitch * (words + 1)` tall. Every word has to be WinAnsi text.
+pub(crate) fn text_sample_pdf(
+    words: &[&str],
+    base_font: &str,
+    size: f64,
+    width: f64,
+    pitch: f64,
+) -> Result<Vec<u8>> {
+    let height = pitch * (words.len() + 1) as f64;
+    let (catalog, page_tree, font, info, page, content) = (1u32, 2u32, 3u32, 4u32, 5u32, 6u32);
+    let mut file = PdfWriter::new(content as usize);
+    file.write_header();
+    write_catalog_and_tree(&mut file, catalog, page_tree, &[page]);
+    file.object(
+        font,
+        &format!(
+            "<< /Type /Font /Subtype /Type1 /BaseFont /{base_font} /Encoding /WinAnsiEncoding >>"
+        ),
+    );
+    write_info(&mut file, info);
+    file.object(
+        page,
+        &format!(
+            "<< /Type /Page /Parent {page_tree} 0 R /MediaBox [0 0 {width} {height}] \
+             /Resources << /Font << /F1 {font} 0 R >> >> /Contents {content} 0 R >>"
+        ),
+    );
+    let mut stream = Vec::new();
+    for (index, word) in words.iter().enumerate() {
+        let baseline = height - pitch * (index + 1) as f64;
+        stream.extend_from_slice(
+            format!("BT /F1 {size} Tf 1 0 0 1 {size} {baseline} Tm (").as_bytes(),
+        );
+        escape_literal(&encode_cp1252(word)?, &mut stream);
+        stream.extend_from_slice(b") Tj ET\n");
+    }
+    file.stream(content, &stream);
     Ok(file.finish(catalog, info))
 }
 
@@ -290,14 +437,13 @@ fn content_stream(lines: &[Vec<u8>]) -> Vec<u8> {
 ///
 /// Strings are glyph ids, not characters, so an empty line cannot be a literal
 /// space — it is the space *glyph*, looked up in the font like any other.
-fn embedded_content_stream(lines: &[Vec<ShapedGlyph>], blank: &[ShapedGlyph]) -> Vec<u8> {
+fn embedded_content_stream(lines: &[Vec<u8>]) -> Vec<u8> {
     let mut out = begin_text();
     for (index, line) in lines.iter().enumerate() {
         if index > 0 {
             out.extend_from_slice(b"T*\n");
         }
-        let glyphs: &[ShapedGlyph] = if line.is_empty() { blank } else { line };
-        out.extend_from_slice(&encode_glyphs(glyphs));
+        out.extend_from_slice(line);
         out.extend_from_slice(b" Tj\n");
     }
     out.extend_from_slice(b"ET\n");

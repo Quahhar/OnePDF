@@ -3,6 +3,7 @@
 use flutter_rust_bridge::frb;
 
 use crate::codec::pdf::annot::{PdfAnnotationKind, PdfAnnotationStyle};
+use crate::codec::pdf::blocks::{PdfTextAlignment, PdfTextBlock, PdfTextBlockLine};
 use crate::codec::pdf::canvas::{
     PdfCanvasAlignment, PdfCanvasBatchEditOutcome, PdfCanvasBlendMode, PdfCanvasBounds,
     PdfCanvasColor, PdfCanvasDistribution, PdfCanvasEditOutcome, PdfCanvasElement,
@@ -1721,6 +1722,145 @@ pub fn pdf_canvas_group_members(
     })
     .map_err(|error| error.to_string())?
     .map_err(|error| error.to_string())
+}
+
+/// How the lines of a text block sit against its edges.
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum TitanPdfTextAlignment {
+    Left,
+    Center,
+    Right,
+    Justify,
+}
+
+impl From<PdfTextAlignment> for TitanPdfTextAlignment {
+    fn from(value: PdfTextAlignment) -> Self {
+        match value {
+            PdfTextAlignment::Left => Self::Left,
+            PdfTextAlignment::Center => Self::Center,
+            PdfTextAlignment::Right => Self::Right,
+            PdfTextAlignment::Justify => Self::Justify,
+        }
+    }
+}
+
+/// One line of a text block.
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct TitanPdfTextBlockLine {
+    pub bounds: TitanPdfCanvasBounds,
+    /// Baseline, in page points from the top.
+    pub baseline: f64,
+    pub element_ids: Vec<u32>,
+    pub text: String,
+}
+
+impl From<PdfTextBlockLine> for TitanPdfTextBlockLine {
+    fn from(value: PdfTextBlockLine) -> Self {
+        Self {
+            bounds: value.bounds.into(),
+            baseline: value.baseline,
+            element_ids: value.element_ids,
+            text: value.text,
+        }
+    }
+}
+
+/// A paragraph, heading, list item or table cell: what an editor boxes, selects
+/// and rewrites as one thing, however many runs the file draws it with.
+///
+/// Hand `elementIds` back unchanged to `replacePdfCanvasTextBlock` or
+/// `movePdfCanvasTextBlock`. After either, read the page's blocks again: the
+/// block's runs, and so its ids, are new.
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct TitanPdfTextBlock {
+    pub id: u32,
+    pub page_index: u32,
+    pub bounds: TitanPdfCanvasBounds,
+    /// The block's text, with soft line breaks read as spaces and explicit
+    /// ones as `\n`.
+    pub text: String,
+    pub element_ids: Vec<u32>,
+    pub lines: Vec<TitanPdfTextBlockLine>,
+    pub font_name: Option<String>,
+    pub font_size: f64,
+    pub color: Option<TitanPdfCanvasColor>,
+    /// Baseline to baseline.
+    pub line_height: f64,
+    pub alignment: TitanPdfTextAlignment,
+    pub first_line_indent: f64,
+    /// Only a bullet or a list number.
+    pub list_marker: bool,
+    /// The style of the font most of the text is drawn with, so an editor can
+    /// show what is being typed in something like it.
+    pub bold: bool,
+    pub italic: bool,
+    pub serif: bool,
+    pub monospace: bool,
+    /// Why this block cannot be rewritten, when it cannot.
+    pub refusal: Option<String>,
+}
+
+impl From<PdfTextBlock> for TitanPdfTextBlock {
+    fn from(value: PdfTextBlock) -> Self {
+        Self {
+            id: value.id,
+            page_index: value.page_index,
+            bounds: value.bounds.into(),
+            text: value.text,
+            element_ids: value.element_ids,
+            lines: value.lines.into_iter().map(Into::into).collect(),
+            font_name: value.font_name,
+            font_size: value.font_size,
+            color: value.color.map(Into::into),
+            line_height: value.line_height,
+            alignment: value.alignment.into(),
+            first_line_indent: value.first_line_indent,
+            list_marker: value.list_marker,
+            bold: value.bold,
+            italic: value.italic,
+            serif: value.serif,
+            monospace: value.monospace,
+            refusal: value.refusal,
+        }
+    }
+}
+
+/// The text blocks on a page, top to bottom: what an editor should box.
+#[frb(sync)]
+pub fn pdf_canvas_text_blocks(id: u32, page_index: u32) -> Result<Vec<TitanPdfTextBlock>, String> {
+    document::with_document(id, |document| document.pdf_text_blocks(page_index))
+        .map_err(|error| error.to_string())?
+        .map(|blocks| blocks.into_iter().map(Into::into).collect())
+        .map_err(|error| error.to_string())
+}
+
+/// Rewrite a text block, re-wrapped in its own frame and keeping the style of
+/// the text around every change. Empty text deletes the block. One undo step.
+#[frb(sync)]
+pub fn replace_pdf_canvas_text_block(
+    id: u32,
+    element_ids: Vec<u32>,
+    text: String,
+) -> Result<TitanPdfCanvasBatchEditOutcome, String> {
+    canvas_batch_edit(id, |document| {
+        document.replace_pdf_text_block(element_ids, text)
+    })
+}
+
+/// Move or resize a text block. A new width re-wraps its text; the height is
+/// ignored, since a block is as tall as its text.
+#[frb(sync)]
+pub fn move_pdf_canvas_text_block(
+    id: u32,
+    element_ids: Vec<u32>,
+    bounds: TitanPdfCanvasBounds,
+) -> Result<TitanPdfCanvasBatchEditOutcome, String> {
+    canvas_batch_edit(id, |document| {
+        document.move_pdf_text_block(element_ids, bounds.into())
+    })
 }
 
 #[frb(sync)]

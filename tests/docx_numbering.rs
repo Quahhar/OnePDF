@@ -3,9 +3,7 @@
 use one_pdf::codec::ooxml::docx_format::{
     parse_formatted, to_render_paragraphs, FormattedParagraph,
 };
-use one_pdf::codec::ooxml::docx_numbering::{
-    parse_numbering, resolve_numbering, NumberFormat,
-};
+use one_pdf::codec::ooxml::docx_numbering::{parse_numbering, resolve_numbering, NumberFormat};
 use one_pdf::render::{layout_paragraphs, FontStack, TextStyle};
 
 fn document(body: &str) -> Vec<u8> {
@@ -129,7 +127,7 @@ fn list_markers_render_without_entering_document_offsets() {
     assert_eq!(list.lines[0].end, 4, "the marker became editable text");
     assert!(list.lines[0].runs.iter().any(|run| run.generated));
     assert!(list.lines[0].runs.iter().any(|run| !run.generated));
-    assert_eq!(list.caret_at_offset(0).unwrap().0 >= 35.0, true);
+    assert!(list.caret_at_offset(0).unwrap().0 >= 35.0);
 }
 
 #[test]

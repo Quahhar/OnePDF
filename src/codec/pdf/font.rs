@@ -48,6 +48,15 @@ pub struct Font {
     /// Titan does not parse — so a byte means whatever `/ToUnicode` says and
     /// nothing else.
     symbolic: bool,
+    /// `/BaseFont` without its six-letter subset tag: `LiberationSans-Bold`
+    /// rather than `BAAAAA+LiberationSans-Bold`.
+    pub base_font: String,
+    /// The descriptor's `/Flags`, or 0 when the font has no descriptor.
+    pub flags: i64,
+    /// The descriptor's `/FontWeight`, when it states one.
+    pub weight: Option<f64>,
+    /// The descriptor's `/ItalicAngle`, 0 when absent.
+    pub italic_angle: f64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -72,7 +81,74 @@ impl Font {
             widths: HashMap::new(),
             default_width: 500.0,
             symbolic: false,
+            base_font: String::new(),
+            flags: 0,
+            weight: None,
+            italic_angle: 0.0,
         }
+    }
+
+    /// Whether the face is bold, from its name or its descriptor.
+    ///
+    /// Both, because neither is reliable alone: plenty of producers write a
+    /// descriptor with no `/FontWeight` and flags of 32, and plenty of subset
+    /// names are opaque. Either saying bold is enough.
+    pub fn is_bold(&self) -> bool {
+        const FORCE_BOLD: i64 = 1 << 18;
+        let name = self.base_font.to_ascii_lowercase();
+        self.weight.is_some_and(|weight| weight >= 600.0)
+            || self.flags & FORCE_BOLD != 0
+            || ["bold", "black", "heavy", "semibold", "demi"]
+                .iter()
+                .any(|marker| name.contains(marker))
+    }
+
+    /// Whether the face slants.
+    pub fn is_italic(&self) -> bool {
+        const ITALIC: i64 = 1 << 6;
+        let name = self.base_font.to_ascii_lowercase();
+        self.flags & ITALIC != 0
+            || self.italic_angle.abs() > 0.5
+            || name.contains("italic")
+            || name.contains("oblique")
+    }
+
+    /// Whether every glyph has the same advance.
+    pub fn is_fixed_pitch(&self) -> bool {
+        const FIXED_PITCH: i64 = 1;
+        let name = self.base_font.to_ascii_lowercase();
+        self.flags & FIXED_PITCH != 0
+            || ["courier", "mono", "consol", "typewriter"]
+                .iter()
+                .any(|marker| name.contains(marker))
+    }
+
+    /// Whether the face has serifs.
+    ///
+    /// The name is checked for "sans" first: `LiberationSans` and
+    /// `DejaVuSans` would otherwise match nothing and still carry a serif flag
+    /// some producers set indiscriminately.
+    pub fn is_serif(&self) -> bool {
+        const SERIF: i64 = 1 << 1;
+        let name = self.base_font.to_ascii_lowercase();
+        if name.contains("sans") || name.contains("arial") || name.contains("helvetica") {
+            return false;
+        }
+        self.flags & SERIF != 0
+            || [
+                "times",
+                "serif",
+                "roman",
+                "georgia",
+                "garamond",
+                "cambria",
+                "palatino",
+                "bookman",
+                "century",
+                "baskerville",
+            ]
+            .iter()
+            .any(|marker| name.contains(marker))
     }
 
     /// The exact encoding and advances installed for Titan-created canvas
@@ -87,6 +163,28 @@ impl Font {
         font.default_width = 556.0;
         font.widths = (32u32..=255)
             .map(|code| (code, Self::helvetica_width(code)))
+            .collect();
+        font
+    }
+
+    /// The encoding and advances for text Titan draws in a standard face.
+    ///
+    /// Helvetica is exactly [`Self::helvetica_win_ansi`]: that pairing is what
+    /// every document edited so far was written with, and it has to keep
+    /// reading back the same.
+    pub fn standard(face: super::standard::StandardFace) -> Self {
+        if face == super::standard::StandardFace::Helvetica {
+            return Self::helvetica_win_ansi();
+        }
+        let mut font = Font::fallback();
+        font.name = face.resource_stem().to_string();
+        font.subtype = "Type1".to_string();
+        font.base_encoding = BaseEncoding::WinAnsi;
+        font.base_font = face.base_font().to_string();
+        font.default_width = face.width(32);
+        font.widths = (32u32..=255)
+            .filter(|code| face.width(*code) > 0.0)
+            .map(|code| (code, face.width(code)))
             .collect();
         font
     }
@@ -331,6 +429,39 @@ impl Font {
             // Bit 3 (value 4) is the symbolic flag; bit 6 (32) is nonsymbolic.
             .map(|flags| flags & 4 != 0 && flags & 32 == 0)
             .unwrap_or(false);
+
+        // The face, for choosing a stand-in when a subset lacks a glyph. A
+        // composite font keeps its descriptor on the descendant, so look there
+        // too — but only for these fields, not for `symbolic` above, whose
+        // meaning for a composite font is settled elsewhere.
+        let base = dict
+            .get("BaseFont")
+            .and_then(Object::as_name)
+            .unwrap_or_default();
+        font.base_font = match base.split_once('+') {
+            Some((tag, rest)) if tag.len() == 6 && tag.chars().all(|c| c.is_ascii_uppercase()) => {
+                rest.to_string()
+            }
+            _ => base.to_string(),
+        };
+        let style_descriptor = descriptor.clone().or_else(|| {
+            document
+                .resolve_in(dict, "DescendantFonts")
+                .and_then(Object::as_array)
+                .and_then(|fonts| fonts.first())
+                .and_then(|first| document.resolve(first).as_dict())
+                .and_then(|descendant| document.resolve_in(descendant, "FontDescriptor"))
+                .and_then(Object::as_dict)
+                .cloned()
+        });
+        if let Some(style) = style_descriptor.as_ref() {
+            font.flags = style.get("Flags").and_then(Object::as_i64).unwrap_or(0);
+            font.weight = style.get("FontWeight").and_then(Object::as_f64);
+            font.italic_angle = style
+                .get("ItalicAngle")
+                .and_then(Object::as_f64)
+                .unwrap_or(0.0);
+        }
 
         if font.two_byte {
             font.load_composite(document, dict);

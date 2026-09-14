@@ -277,6 +277,20 @@ pub struct TextItem {
     /// Render mode 3 or 7: drawn invisibly, which is how an OCR layer over a
     /// scanned page is stored.
     pub invisible: bool,
+    /// How far the glyphs lean, as the tangent of the slant.
+    ///
+    /// Not every italic in a PDF is an italic font. A producer with no italic
+    /// face — LibreOffice among them — draws upright glyphs through a sheared
+    /// text matrix instead, and a rewrite that reads only the font would set
+    /// that sentence upright. Zero for ordinary text.
+    pub skew: f64,
+    /// The colour the run is filled with, as RGB from 0 to 1 — read in the
+    /// stream that drew it, so text inside a Form XObject has one too.
+    ///
+    /// `None` when it was set in a space whose numbers are not a colour by
+    /// themselves, such as a spot colour, which a rewrite must not mistake for
+    /// black or white.
+    pub fill: Option<[f64; 3]>,
     /// Which content-stream string drew this run: the index of the operation,
     /// and which of that operation's string operands it was. Editing rewrites
     /// exactly those bytes and nothing else.
@@ -481,6 +495,14 @@ struct State {
     leading: f64,
     rise: f64,
     render_mode: i64,
+    /// The colour text is filled with, as RGB. `None` when it was set in a
+    /// space whose numbers are not a colour by themselves — a spot colour's
+    /// tint, an index into a palette, a pattern — so that nothing downstream
+    /// mistakes a tint of 1.0 for white.
+    fill: Option<[f64; 3]>,
+    /// How many numbers set a colour in the current fill space, when they are
+    /// the colour.
+    fill_components: Option<usize>,
 }
 
 impl Default for State {
@@ -495,7 +517,77 @@ impl Default for State {
             leading: 0.0,
             rise: 0.0,
             render_mode: 0,
+            // Every page starts in DeviceGray, filled black.
+            fill: Some([0.0; 3]),
+            fill_components: Some(1),
         }
+    }
+}
+
+/// Set the fill colour from an operation's numbers, read in a space of
+/// `components` channels. Numbers that do not fit the space — a pattern name,
+/// a tint — leave the colour unknown rather than misread.
+fn set_fill(state: &mut State, operation: &Operation, components: Option<usize>) {
+    let mut values = Vec::with_capacity(4);
+    while let Some(value) = operation.number(values.len()) {
+        values.push(value.clamp(0.0, 1.0));
+        if values.len() > 4 {
+            break;
+        }
+    }
+    state.fill_components = components;
+    state.fill = match (components, values.as_slice()) {
+        (Some(1), &[gray]) => Some([gray; 3]),
+        (Some(3), &[red, green, blue]) => Some([red, green, blue]),
+        (Some(4), &[cyan, magenta, yellow, black]) => Some([
+            (1.0 - cyan) * (1.0 - black),
+            (1.0 - magenta) * (1.0 - black),
+            (1.0 - yellow) * (1.0 - black),
+        ]),
+        _ => None,
+    };
+}
+
+/// How many numbers set a colour in the named space — for the spaces whose
+/// numbers *are* the colour: device gray, RGB and CMYK, and their calibrated
+/// and ICC-based forms. `None` for everything else.
+fn color_space_components(
+    document: &PdfDocument,
+    resources: &Dictionary,
+    name: &str,
+) -> Option<usize> {
+    fn family(name: &str) -> Option<usize> {
+        match name {
+            "DeviceGray" | "G" | "CalGray" => Some(1),
+            "DeviceRGB" | "RGB" | "CalRGB" => Some(3),
+            "DeviceCMYK" | "CMYK" => Some(4),
+            _ => None,
+        }
+    }
+    if let Some(components) = family(name) {
+        return Some(components);
+    }
+    let entry = document
+        .resolve_in(resources, "ColorSpace")
+        .and_then(Object::as_dict)?
+        .get(name)?;
+    let space = document.resolve(entry);
+    if let Some(device) = space.as_name() {
+        return family(device);
+    }
+    let parts = space.as_array()?;
+    let kind = document.resolve(parts.first()?).as_name()?;
+    if kind == "ICCBased" {
+        let count = document
+            .resolve(parts.get(1)?)
+            .as_dict()?
+            .get("N")
+            .and_then(|count| document.resolve(count).as_f64())?;
+        return [1usize, 3, 4].into_iter().find(|n| *n as f64 == count);
+    }
+    match kind {
+        "CalGray" | "CalRGB" => family(kind),
+        _ => None,
     }
 }
 
@@ -572,6 +664,21 @@ fn run(
                 if let Some(matrix) = matrix_from(operation, 0) {
                     state.ctm = matrix.then(state.ctm);
                 }
+            }
+            "g" => set_fill(&mut state, operation, Some(1)),
+            "rg" => set_fill(&mut state, operation, Some(3)),
+            "k" => set_fill(&mut state, operation, Some(4)),
+            "cs" => {
+                state.fill_components = operation
+                    .name(0)
+                    .and_then(|name| color_space_components(document, resources, name));
+                // Choosing a space resets the colour to that space's initial
+                // one, which is black for every space read as a colour here.
+                state.fill = state.fill_components.map(|_| [0.0; 3]);
+            }
+            "sc" | "scn" => {
+                let components = state.fill_components;
+                set_fill(&mut state, operation, components);
             }
             "BT" => {
                 text_matrix = Matrix::IDENTITY;
@@ -856,9 +963,39 @@ fn show(
         size: placement.vertical_scale().abs(),
         font: state.font.clone(),
         invisible: matches!(state.render_mode, 3 | 7),
+        skew: matrix_skew(placement),
+        fill: state.fill,
         source,
         source_stream,
     });
+}
+
+/// How far a text matrix leans its glyphs, as the tangent of the slant.
+///
+/// The baseline direction is `(a, b)`; the glyphs' upright direction is
+/// `(c, d)`. In an unsheared matrix the second is perpendicular to the first,
+/// however the text is rotated or scaled, so whatever part of it lies *along*
+/// the baseline is the lean — measured against the perpendicular part, which
+/// makes the result the tangent of the angle and independent of the size.
+fn matrix_skew(matrix: Matrix) -> f64 {
+    let length = matrix.a.hypot(matrix.b);
+    if length < f64::EPSILON {
+        return 0.0;
+    }
+    let (unit_x, unit_y) = (matrix.a / length, matrix.b / length);
+    let along = matrix.c * unit_x + matrix.d * unit_y;
+    let across = unit_x * matrix.d - unit_y * matrix.c;
+    if across.abs() < f64::EPSILON {
+        return 0.0;
+    }
+    let skew = along / across;
+    // Anything past this is not a lean but a matrix doing something else, and
+    // re-emitting it as one would be a guess.
+    if skew.abs() > 2.0 || !skew.is_finite() {
+        0.0
+    } else {
+        skew
+    }
 }
 
 fn matrix_from(operation: &Operation, at: usize) -> Option<Matrix> {

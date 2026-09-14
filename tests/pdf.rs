@@ -973,8 +973,7 @@ fn an_unchanged_page_is_not_rewritten_at_all() {
     let pages = pages(&document);
 
     let content_of = |page: &one_pdf::codec::pdf::Page| -> String {
-        String::from_utf8_lossy(&one_pdf::codec::pdf::page_content(&document, page))
-            .into_owned()
+        String::from_utf8_lossy(&one_pdf::codec::pdf::page_content(&document, page)).into_owned()
     };
     // Page 1 was rewritten, and the rewrite carries the edit.
     assert!(content_of(&pages[0]).contains("Titan opens PDFs"));

@@ -66,6 +66,7 @@ stringprep = "0.1.5"
 # `codec::pdf::export` draws a formatted PDF from. No ZIP, no package layer —
 # these read XML that is handed to them as bytes.
 quick-xml = "0.41"
+unicode-bidi = "0.3.18"
 
 # flutter_rust_bridge's attributes expand under a cfg it sets itself; declaring
 # it here is what stops every one of them warning. Copied from Titan's manifest.

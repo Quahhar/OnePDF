@@ -1,0 +1,12 @@
+# Fixtures and font programs are byte-exact. A PDF's cross-reference table
+# records byte offsets, so a checkout that rewrites line endings (autocrlf on
+# Windows) turns every fixture into a "damaged" file that only opens through
+# object recovery, and every test that edits one fails for that reason alone.
+*.pdf binary
+*.ttf binary
+*.otf binary
+*.pfb binary
+*.zip binary
+*.png binary
+*.jpg binary
+*.jpeg binary

@@ -21,12 +21,7 @@ use one_pdf::core::document::Document;
 
 /// Every format, listed exhaustively.
 fn all_formats() -> Vec<FormatId> {
-    let all = vec![
-        FormatId::PlainText,
-        FormatId::Markdown,
-        FormatId::Pdf,
-    ];
-
+    let all = vec![FormatId::PlainText, FormatId::Markdown, FormatId::Pdf];
 
     // Compile-time exhaustiveness: extend `all` when this stops compiling.
     for format in &all {

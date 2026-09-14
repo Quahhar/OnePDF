@@ -24,7 +24,7 @@ use crate::codec::pdf::navigation::{PdfBookmark, PdfNamedDestination};
 use crate::codec::pdf::structure::{
     PdfLayer, PdfLayerMembership, PdfStructureEditor, PdfStructureNode, PdfStructuredContent,
 };
-use crate::codec::pdf::writer::write_text_pdf_with;
+use crate::codec::pdf::writer::write_text_pdf_with_fonts;
 use crate::codec::{codec_for, FormatId, Residue};
 
 use super::analysis::{self, TextStatistics};
@@ -442,8 +442,13 @@ impl Document {
                 return Ok(original.to_vec());
             }
             if summary.editable {
-                let font = self.pdf_canvas.as_ref().and_then(PdfCanvas::embedded_font);
-                return write_text_pdf_with(&text, font);
+                let fonts = self
+                    .pdf_canvas
+                    .as_ref()
+                    .map(PdfCanvas::fonts)
+                    .cloned()
+                    .unwrap_or_default();
+                return write_text_pdf_with_fonts(&text, &fonts);
             }
             return crate::codec::pdf::edit::edit_text_with_password(
                 original,
@@ -835,6 +840,7 @@ impl Document {
         expected_fingerprint: &str,
         results: Vec<PdfOcrPageResult>,
     ) -> Result<PdfOcrApplyOutcome> {
+        let scans = self.recognition_scans(&results);
         let canvas = self.pdf_canvas.as_mut().ok_or_else(|| {
             CoreError::UnsupportedFormat("this document is not a PDF".to_string())
         })?;
@@ -852,11 +858,12 @@ impl Document {
                     .to_string(),
             ));
         }
-        let outcome = canvas.apply_ocr(
+        let outcome = canvas.apply_ocr_with_scans(
             expected_revision,
             self.revision,
             expected_fingerprint,
             results,
+            &scans,
         )?;
         self.buffer = TextBuffer::from_text(&outcome.text);
         self.history.clear();
@@ -869,6 +876,110 @@ impl Document {
         text: String,
     ) -> Result<PdfCanvasEditOutcome> {
         self.commit_pdf_canvas(|canvas| canvas.replace_element_text(element_id, text))
+    }
+
+    /// The text blocks on a page — see [`PdfCanvas::text_blocks`].
+    pub fn pdf_text_blocks(
+        &self,
+        page_index: u32,
+    ) -> Result<Vec<crate::codec::pdf::blocks::PdfTextBlock>> {
+        self.pdf_canvas
+            .as_ref()
+            .ok_or_else(|| CoreError::UnsupportedFormat("this document is not a PDF".to_string()))?
+            .text_blocks(page_index)
+    }
+
+    /// Rewrite a text block, re-wrapped in its own frame. One undo step.
+    pub fn replace_pdf_text_block(
+        &mut self,
+        element_ids: Vec<u32>,
+        text: String,
+    ) -> Result<PdfCanvasBatchEditOutcome> {
+        let scan = self.scan_colors(&element_ids);
+        self.commit_pdf_canvas_batch(|canvas| match scan {
+            Some(colors) => canvas.replace_text_block_on_scan(element_ids, text, colors),
+            None => canvas.replace_text_block(element_ids, text),
+        })
+    }
+
+    /// Move or resize a text block; a new width re-wraps it.
+    pub fn move_pdf_text_block(
+        &mut self,
+        element_ids: Vec<u32>,
+        bounds: PdfCanvasBounds,
+    ) -> Result<PdfCanvasBatchEditOutcome> {
+        let scan = self.scan_colors(&element_ids);
+        self.commit_pdf_canvas_batch(|canvas| match scan {
+            Some(colors) => canvas.move_text_block_on_scan(element_ids, bounds, colors),
+            None => canvas.move_text_block(element_ids, bounds),
+        })
+    }
+
+    /// The paper and ink under a block of recognised words, read from the scan
+    /// the page draws. `None` for a block that is not on a scan, or whose
+    /// picture cannot be read — the canvas then takes a scan as black on white.
+    ///
+    /// Read here rather than in the canvas because the canvas keeps geometry,
+    /// not pixels, and only the document holds the bytes the scan is in.
+    /// The pixels of each recognised page's scan, read from the original bytes,
+    /// so recognised words can be sized from their own ink.
+    fn recognition_scans(
+        &self,
+        results: &[PdfOcrPageResult],
+    ) -> std::collections::HashMap<u32, crate::codec::pdf::canvas::ScanPixels> {
+        let mut out = std::collections::HashMap::new();
+        let (Some(canvas), Some(bytes)) = (
+            self.pdf_canvas.as_ref(),
+            crate::codec::pdf::original_bytes(&self.residue),
+        ) else {
+            return out;
+        };
+        let password = self
+            .pdf_password
+            .as_ref()
+            .map(|password| password.0.as_str());
+        for result in results {
+            let Some((resource, image)) = canvas.scan_image(result.page_index) else {
+                continue;
+            };
+            if let Ok((width, height, rgb)) = crate::codec::pdf::canvas::embedded_image_rgb(
+                bytes,
+                password,
+                result.page_index,
+                Some(&resource),
+            ) {
+                out.insert(
+                    result.page_index,
+                    crate::codec::pdf::canvas::ScanPixels {
+                        width,
+                        height,
+                        rgb,
+                        image,
+                    },
+                );
+            }
+        }
+        out
+    }
+
+    fn scan_colors(&self, element_ids: &[u32]) -> Option<crate::codec::pdf::canvas::ScanColors> {
+        let canvas = self.pdf_canvas.as_ref()?;
+        let (page_index, block, resource, image) = canvas.scan_under_block(element_ids)?;
+        let bytes = crate::codec::pdf::original_bytes(&self.residue)?;
+        let password = self
+            .pdf_password
+            .as_ref()
+            .map(|password| password.0.as_str());
+        let (width, height, rgb) = crate::codec::pdf::canvas::embedded_image_rgb(
+            bytes,
+            password,
+            page_index,
+            Some(&resource),
+        )
+        .ok()?;
+        Some(crate::codec::pdf::canvas::sample_scan_colors(
+            &rgb, width, height, image, block,
+        ))
     }
 
     pub fn transform_pdf_canvas_element(
