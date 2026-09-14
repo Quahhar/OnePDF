@@ -2637,7 +2637,9 @@ impl PdfCanvas {
         {
             tag = self.take_element_id()?;
         }
-        let kept_count = keep.as_ref().map_or(0, |kept| kept.whole.len());
+        let kept_count = keep.as_ref().map_or(0, |kept| {
+            kept.whole.len() + usize::from(kept.part.is_some())
+        });
         let mut created = Vec::with_capacity(drafts.len());
         for (word, draft) in drafts.into_iter().enumerate() {
             let style = &styles[draft.style];
@@ -2669,6 +2671,23 @@ impl PdfCanvas {
             }));
         }
 
+        // A word kept in part stays a recognised word, over the part kept.
+        let part = match keep.as_ref().and_then(|kept| kept.part.as_ref()) {
+            Some(kept_part) => {
+                let original = self.element(kept_part.id)?.clone();
+                Some(PdfCanvasElement {
+                    id: self.take_element_id()?,
+                    text: Some(kept_part.text.clone()),
+                    text_suffix: String::new(),
+                    bounds: kept_part.bounds,
+                    block_index: Some(tag),
+                    line_index: Some(kept_part.line as u32),
+                    word_index: Some(keep.as_ref().map_or(0, |kept| kept.whole.len()) as u32),
+                    ..original
+                })
+            }
+            None => None,
+        };
         // Where each word kept whole now sits in the block: line, then word.
         let kept_whole: HashMap<u32, (u32, u32)> = keep
             .as_ref()
@@ -2684,7 +2703,9 @@ impl PdfCanvas {
             .iter()
             .flat_map(|kept| kept.whole.iter().map(|(id, _)| *id))
             .collect();
+        new_ids.extend(part.as_ref().map(|element| element.id));
         new_ids.extend(created.iter().map(|element| element.id));
+        let last_word = keep.as_ref().and_then(|kept| kept.last_word);
         let page = &mut self.pages[page_position];
         page.elements.retain(|element| {
             !wanted.contains(&element.id) || kept_whole.contains_key(&element.id)
@@ -2695,6 +2716,14 @@ impl PdfCanvas {
                 element.line_index = Some(*line);
                 element.word_index = Some(*word);
             }
+            // A separator recognition read after the last kept word goes when
+            // the new text follows it straight on. Its box stays: a recognised
+            // word stands for pixels, and moving its box would claim others.
+            if let Some((id, _, false)) = last_word {
+                if element.id == id {
+                    element.text_suffix.clear();
+                }
+            }
         }
         if let Some(old) = old_tag {
             page.text_frames.remove(&old);
@@ -2703,6 +2732,7 @@ impl PdfCanvas {
             page.text_frames.insert(tag, frame);
         }
         page.elements.extend(covers);
+        page.elements.extend(part);
         page.elements.extend(created);
         page.invalidate_index();
         self.refresh_page_text(page_position);
@@ -10123,6 +10153,8 @@ struct KeptPrefix {
     chars: usize,
     /// Words kept whole, each with the block line it is on.
     whole: Vec<(u32, usize)>,
+    /// A recognised word kept in part.
+    part: Option<KeptPart>,
     /// Where the new text starts on `line`: straight after the kept pixels.
     edge: f64,
     /// Where what is removed from `line` starts: where its pixels start, and
@@ -10138,13 +10170,28 @@ struct KeptPrefix {
     breaks: Vec<u32>,
     /// Whether anything on `line` after the kept start is removed.
     removes_on_line: bool,
+    /// The last word kept whole: where its ink ends, and whether the kept
+    /// start ends in the space after it.
+    last_word: Option<(u32, f64, bool)>,
+}
+
+/// A recognised word kept in part: its first characters, over its pixels up
+/// to where its letters part after them.
+struct KeptPart {
+    id: u32,
+    text: String,
+    bounds: PdfCanvasBounds,
+    line: usize,
 }
 
 /// The start of a scanned block that a retype leaves unchanged.
 ///
-/// The words the old and new text begin with unchanged stay as they are, the
-/// scan's own pixels. The first word that differs, and everything after it,
-/// is redrawn. `None` when nothing is kept.
+/// The characters the old and new text begin with in common are kept as far as
+/// the scan allows: words they cover whole stay as they are, and a recognised
+/// word they cover in part is cut where the scan shows its letters part after
+/// them — found by counting the gaps between its letters, or failing that the
+/// gap nearest to where a sans face would end them. A word with no such gap is
+/// redrawn whole. `None` when nothing is kept.
 fn kept_scan_prefix(
     page: &PdfCanvasPage,
     block: &super::blocks::PdfTextBlock,
@@ -10165,16 +10212,6 @@ fn kept_scan_prefix(
         return None;
     }
     let mut shared = old.iter().zip(&new).take_while(|(a, b)| a == b).count();
-    // Only unchanged whole words are kept: the shared start backs off to the
-    // last place both texts part words. A word the retype changed at all — an
-    // amount given another digit, a name with a letter fixed — is redrawn
-    // whole, in the type the block is set in, never half scan and half type.
-    let word_break = |text: &[char], at: usize| {
-        at == 0 || at >= text.len() || text[at].is_whitespace() || text[at - 1].is_whitespace()
-    };
-    while shared > 0 && !(word_break(&old, shared) && word_break(&new, shared)) {
-        shared -= 1;
-    }
     if shared == 0 {
         return None;
     }
@@ -10213,20 +10250,97 @@ fn kept_scan_prefix(
     }
 
     let mut whole: Vec<(u32, usize)> = Vec::new();
+    let mut part: Option<(u32, usize)> = None;
     for (position, (id, count)) in covered.iter().copied().enumerate() {
         let length = own_text(id).len();
         if count == length && length > 0 {
             whole.push((id, line_of(id)?));
         } else if position + 1 == covered.len() {
-            // A run whose own text the shared start does not reach the end of
-            // is not an unchanged word: it is redrawn with the rest.
-            shared = block.char_elements.iter().position(|known| *known == id)?;
+            // Only the run the shared start ends in can be cut short, and only
+            // a recognised word has pixels to cut.
+            if count > 0 && element(id)?.origin == PdfCanvasElementOrigin::Ocr {
+                part = Some((id, count));
+            } else {
+                shared = block.char_elements.iter().position(|known| *known == id)?;
+            }
         } else {
             return None;
         }
     }
 
-    if shared == 0 || whole.is_empty() {
+    let mut kept_part: Option<KeptPart> = None;
+    let mut cut_at: Option<f64> = None;
+    if let Some((id, count)) = part {
+        let run = element(id)?;
+        let text = own_text(id);
+        let letters = text.iter().filter(|c| !c.is_whitespace()).count();
+        let kept_letters = text[..count].iter().filter(|c| !c.is_whitespace()).count();
+        let gaps = colors
+            .mask
+            .as_ref()
+            .map(|mask| mask.gaps(run.bounds))
+            .unwrap_or_default();
+        let cut = if kept_letters == 0 {
+            None
+        } else if gaps.len() + 1 == letters {
+            // One gap between each two letters: the cut is simply after the
+            // last kept one.
+            gaps.get(kept_letters - 1).copied()
+        } else {
+            // Letters that touch, or break apart: where a sans face would end
+            // the kept characters, moved to the nearest gap within a letter.
+            let widths: Vec<Option<f64>> = text
+                .iter()
+                .map(|character| {
+                    super::writer::encode_cp1252(&character.to_string())
+                        .ok()
+                        .and_then(|bytes| bytes.first().copied())
+                        .map(|code| StandardFace::Helvetica.width(u32::from(code)))
+                })
+                .collect();
+            let known: Vec<f64> = widths.iter().flatten().copied().collect();
+            let typical = if known.is_empty() {
+                1.0
+            } else {
+                known.iter().sum::<f64>() / known.len() as f64
+            };
+            let width_of = |range: &[Option<f64>]| -> f64 {
+                range.iter().map(|width| width.unwrap_or(typical)).sum()
+            };
+            let estimate = run.bounds.left
+                + run.bounds.width * width_of(&widths[..count]) / width_of(&widths).max(1e-6);
+            let reach = run.bounds.width / letters.max(1) as f64 * 0.6;
+            gaps.iter()
+                .copied()
+                .filter(|(from, to)| ((from + to) / 2.0 - estimate).abs() <= reach)
+                .min_by(|a, b| {
+                    ((a.0 + a.1) / 2.0 - estimate)
+                        .abs()
+                        .total_cmp(&((b.0 + b.1) / 2.0 - estimate).abs())
+                })
+        };
+        match cut {
+            Some((from, to)) => {
+                let middle = (from + to) / 2.0;
+                cut_at = Some(middle);
+                kept_part = Some(KeptPart {
+                    id,
+                    text: text[..count].iter().collect(),
+                    bounds: PdfCanvasBounds {
+                        left: run.bounds.left,
+                        top: run.bounds.top,
+                        width: (middle - run.bounds.left).max(0.01),
+                        height: run.bounds.height,
+                    },
+                    line: line_of(id)?,
+                });
+            }
+            None => {
+                shared = block.char_elements.iter().position(|known| *known == id)?;
+            }
+        }
+    }
+    if shared == 0 || (whole.is_empty() && kept_part.is_none()) {
         return None;
     }
 
@@ -10244,61 +10358,69 @@ fn kept_scan_prefix(
             })
             .unwrap_or_default()
     };
-    let (mut line, mut edge, mut cover_from) = {
-        let (last, line) = *whole.last()?;
-        let run = element(last)?;
-        // Only a recognised word's pixels are its own; under text a retype
-        // set lie pixels already covered.
-        let mask = colors
-            .mask
-            .as_ref()
-            .filter(|_| run.origin == PdfCanvasElementOrigin::Ocr);
-        let kept_end = mask
-            .and_then(|mask| mask.ink_across(run.bounds))
-            .map_or(run.bounds.right(), |(_, end)| end);
-        // The scan's own spacing: the middle width of the gaps between the
-        // letters of the words kept on the line, half of it each side of a
-        // new letter. A word of one letter has no gaps of its own.
-        let mut spacings: Vec<f64> = whole
-            .iter()
-            .filter(|(_, on)| *on == line)
-            .filter_map(|(id, _)| element(*id))
-            .filter(|word| word.origin == PdfCanvasElementOrigin::Ocr)
-            .flat_map(|word| {
+    let (mut line, mut edge, mut cover_from, last_word) = match (&kept_part, cut_at) {
+        (Some(kept), Some(middle)) => (kept.line, middle, middle, None),
+        _ => {
+            let (last, line) = *whole.last()?;
+            let run = element(last)?;
+            // Only a recognised word's pixels are its own; under text a retype
+            // set lie pixels already covered.
+            let mask = colors
+                .mask
+                .as_ref()
+                .filter(|_| run.origin == PdfCanvasElementOrigin::Ocr);
+            let kept_end = mask
+                .and_then(|mask| mask.ink_across(run.bounds))
+                .map_or(run.bounds.right(), |(_, end)| end);
+            // The scan's own spacing: the middle width of the gaps between the
+            // letters of the words kept on the line, half of it each side of a
+            // new letter. A word of one letter has no gaps of its own.
+            let mut spacings: Vec<f64> = whole
+                .iter()
+                .filter(|(_, on)| *on == line)
+                .filter_map(|(id, _)| element(*id))
+                .filter(|word| word.origin == PdfCanvasElementOrigin::Ocr)
+                .flat_map(|word| {
+                    colors
+                        .mask
+                        .as_ref()
+                        .map(|mask| mask.gaps(word.bounds))
+                        .unwrap_or_default()
+                })
+                .map(|(from, to)| to - from)
+                .collect();
+            spacings.sort_by(f64::total_cmp);
+            let spacing = spacings.get(spacings.len() / 2).copied().unwrap_or(0.0);
+            let next = removed_on(line)
+                .into_iter()
+                .filter(|other| other.bounds.left >= run.bounds.left)
+                .min_by(|a, b| a.bounds.left.total_cmp(&b.bounds.left));
+            let ends_in_space = old[shared - 1].is_whitespace();
+            let edge = match next {
+                // Where the next word began, so the new text starts there.
+                Some(next) if ends_in_space => next.bounds.left.max(kept_end),
+                None if ends_in_space => {
+                    kept_end
+                        + spacing / 2.0
+                        + StandardFace::Helvetica.width(32) / 1000.0 * block.font_size
+                }
+                _ => kept_end + spacing / 2.0,
+            };
+            let next_ink = next.map(|next| {
                 colors
                     .mask
                     .as_ref()
-                    .map(|mask| mask.gaps(word.bounds))
-                    .unwrap_or_default()
-            })
-            .map(|(from, to)| to - from)
-            .collect();
-        spacings.sort_by(f64::total_cmp);
-        let spacing = spacings.get(spacings.len() / 2).copied().unwrap_or(0.0);
-        let next = removed_on(line)
-            .into_iter()
-            .filter(|other| other.bounds.left >= run.bounds.left)
-            .min_by(|a, b| a.bounds.left.total_cmp(&b.bounds.left));
-        let ends_in_space = old[shared - 1].is_whitespace();
-        let edge = match next {
-            // Where the next word began, so the new text starts there.
-            Some(next) if ends_in_space => next.bounds.left.max(kept_end),
-            None if ends_in_space => {
-                kept_end
-                    + spacing / 2.0
-                    + StandardFace::Helvetica.width(32) / 1000.0 * block.font_size
-            }
-            _ => kept_end + spacing / 2.0,
-        };
-        let next_ink = next.map(|next| {
-            colors
-                .mask
-                .as_ref()
-                .and_then(|mask| mask.ink_across(next.bounds))
-                .map_or(next.bounds.left, |(start, _)| start.min(next.bounds.left))
-        });
-        let cover_from = next_ink.unwrap_or(edge).min(edge).max(kept_end);
-        (line, edge, cover_from)
+                    .and_then(|mask| mask.ink_across(next.bounds))
+                    .map_or(next.bounds.left, |(start, _)| start.min(next.bounds.left))
+            });
+            let cover_from = next_ink.unwrap_or(edge).min(edge).max(kept_end);
+            (
+                line,
+                edge,
+                cover_from,
+                Some((last, kept_end, ends_in_space)),
+            )
+        }
     };
     let mut baseline = block.lines.get(line)?.baseline;
 
@@ -10315,7 +10437,7 @@ fn kept_scan_prefix(
         .filter(|number| opens_after_break(*number))
         .map(|number| number as u32)
         .collect();
-    let mut removes_on_line = !removed_on(line).is_empty();
+    let mut removes_on_line = kept_part.is_some() || !removed_on(line).is_empty();
     // A kept start ending in a line break: the new text starts the next line.
     let fresh_line = old[shared - 1] == '\n';
     if fresh_line {
@@ -10333,6 +10455,7 @@ fn kept_scan_prefix(
     Some(KeptPrefix {
         chars: shared,
         whole,
+        part: kept_part,
         edge,
         cover_from,
         line,
@@ -10340,6 +10463,7 @@ fn kept_scan_prefix(
         fresh_line,
         breaks,
         removes_on_line,
+        last_word,
     })
 }
 

@@ -421,62 +421,88 @@ fn a_scans_paper_and_ink_are_read_from_its_pixels() {
 }
 
 #[test]
-fn unchanged_words_stay_the_scans_pixels_and_a_changed_word_is_redrawn_whole() {
-    // "Total 500.00", the amount given another digit. "Total" stays the scan's
-    // own pixels; the amount is redrawn whole, as one word in one type — not
-    // the printed digits with a typed one set after them.
-    let scan = scan_of(
-        300.0,
-        100.0,
-        "BT /F2 20 Tf 1 0 0 1 40 40 Tm (Total 500.00) Tj ET",
-    );
+fn what_a_retype_leaves_unchanged_on_a_scan_stays_the_scans_own_pixels() {
+    // "500.00" printed in bold, which recognition misreads as "S00.00". Adding
+    // a digit must not redraw the misreading over the printed amount.
+    let scan = scan_of(200.0, 100.0, "BT /F2 20 Tf 1 0 0 1 40 40 Tm (500.00) Tj ET");
     let boxes = scan.words(38.0, 66.0, 4.0);
-    assert_eq!(boxes.len(), 2, "two words of ink: {boxes:?}");
-    let mut document = recognise(
-        &scan.pdf,
-        scan.recognition(&[(&["Total", "500.00"], &boxes)]),
-    );
+    assert_eq!(boxes.len(), 1, "one word of ink: {boxes:?}");
+    let mut document = recognise(&scan.pdf, scan.recognition(&[(&["S00.00"], &boxes)]));
     let block = document.pdf_text_blocks(0).unwrap().remove(0);
-    assert_eq!(block.text, "Total 500.00");
+    assert_eq!(block.text, "S00.00");
     document
-        .replace_pdf_text_block(block.element_ids.clone(), "Total 500.000".to_string())
+        .replace_pdf_text_block(block.element_ids.clone(), "S00.000".to_string())
         .expect("retype on the scan");
-    assert_eq!(
-        document.pdf_text_blocks(0).unwrap()[0].text,
-        "Total 500.000"
-    );
+    assert_eq!(document.pdf_text_blocks(0).unwrap()[0].text, "S00.000");
 
-    // The whole amount is new type, starting where the printed amount did.
-    let page = document.pdf_canvas_page(0).expect("page");
-    let amount_left = boxes[1][0] as f64 / SCALE;
-    let amount = page
-        .elements
-        .iter()
-        .find(|element| {
-            element.origin == PdfCanvasElementOrigin::User
-                && element.text.as_deref() == Some("500.000")
-        })
-        .expect("the changed amount is not one new word");
+    let before = render_page(&scan.pdf, 0, SCALE as f32).expect("render the scan");
+    let after = render_page(&document.encode().expect("save"), 0, SCALE as f32).expect("render");
+    let [left, top, right, bottom] = boxes[0];
+    let changed = changed_pixels(&before, &after, boxes[0]);
+    assert_eq!(changed, 0, "{changed} of the kept word's pixels changed");
+    // The added digit is set straight after it, in the scan's ink.
+    let reach = (right + (15.0 * SCALE) as usize).min(after.width as usize);
     assert!(
-        (amount.bounds.left - amount_left).abs() < 2.0,
-        "the new amount starts at {}, the printed one at {amount_left}",
-        amount.bounds.left
+        (right..reach).any(|x| (top..bottom).any(|y| near(pixel(&after, x, y), INK, 40))),
+        "no new digit after the kept amount"
     );
+    assert!(left < right);
+}
+
+#[test]
+fn a_scanned_word_retyped_at_its_end_is_cut_where_its_letters_part() {
+    let scan = scan_of(200.0, 100.0, "BT /F1 24 Tf 1 0 0 1 40 40 Tm (Paid) Tj ET");
+    let boxes = scan.words(36.0, 68.0, 4.0);
+    assert_eq!(boxes.len(), 1, "one word of ink: {boxes:?}");
+    let mut document = recognise(&scan.pdf, scan.recognition(&[(&["Paid"], &boxes)]));
+    let block = document.pdf_text_blocks(0).unwrap().remove(0);
+    document
+        .replace_pdf_text_block(block.element_ids.clone(), "Pain".to_string())
+        .expect("retype on the scan");
+    assert_eq!(document.pdf_text_blocks(0).unwrap()[0].text, "Pain");
+
+    // "Pai" is still a recognised word, over its own pixels.
+    let page = document.pdf_canvas_page(0).expect("page");
     assert!(
-        !page
-            .elements
+        page.elements
             .iter()
-            .any(|element| element.text.as_deref() == Some("500.00")),
-        "the printed amount is still a word on the page"
+            .any(|element| element.origin == PdfCanvasElementOrigin::Ocr
+                && element.text.as_deref() == Some("Pai")),
+        "the kept letters are no longer the recognised word"
     );
 
     let before = render_page(&scan.pdf, 0, SCALE as f32).expect("render the scan");
     let after = render_page(&document.encode().expect("save"), 0, SCALE as f32).expect("render");
-    let changed = changed_pixels(&before, &after, boxes[0]);
-    assert_eq!(
-        changed, 0,
-        "{changed} of the unchanged word's pixels changed"
+    let [left, top, right, bottom] = boxes[0];
+    // "Pa" untouched.
+    let changed = changed_pixels(
+        &before,
+        &after,
+        [left, top, left + (right - left) / 2, bottom],
     );
+    assert_eq!(changed, 0, "{changed} of the kept letters' pixels changed");
+    // The top of the "d" — above anything an "n" reaches — is covered.
+    let ascender = [
+        right - (2.0 * SCALE) as usize,
+        top,
+        right,
+        top + (3.0 * SCALE) as usize,
+    ];
+    assert!(
+        changed_pixels(&before, &before, ascender) == 0
+            && (ascender[1]..ascender[3]).any(|y| near(pixel(&before, right - 2, y), INK, 60)),
+        "precondition: the d's stem reaches the top of the word"
+    );
+    for y in ascender[1]..ascender[3] {
+        for x in ascender[0]..ascender[2] {
+            assert!(
+                near(pixel(&after, x, y), PAPER, 30),
+                "the removed d still shows at {x},{y}: {:?}",
+                pixel(&after, x, y)
+            );
+        }
+    }
+    assert!(bottom > top);
 }
 
 #[test]

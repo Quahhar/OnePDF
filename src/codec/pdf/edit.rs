@@ -784,6 +784,8 @@ fn edit_canvas_page(
     let mut mutations: HashMap<MutationKey, CanvasOperationMutation> = HashMap::new();
     let mut additions: Vec<&PdfCanvasElement> = Vec::new();
     let mut detached = std::collections::HashSet::new();
+    let baseline_ids: std::collections::HashSet<u32> =
+        baseline.elements.iter().map(|element| element.id).collect();
 
     for before in &baseline.elements {
         let after = current_by_id.get(&before.id).copied();
@@ -791,9 +793,11 @@ fn edit_canvas_page(
             PdfCanvasElementOrigin::Ocr => {
                 // A recognised word taken out from under opaque covers the
                 // canvas laid over it is erased faithfully: its letters in the
-                // scan are painted over in the paper around them — by one cover
-                // or several side by side. Anything else done to a recognised
-                // word would leave letters showing that nothing accounts for.
+                // scan are painted over in the paper around them. A word a
+                // retype kept the start of lives on as a recognised word of its
+                // own over the pixels that stay, and only the rest needs a
+                // cover. Anything else done to a recognised word would leave
+                // letters showing that nothing on the page accounts for.
                 let covered = after.is_none() && {
                     let across_its_rows = |element: &PdfCanvasElement| {
                         element.bounds.top <= before.bounds.top + 0.01
@@ -810,7 +814,16 @@ fn edit_canvas_page(
                                 .is_some_and(|image| image.format == "solid-rgb")
                             && across_its_rows(cover)
                     });
+                    let kept_pieces = current.elements.iter().filter(|piece| {
+                        piece.origin == PdfCanvasElementOrigin::Ocr
+                            && !baseline_ids.contains(&piece.id)
+                            && (piece.bounds.top - before.bounds.top).abs() <= 0.01
+                            && (piece.bounds.bottom() - before.bounds.bottom()).abs() <= 0.01
+                            && piece.bounds.left >= before.bounds.left - 0.01
+                            && piece.bounds.right() <= before.bounds.right() + 0.01
+                    });
                     let mut spans: Vec<(f64, f64)> = covers
+                        .chain(kept_pieces)
                         .map(|element| (element.bounds.left, element.bounds.right()))
                         .collect();
                     spans.sort_by(|a, b| a.0.total_cmp(&b.0));
