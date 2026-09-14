@@ -22,30 +22,19 @@ void main() {
     expect(find.text('Build one from text or Markdown'), findsOneWidget);
   });
 
-  group('the tool rail', () {
-    test('reaches every tool', () {
-      final grouped = {
-        for (final group in ToolGroup.values) ...group.tools,
-      };
-      // Select is pinned outside the groups, because it is the way out of a
-      // tool rather than one of them. Everything else has to be in a group or
-      // it is a tool nobody can arm.
-      final expected = Tool.values.toSet()..remove(Tool.select);
-      expect(grouped, expected);
+  group('the tools', () {
+    test('are reaching text and adding text, and nothing else', () {
+      // The app is text editing only for now. `REMOVED_FEATURES.md` records
+      // every tool that came out and the engine call still behind it; a tool
+      // added back to this enum without a control to arm it is a tool nobody
+      // can reach, which is how eighteen of them came to sit in front of a
+      // text editor that could not edit text.
+      expect(Tool.values, [Tool.select, Tool.text]);
     });
 
-    test('puts each tool in exactly one group', () {
-      final seen = <Tool>[];
-      for (final group in ToolGroup.values) {
-        seen.addAll(group.tools);
-      }
-      expect(seen.length, seen.toSet().length);
-    });
-
-    test('has no empty group', () {
-      for (final group in ToolGroup.values) {
-        expect(group.tools, isNotEmpty, reason: '${group.label} is empty');
-      }
+    test('only adding text needs a box drawn for it', () {
+      expect(Tool.text.isDragRectangle, isTrue);
+      expect(Tool.select.isDragRectangle, isFalse);
     });
   });
 

@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `canvas_batch_edit`, `canvas_edit`, `document_edit`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `try_from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `try_from`
 
 int pdfCanvasPageCount({required int id}) =>
     RustLib.instance.api.crateApiPdfCanvasPdfCanvasPageCount(id: id);
@@ -192,6 +192,39 @@ List<TitanPdfCanvasElement> pdfCanvasGroupMembers({
 }) => RustLib.instance.api.crateApiPdfCanvasPdfCanvasGroupMembers(
   id: id,
   elementId: elementId,
+);
+
+/// The text blocks on a page, top to bottom: what an editor should box.
+List<TitanPdfTextBlock> pdfCanvasTextBlocks({
+  required int id,
+  required int pageIndex,
+}) => RustLib.instance.api.crateApiPdfCanvasPdfCanvasTextBlocks(
+  id: id,
+  pageIndex: pageIndex,
+);
+
+/// Rewrite a text block, re-wrapped in its own frame and keeping the style of
+/// the text around every change. Empty text deletes the block. One undo step.
+TitanPdfCanvasBatchEditOutcome replacePdfCanvasTextBlock({
+  required int id,
+  required List<int> elementIds,
+  required String text,
+}) => RustLib.instance.api.crateApiPdfCanvasReplacePdfCanvasTextBlock(
+  id: id,
+  elementIds: elementIds,
+  text: text,
+);
+
+/// Move or resize a text block. A new width re-wraps its text; the height is
+/// ignored, since a block is as tall as its text.
+TitanPdfCanvasBatchEditOutcome movePdfCanvasTextBlock({
+  required int id,
+  required List<int> elementIds,
+  required TitanPdfCanvasBounds bounds,
+}) => RustLib.instance.api.crateApiPdfCanvasMovePdfCanvasTextBlock(
+  id: id,
+  elementIds: elementIds,
+  bounds: bounds,
 );
 
 TitanPdfCanvasBatchEditOutcome transformPdfCanvasElements({
@@ -2733,6 +2766,145 @@ class TitanPdfStructuredContent {
 }
 
 enum TitanPdfStructuredContentKind { text, image, vector, form, shading }
+
+/// How the lines of a text block sit against its edges.
+enum TitanPdfTextAlignment { left, center, right, justify }
+
+/// A paragraph, heading, list item or table cell: what an editor boxes, selects
+/// and rewrites as one thing, however many runs the file draws it with.
+///
+/// Hand `elementIds` back unchanged to `replacePdfCanvasTextBlock` or
+/// `movePdfCanvasTextBlock`. After either, read the page's blocks again: the
+/// block's runs, and so its ids, are new.
+class TitanPdfTextBlock {
+  final int id;
+  final int pageIndex;
+  final TitanPdfCanvasBounds bounds;
+
+  /// The block's text, with soft line breaks read as spaces and explicit
+  /// ones as `\n`.
+  final String text;
+  final Uint32List elementIds;
+  final List<TitanPdfTextBlockLine> lines;
+  final String? fontName;
+  final double fontSize;
+  final TitanPdfCanvasColor? color;
+
+  /// Baseline to baseline.
+  final double lineHeight;
+  final TitanPdfTextAlignment alignment;
+  final double firstLineIndent;
+
+  /// Only a bullet or a list number.
+  final bool listMarker;
+
+  /// The style of the font most of the text is drawn with, so an editor can
+  /// show what is being typed in something like it.
+  final bool bold;
+  final bool italic;
+  final bool serif;
+  final bool monospace;
+
+  /// Why this block cannot be rewritten, when it cannot.
+  final String? refusal;
+
+  const TitanPdfTextBlock({
+    required this.id,
+    required this.pageIndex,
+    required this.bounds,
+    required this.text,
+    required this.elementIds,
+    required this.lines,
+    this.fontName,
+    required this.fontSize,
+    this.color,
+    required this.lineHeight,
+    required this.alignment,
+    required this.firstLineIndent,
+    required this.listMarker,
+    required this.bold,
+    required this.italic,
+    required this.serif,
+    required this.monospace,
+    this.refusal,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      pageIndex.hashCode ^
+      bounds.hashCode ^
+      text.hashCode ^
+      elementIds.hashCode ^
+      lines.hashCode ^
+      fontName.hashCode ^
+      fontSize.hashCode ^
+      color.hashCode ^
+      lineHeight.hashCode ^
+      alignment.hashCode ^
+      firstLineIndent.hashCode ^
+      listMarker.hashCode ^
+      bold.hashCode ^
+      italic.hashCode ^
+      serif.hashCode ^
+      monospace.hashCode ^
+      refusal.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is TitanPdfTextBlock &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          pageIndex == other.pageIndex &&
+          bounds == other.bounds &&
+          text == other.text &&
+          elementIds == other.elementIds &&
+          lines == other.lines &&
+          fontName == other.fontName &&
+          fontSize == other.fontSize &&
+          color == other.color &&
+          lineHeight == other.lineHeight &&
+          alignment == other.alignment &&
+          firstLineIndent == other.firstLineIndent &&
+          listMarker == other.listMarker &&
+          bold == other.bold &&
+          italic == other.italic &&
+          serif == other.serif &&
+          monospace == other.monospace &&
+          refusal == other.refusal;
+}
+
+/// One line of a text block.
+class TitanPdfTextBlockLine {
+  final TitanPdfCanvasBounds bounds;
+
+  /// Baseline, in page points from the top.
+  final double baseline;
+  final Uint32List elementIds;
+  final String text;
+
+  const TitanPdfTextBlockLine({
+    required this.bounds,
+    required this.baseline,
+    required this.elementIds,
+    required this.text,
+  });
+
+  @override
+  int get hashCode =>
+      bounds.hashCode ^ baseline.hashCode ^ elementIds.hashCode ^ text.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is TitanPdfTextBlockLine &&
+          runtimeType == other.runtimeType &&
+          bounds == other.bounds &&
+          baseline == other.baseline &&
+          elementIds == other.elementIds &&
+          text == other.text;
+}
 
 class TitanPdfTextWatermarkOptions {
   final Uint32List pageIndices;

@@ -43,6 +43,11 @@ class PdfSession extends ChangeNotifier {
 
   final Map<int, pdf.TitanPdfCanvasPage> _pages = {};
 
+  /// The paragraphs on a page, as the engine groups them. Cached beside the
+  /// page and for the same reason: the canvas wants them on every frame it
+  /// paints, and grouping runs into blocks is real work.
+  final Map<int, List<pdf.TitanPdfTextBlock>> _blocks = {};
+
   /// Rendered pages, oldest first — Dart's maps keep insertion order, which is
   /// what makes the eviction below least-recently-added rather than arbitrary.
   final Map<String, Uint8List> _renders = {};
@@ -60,6 +65,11 @@ class PdfSession extends ChangeNotifier {
   bool canRedo = false;
   bool _closed = false;
 
+  /// How many times the caches have been dropped. A widget holding a drawing
+  /// of a page compares this to know its drawing is out of date, without a
+  /// bridge call per frame to ask the engine for its revision.
+  int generation = 0;
+
   /// Refusals the engine raised on the last save attempt: things it will not
   /// silently approximate. Surfaced rather than swallowed.
   List<doc.TitanRefusal> refusals = const [];
@@ -74,6 +84,16 @@ class PdfSession extends ChangeNotifier {
   /// object on it with real geometry.
   pdf.TitanPdfCanvasPage page(int index) =>
       _pages[index] ??= pdf.pdfCanvasPage(id: id, pageIndex: index);
+
+  /// The text blocks on one page: a paragraph, heading, list item or table
+  /// cell each as one thing, however many runs the file drew it with.
+  ///
+  /// This is what the editor boxes, selects and rewrites. A run is whatever
+  /// fragment the PDF's author happened to emit in one operation - often a
+  /// word, sometimes a single character - and retyping those one at a time is
+  /// not editing a document.
+  List<pdf.TitanPdfTextBlock> textBlocks(int index) =>
+      _blocks[index] ??= pdf.pdfCanvasTextBlocks(id: id, pageIndex: index);
 
   /// The same page, but only if it has already been read.
   ///
@@ -150,9 +170,11 @@ class PdfSession extends ChangeNotifier {
   /// page count goes too.
   void invalidate() {
     _pages.clear();
+    _blocks.clear();
     _renders.clear();
     _renderBytes = 0;
     _pageCount = null;
+    generation++;
     notifyListeners();
   }
 

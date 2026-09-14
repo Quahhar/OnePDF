@@ -54,17 +54,16 @@ class PdfOcrCoordinator {
 
   final MethodChannel _channel;
 
+  /// Recognise every page the engine planned.
+  ///
+  /// [scripts] defaults to Latin alone. The native side runs one complete
+  /// recognition pass per script per page and keeps the best, so each script
+  /// added multiplies the work; a caller that expects another script says so.
   Future<PdfOcrRunResult> recognizeScannedPages({
     required int documentId,
     required Uint8List pdfBytes,
     int dpi = 216,
-    Set<PdfOcrScript> scripts = const {
-      PdfOcrScript.latin,
-      PdfOcrScript.chinese,
-      PdfOcrScript.devanagari,
-      PdfOcrScript.japanese,
-      PdfOcrScript.korean,
-    },
+    Set<PdfOcrScript> scripts = const {PdfOcrScript.latin},
   }) async {
     if (dpi < 96 || dpi > 360) {
       throw const PdfOcrException('dpi must be between 96 and 360');

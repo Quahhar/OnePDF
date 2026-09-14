@@ -256,6 +256,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<TitanPdfTextBlock> dco_decode_list_titan_pdf_text_block(dynamic raw);
+
+  @protected
+  List<TitanPdfTextBlockLine> dco_decode_list_titan_pdf_text_block_line(
+    dynamic raw,
+  );
+
+  @protected
   List<TitanRefusal> dco_decode_list_titan_refusal(dynamic raw);
 
   @protected
@@ -595,6 +603,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  TitanPdfTextAlignment dco_decode_titan_pdf_text_alignment(dynamic raw);
+
+  @protected
+  TitanPdfTextBlock dco_decode_titan_pdf_text_block(dynamic raw);
+
+  @protected
+  TitanPdfTextBlockLine dco_decode_titan_pdf_text_block_line(dynamic raw);
+
+  @protected
   TitanPdfTextWatermarkOptions dco_decode_titan_pdf_text_watermark_options(
     dynamic raw,
   );
@@ -907,6 +924,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<TitanPdfStructuredContent> sse_decode_list_titan_pdf_structured_content(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<TitanPdfTextBlock> sse_decode_list_titan_pdf_text_block(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<TitanPdfTextBlockLine> sse_decode_list_titan_pdf_text_block_line(
     SseDeserializer deserializer,
   );
 
@@ -1364,6 +1391,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  TitanPdfTextAlignment sse_decode_titan_pdf_text_alignment(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  TitanPdfTextBlock sse_decode_titan_pdf_text_block(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  TitanPdfTextBlockLine sse_decode_titan_pdf_text_block_line(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   TitanPdfTextWatermarkOptions sse_decode_titan_pdf_text_watermark_options(
     SseDeserializer deserializer,
   );
@@ -1733,6 +1775,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_titan_pdf_structured_content(
     List<TitanPdfStructuredContent> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_titan_pdf_text_block(
+    List<TitanPdfTextBlock> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_titan_pdf_text_block_line(
+    List<TitanPdfTextBlockLine> self,
     SseSerializer serializer,
   );
 
@@ -2285,6 +2339,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_titan_pdf_structured_content_kind(
     TitanPdfStructuredContentKind self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_titan_pdf_text_alignment(
+    TitanPdfTextAlignment self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_titan_pdf_text_block(
+    TitanPdfTextBlock self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_titan_pdf_text_block_line(
+    TitanPdfTextBlockLine self,
     SseSerializer serializer,
   );
 

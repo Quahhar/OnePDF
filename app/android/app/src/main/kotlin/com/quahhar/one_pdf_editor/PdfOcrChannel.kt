@@ -9,6 +9,7 @@ import android.graphics.pdf.PdfRenderer
 import android.os.Handler
 import android.os.Looper
 import android.os.ParcelFileDescriptor
+import android.util.Log
 import com.google.android.gms.tasks.Tasks
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.Text
@@ -46,6 +47,13 @@ class PdfOcrChannel(
     private val executor = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
     private val running = AtomicBoolean(false)
+
+    /**
+     * One recognizer per script, reused across pages and requests. Creating and
+     * closing one per page made every page pay the model's start-up cost again.
+     * Touched only on [executor].
+     */
+    private val recognizers = HashMap<Script, TextRecognizer>()
 
     init {
         channel.setMethodCallHandler(this)
@@ -87,6 +95,9 @@ class PdfOcrChannel(
                     )
                 }
             } catch (error: Throwable) {
+                // Only the message crosses the channel. The trace goes to
+                // logcat, or a failure on a user's phone cannot be placed.
+                Log.e(LOG_TAG, "PDF OCR failed", error)
                 val message = error.message?.takeIf { it.isNotBlank() }
                     ?: "Native PDF OCR failed"
                 complete { result.error("pdf_ocr_failed", message, error.javaClass.simpleName) }
@@ -96,7 +107,13 @@ class PdfOcrChannel(
 
     override fun close() {
         channel.setMethodCallHandler(null)
-        executor.shutdownNow()
+        // On the executor, after any recognition still running: closing a
+        // recognizer another thread is using would fail that request mid-page.
+        executor.execute {
+            recognizers.values.forEach { it.close() }
+            recognizers.clear()
+        }
+        executor.shutdown()
     }
 
     private fun complete(callback: () -> Unit) {
@@ -171,24 +188,20 @@ class PdfOcrChannel(
         width: Int,
         height: Int,
     ): RecognitionCandidate {
-        val recognizer = script.recognizer()
-        return try {
-            val text = Tasks.await(recognizer.process(image))
-            val blocks = text.textBlocks.mapNotNull { block ->
-                blockMap(block, width, height)
-            }
-            val characters = text.text.count { !it.isWhitespace() }
-            val confidence = weightedConfidence(text)
-            val scriptSignal = scriptSignal(script, text.text)
-            RecognitionCandidate(
-                script = script,
-                blocks = blocks,
-                score = confidence + scriptSignal,
-                nonWhitespaceCount = characters,
-            )
-        } finally {
-            recognizer.close()
+        val recognizer = recognizers.getOrPut(script) { script.recognizer() }
+        val text = Tasks.await(recognizer.process(image))
+        val blocks = text.textBlocks.mapNotNull { block ->
+            blockMap(block, width, height)
         }
+        val characters = text.text.count { !it.isWhitespace() }
+        val confidence = weightedConfidence(text)
+        val scriptSignal = scriptSignal(script, text.text)
+        return RecognitionCandidate(
+            script = script,
+            blocks = blocks,
+            score = confidence + scriptSignal,
+            nonWhitespaceCount = characters,
+        )
     }
 
     private fun blockMap(
@@ -435,6 +448,7 @@ class PdfOcrChannel(
     companion object {
         const val CHANNEL = "com.tensoractivity.titan/pdf_ocr"
         const val METHOD_RECOGNIZE = "recognizePdfPages"
+        private const val LOG_TAG = "PdfOcr"
         private const val POINTS_PER_INCH = 72.0
         private const val DEFAULT_DPI = 216
         private const val MIN_DPI = 96
