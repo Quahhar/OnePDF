@@ -581,6 +581,43 @@ class PageCanvasState extends State<PageCanvas>
     );
   }
 
+  /// Where the old paragraph's ink is on screen: its box, grown to the edges
+  /// of letters the box cut through, read from the page's own pixels — as the
+  /// engine grows the cover it lays when the retype is saved, so the old text
+  /// is hidden while it is being typed over as it will be afterwards.
+  Rect _inkAround(pdf.TitanPdfTextBlock block) {
+    final frame = _onPage(block.bounds);
+    final image = _paper;
+    final pixels = _paperPixels;
+    if (image == null || pixels == null || _page.width <= 0) return frame;
+    final scale = image.width / _page.width;
+    final box = rectOfBounds(block.bounds);
+    final size = block.fontSize > 0 ? block.fontSize : box.height;
+    final grown = inkReach(
+      pixels,
+      image.width,
+      image.height,
+      Rect.fromLTRB(
+        box.left * scale,
+        box.top * scale,
+        box.right * scale,
+        box.bottom * scale,
+      ),
+      _paperColor,
+      reachAcross: size * 0.5 * scale,
+      reachDown: size * 0.35 * scale,
+    );
+    final unit = _factor / scale;
+    return frame.expandToInclude(
+      Rect.fromLTRB(
+        grown.left * unit,
+        grown.top * unit,
+        grown.right * unit,
+        grown.bottom * unit,
+      ),
+    );
+  }
+
   /// The paragraph's type, at [unit] pixels to the point.
   TextStyle _styleFor(pdf.TitanPdfTextBlock block, double unit) {
     final color = block.color;
@@ -666,7 +703,7 @@ class PageCanvasState extends State<PageCanvas>
     }
 
     return _Typeset(
-      cover: frame.inflate(1.5 * _factor),
+      cover: _inkAround(block).inflate(1.5 * _factor),
       left: left,
       top: baseline - ascent,
       width: width,
@@ -1493,6 +1530,84 @@ Color? inkColor(
     mean((pixel) => pixel.$2),
     mean((pixel) => pixel.$3),
     mean((pixel) => pixel.$4),
+  );
+}
+
+/// [inside], an area of an RGBA image, grown outwards while ink printed on
+/// [paper] still touches its edge: a column of pixels at a time until one is
+/// clean — the letter a box cut through ends there, and whatever follows is
+/// not the box's — and a row at a time until two are, so an i keeps its dot;
+/// never further than [reachAcross] or [reachDown] pixels. Ink is what stands
+/// more than 60 luma from the paper, either side, as [inkColor] reads it.
+@visibleForTesting
+Rect inkReach(
+  ByteData rgba,
+  int width,
+  int height,
+  Rect inside,
+  Color paper, {
+  required double reachAcross,
+  required double reachDown,
+}) {
+  double luma(num red, num green, num blue) =>
+      0.299 * red + 0.587 * green + 0.114 * blue;
+  final paperLuma = luma(paper.r * 255, paper.g * 255, paper.b * 255);
+  bool inked(int x, int y) {
+    if (x < 0 || y < 0 || x >= width || y >= height) return false;
+    final index = (y * width + x) * 4;
+    if (index + 3 >= rgba.lengthInBytes) return false;
+    if (rgba.getUint8(index + 3) == 0) return false;
+    final level = luma(
+      rgba.getUint8(index),
+      rgba.getUint8(index + 1),
+      rgba.getUint8(index + 2),
+    );
+    return (level - paperLuma).abs() > 60;
+  }
+
+  int grow(int start, int step, double reach, int stop, bool Function(int) at) {
+    var edge = start;
+    var clean = 0;
+    for (
+      var probe = start + step;
+      (probe - start).abs() <= reach;
+      probe += step
+    ) {
+      if (at(probe)) {
+        edge = probe;
+        clean = 0;
+      } else if (++clean >= stop) {
+        break;
+      }
+    }
+    return edge;
+  }
+
+  final top = inside.top.floor();
+  final bottom = inside.bottom.ceil() - 1;
+  bool columnInked(int x) {
+    for (var y = top; y <= bottom; y++) {
+      if (inked(x, y)) return true;
+    }
+    return false;
+  }
+
+  final left = grow(inside.left.floor(), -1, reachAcross, 1, columnInked);
+  final right = grow(inside.right.ceil() - 1, 1, reachAcross, 1, columnInked);
+  bool rowInked(int y) {
+    for (var x = left; x <= right; x++) {
+      if (inked(x, y)) return true;
+    }
+    return false;
+  }
+
+  final grownTop = grow(top, -1, reachDown, 2, rowInked);
+  final grownBottom = grow(bottom, 1, reachDown, 2, rowInked);
+  return Rect.fromLTRB(
+    math.min(inside.left, left.toDouble()),
+    math.min(inside.top, grownTop.toDouble()),
+    math.max(inside.right, right + 1.0),
+    math.max(inside.bottom, grownBottom + 1.0),
   );
 }
 

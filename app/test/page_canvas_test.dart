@@ -375,4 +375,58 @@ void main() {
       expect(color?.toARGB32(), 0xFFFFFFFF);
     });
   });
+
+  group('inkReach', () {
+    // White paper 40 by 20 pixels, with black "letters" in rows 5 to 14.
+    ByteData page(List<(int, int)> letters) {
+      const width = 40;
+      const height = 20;
+      final pixels = ByteData(width * height * 4);
+      for (var index = 0; index < width * height; index++) {
+        for (var channel = 0; channel < 4; channel++) {
+          pixels.setUint8(index * 4 + channel, 255);
+        }
+      }
+      for (final (left, right) in letters) {
+        for (var y = 5; y < 15; y++) {
+          for (var x = left; x < right; x++) {
+            final index = (y * width + x) * 4;
+            pixels.setUint8(index, 0);
+            pixels.setUint8(index + 1, 0);
+            pixels.setUint8(index + 2, 0);
+          }
+        }
+      }
+      return pixels;
+    }
+
+    test('reaches the end of a letter the box cut, not the next one', () {
+      // A letter from 10 to 22 the box stops inside at 18; the next letter
+      // starts at 24, past two clean columns.
+      final grown = inkReach(
+        page([(10, 22), (24, 30)]),
+        40,
+        20,
+        const Rect.fromLTRB(10, 5, 18, 15),
+        Colors.white,
+        reachAcross: 20,
+        reachDown: 5,
+      );
+      expect(grown, const Rect.fromLTRB(10, 5, 22, 15));
+    });
+
+    test('never reaches further than it is allowed', () {
+      final grown = inkReach(
+        page([(0, 40)]),
+        40,
+        20,
+        const Rect.fromLTRB(10, 5, 18, 15),
+        Colors.white,
+        reachAcross: 4,
+        reachDown: 5,
+      );
+      expect(grown.left, greaterThanOrEqualTo(6));
+      expect(grown.right, lessThanOrEqualTo(22));
+    });
+  });
 }

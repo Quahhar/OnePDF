@@ -85,7 +85,8 @@ fn scanned_page() -> Vec<u8> {
 }
 
 /// A scan of real type: a page drawing `content` — the standard sans as `/F1`,
-/// its bold as `/F2`, Courier as `/F3` — rendered at [`SCALE`], its black type
+/// its bold as `/F2`, Courier as `/F3`, the sans leaning as `/F4` — rendered at
+/// [`SCALE`], its black type
 /// turned into navy ink on cream paper, and the picture made a page of its own.
 struct Scan {
     pdf: Vec<u8>,
@@ -104,12 +105,13 @@ fn scan_of(width: f64, height: f64, content: &str) -> Scan {
         format!("<< /Type /Pages /Count 1 /Kids [3 0 R] /MediaBox [0 0 {width} {height}] >>")
             .into_bytes(),
         b"<< /Type /Page /Parent 2 0 R /Contents 4 0 R \
-          /Resources << /Font << /F1 5 0 R /F2 6 0 R /F3 7 0 R >> >> >>"
+          /Resources << /Font << /F1 5 0 R /F2 6 0 R /F3 7 0 R /F4 8 0 R >> >> >>"
             .to_vec(),
         stream("", content.as_bytes()),
         font("Helvetica"),
         font("Helvetica-Bold"),
         font("Courier"),
+        font("Helvetica-Oblique"),
     ]);
     let drawn = render_page(&typeset, 0, SCALE as f32).expect("render the type");
     let (columns, rows) = (drawn.width as usize, drawn.height as usize);
@@ -674,4 +676,128 @@ fn a_cover_keeps_off_letters_recognition_did_not_read() {
     let after = render_page(&document.encode().expect("save"), 0, SCALE as f32).expect("render");
     let changed = changed_pixels(&before, &after, [colon, top, right, bottom]);
     assert_eq!(changed, 0, "{changed} pixels of the unread \":51\" changed");
+}
+
+/// The face the first new run of a full retype of "Amount due" is set in, on a
+/// scan of `content`.
+fn face_retyped_over(content: &str) -> String {
+    use one_pdf::codec::pdf::canvas::PdfCanvasElementKind;
+
+    let scan = scan_of(300.0, 100.0, content);
+    let boxes = scan.words(38.0, 66.0, 3.0);
+    assert_eq!(boxes.len(), 2, "two words of ink: {boxes:?}");
+    let mut document = recognise(&scan.pdf, scan.recognition(&[(&["Amount", "due"], &boxes)]));
+    let block = document.pdf_text_blocks(0).unwrap().remove(0);
+    document
+        .replace_pdf_text_block(block.element_ids.clone(), "Balance paid".to_string())
+        .expect("retype on the scan");
+    let page = document.pdf_canvas_page(0).expect("page");
+    page.elements
+        .iter()
+        .find(|element| {
+            element.kind == PdfCanvasElementKind::Text
+                && element.origin == PdfCanvasElementOrigin::User
+        })
+        .and_then(|element| element.font_name.clone())
+        .expect("nothing was set")
+}
+
+#[test]
+fn leaning_type_on_a_scan_is_retyped_leaning_and_upright_type_upright() {
+    let upright = face_retyped_over("BT /F1 20 Tf 1 0 0 1 30 40 Tm (Amount due) Tj ET");
+    let leaning = face_retyped_over("BT /F4 20 Tf 1 0 0 1 30 40 Tm (Amount due) Tj ET");
+    assert!(
+        !upright.contains("Oblique"),
+        "upright type retyped in {upright}"
+    );
+    assert!(
+        leaning.contains("Oblique"),
+        "leaning type retyped in {leaning}"
+    );
+}
+
+#[test]
+fn words_drawn_as_shapes_are_read_from_the_page_as_it_is_drawn() {
+    // A receipt an app exported can draw its amount as filled shapes over a
+    // watermark picture: no picture holds the amount. Its ink is still green,
+    // and a retype must be set in that green over a cover hiding the shapes.
+    const GREEN: [u8; 3] = [0, 160, 110];
+    const WATERMARK: [u8; 3] = [240, 240, 240];
+    let channel = |value: u8| f64::from(value) / 255.0;
+    let content = format!(
+        "q 200 0 0 100 0 0 cm /Im1 Do Q\nq {} {} {} rg 40 50 80 20 re f Q",
+        channel(GREEN[0]),
+        channel(GREEN[1]),
+        channel(GREEN[2])
+    );
+    let watermark: Vec<u8> = WATERMARK.repeat(4);
+    let pdf = pdf_of(&[
+        b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),
+        b"<< /Type /Pages /Count 1 /Kids [3 0 R] /MediaBox [0 0 200 100] >>".to_vec(),
+        b"<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources << /XObject << /Im1 5 0 R >> >> >>"
+            .to_vec(),
+        stream("", content.as_bytes()),
+        stream(
+            "/Type /XObject /Subtype /Image /Width 2 /Height 2 /ColorSpace /DeviceRGB /BitsPerComponent 8",
+            &watermark,
+        ),
+    ]);
+    let mut document = recognise(&pdf, recognised());
+    let block = document.pdf_text_blocks(0).unwrap().remove(0);
+    assert_eq!(block.text, "Invoice total");
+    document
+        .replace_pdf_text_block(block.element_ids.clone(), "Paid".to_string())
+        .expect("retype over the shapes");
+
+    let ink = document.pdf_text_blocks(0).unwrap()[0]
+        .color
+        .expect("the new words carry the shapes' ink");
+    for (channel, expected) in [ink.red, ink.green, ink.blue].into_iter().zip(GREEN) {
+        assert!(
+            (channel - f64::from(expected) / 255.0).abs() < 0.06,
+            "ink {ink:?}, expected {GREEN:?}"
+        );
+    }
+    let after = render_page(&document.encode().expect("save"), 0, 1.0).expect("render");
+    let covered = pixel(&after, 110, 40);
+    assert!(
+        near(covered, WATERMARK, 12),
+        "the old shapes still show: {covered:?}"
+    );
+}
+
+#[test]
+fn an_underline_under_scanned_words_runs_under_what_is_typed_after_them() {
+    // "Paid" underlined, retyped "Paid in full": the line reaches under all of
+    // it, at the depth and thickness the scan shows.
+    let scan = scan_of(
+        300.0,
+        100.0,
+        "BT /F1 20 Tf 1 0 0 1 40 40 Tm (Paid) Tj ET\n40 36 40 1.2 re f",
+    );
+    let boxes = scan.words(38.0, 62.0, 4.0);
+    assert_eq!(boxes.len(), 1, "one word of ink: {boxes:?}");
+    // The scan's underline, in pixel rows.
+    let rows: Vec<usize> = ((62.0 * SCALE) as usize..(66.0 * SCALE) as usize)
+        .filter(|&y| scan.inked((60.0 * SCALE) as usize, y))
+        .collect();
+    assert!(!rows.is_empty(), "precondition: the scan is underlined");
+
+    let mut document = recognise(&scan.pdf, scan.recognition(&[(&["Paid"], &boxes)]));
+    let block = document.pdf_text_blocks(0).unwrap().remove(0);
+    document
+        .replace_pdf_text_block(block.element_ids.clone(), "Paid in full".to_string())
+        .expect("retype on the scan");
+    assert_eq!(document.pdf_text_blocks(0).unwrap()[0].text, "Paid in full");
+
+    let after = render_page(&document.encode().expect("save"), 0, SCALE as f32).expect("render");
+    let underlined = |x: f64| {
+        let column = (x * SCALE) as usize;
+        (rows[0].saturating_sub(2)..rows[rows.len() - 1] + 3)
+            .any(|y| near(pixel(&after, column, y), INK, 60))
+    };
+    for x in [95.0, 110.0, 122.0] {
+        assert!(underlined(x), "no underline under the new words at {x}pt");
+    }
+    assert!(!underlined(200.0), "an underline runs past the words");
 }

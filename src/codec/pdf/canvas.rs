@@ -1908,16 +1908,12 @@ impl PdfCanvas {
     }
 
     /// Where to read a block of recognised words' paper and ink from: the page
-    /// it is on, the words' bounds, and the scan under them — the resource name
-    /// the page draws it by, and where it is drawn.
+    /// it is on and the words' bounds, which the page's drawing shows.
     ///
     /// `None` unless some of the runs are recognised words on a page that still
-    /// shows its scan, over an upright image the page draws by name. Only those
-    /// words are read: text a retype set has no pixels of its own.
-    pub fn scan_under_block(
-        &self,
-        element_ids: &[u32],
-    ) -> Option<(u32, PdfCanvasBounds, String, PdfCanvasBounds)> {
+    /// shows what they were read from. Only those words are read: text a
+    /// retype set has no pixels of its own.
+    pub fn scan_under_block(&self, element_ids: &[u32]) -> Option<(u32, PdfCanvasBounds)> {
         let (page_index, _) = self.resolve_selection(element_ids).ok()?;
         let page = self.page(page_index).ok()?;
         if page.mode == PdfCanvasPageMode::EditableBlank {
@@ -1956,24 +1952,7 @@ impl PdfCanvas {
             width: right - left,
             height: bottom - top,
         };
-        let area = |element: &&PdfCanvasElement| element.bounds.width * element.bounds.height;
-        let image = page
-            .elements
-            .iter()
-            .filter(|element| {
-                element.kind == PdfCanvasElementKind::Image
-                    && element.resource_name.is_some()
-                    && element.source_axis_aligned
-                    && element.rotation_degrees.abs() < 0.01
-                    && element.bounds.intersects(block)
-            })
-            .max_by(|a, b| area(a).total_cmp(&area(b)))?;
-        Some((
-            page_index,
-            block,
-            image.resource_name.clone()?,
-            image.bounds,
-        ))
+        Some((page_index, block))
     }
 
     fn rewrite_text_block(
@@ -2626,6 +2605,41 @@ impl PdfCanvas {
             }
             None => Vec::new(),
         };
+        // A line under the words: read off the scan, or carried from the line
+        // an earlier rewrite drew under this block, which goes with the old runs.
+        let underline_marks: Vec<u32> = old_tag
+            .map(|old| {
+                self.pages[page_position]
+                    .elements
+                    .iter()
+                    .filter(|element| {
+                        element.kind == PdfCanvasElementKind::Image
+                            && element.origin == PdfCanvasElementOrigin::User
+                            && element.block_index == Some(old)
+                    })
+                    .map(|element| element.id)
+                    .collect()
+            })
+            .unwrap_or_default();
+        let underline = scan
+            .as_ref()
+            .and_then(|colors| printed_underline(&block, colors))
+            .or_else(|| {
+                let page = &self.pages[page_position];
+                let mark = page
+                    .elements
+                    .iter()
+                    .find(|element| underline_marks.contains(&element.id))?;
+                let line = block
+                    .lines
+                    .iter()
+                    .filter(|line| line.baseline <= mark.bounds.top + 0.01)
+                    .max_by(|a, b| a.baseline.total_cmp(&b.baseline))?;
+                Some(Underline {
+                    offset: mark.bounds.top - line.baseline,
+                    thickness: mark.bounds.height,
+                })
+            });
         // The tag the new runs share. Never one a frame or a recognised block
         // on this page already uses, or two blocks would gather as one.
         let mut tag = self.take_element_id()?;
@@ -2671,6 +2685,71 @@ impl PdfCanvas {
             }));
         }
 
+        // The underline under each line's new words, in their ink, as far as
+        // they reach — and on the line the kept pixels end on, from where their
+        // own underline was covered.
+        let mut underlines = Vec::new();
+        if let Some(underline) = underline {
+            let color = styles
+                .first()
+                .and_then(|style| style.color)
+                .unwrap_or(PdfCanvasColor {
+                    red: 0.0,
+                    green: 0.0,
+                    blue: 0.0,
+                });
+            let byte = |value: f64| (value.clamp(0.0, 1.0) * 255.0).round() as u8;
+            let ink = super::image::solid_color_image(
+                byte(color.red),
+                byte(color.green),
+                byte(color.blue),
+            )?;
+            let mut lines: std::collections::BTreeMap<u32, (f64, f64, f64)> =
+                std::collections::BTreeMap::new();
+            for element in &created {
+                if element
+                    .text
+                    .as_deref()
+                    .is_none_or(|text| text.trim().is_empty())
+                {
+                    continue;
+                }
+                let baseline = element.bounds.top + element.bounds.height * ASCENT;
+                let entry = lines.entry(element.line_index.unwrap_or(0)).or_insert((
+                    f64::INFINITY,
+                    f64::NEG_INFINITY,
+                    baseline,
+                ));
+                entry.0 = entry.0.min(element.bounds.left);
+                entry.1 = entry.1.max(element.bounds.right());
+            }
+            if let Some(kept) = keep.as_ref().filter(|kept| !kept.fresh_line) {
+                if let Some(entry) = lines.get_mut(&(kept.line as u32)) {
+                    entry.0 = entry.0.min(kept.cover_from);
+                }
+            }
+            for (left, right, baseline) in lines.into_values() {
+                if right <= left {
+                    continue;
+                }
+                z_index = z_index.saturating_add(1);
+                let mut mark = cover_element(
+                    self.take_element_id()?,
+                    page_index,
+                    PdfCanvasBounds {
+                        left,
+                        top: baseline + underline.offset,
+                        width: right - left,
+                        height: underline.thickness.max(0.01),
+                    },
+                    ink.clone(),
+                    z_index,
+                );
+                mark.block_index = Some(tag);
+                underlines.push(mark);
+            }
+        }
+
         // A word kept in part stays a recognised word, over the part kept.
         let part = match keep.as_ref().and_then(|kept| kept.part.as_ref()) {
             Some(kept_part) => {
@@ -2708,7 +2787,8 @@ impl PdfCanvas {
         let last_word = keep.as_ref().and_then(|kept| kept.last_word);
         let page = &mut self.pages[page_position];
         page.elements.retain(|element| {
-            !wanted.contains(&element.id) || kept_whole.contains_key(&element.id)
+            (!wanted.contains(&element.id) || kept_whole.contains_key(&element.id))
+                && !underline_marks.contains(&element.id)
         });
         for element in page.elements.iter_mut() {
             if let Some((line, word)) = kept_whole.get(&element.id) {
@@ -2734,6 +2814,7 @@ impl PdfCanvas {
         page.elements.extend(covers);
         page.elements.extend(part);
         page.elements.extend(created);
+        page.elements.extend(underlines);
         page.invalidate_index();
         self.refresh_page_text(page_position);
         self.recompute_text_ranges()?;
@@ -6301,27 +6382,6 @@ impl PdfCanvas {
         )
     }
 
-    /// The picture a page shows under everything else — the scan of a
-    /// scanned page: the largest upright image it draws by name.
-    pub fn scan_image(&self, page_index: u32) -> Option<(String, PdfCanvasBounds)> {
-        let page = self.page(page_index).ok()?;
-        if page.mode == PdfCanvasPageMode::EditableBlank {
-            return None;
-        }
-        let area = |element: &&PdfCanvasElement| element.bounds.width * element.bounds.height;
-        let image = page
-            .elements
-            .iter()
-            .filter(|element| {
-                element.kind == PdfCanvasElementKind::Image
-                    && element.resource_name.is_some()
-                    && element.source_axis_aligned
-                    && element.rotation_degrees.abs() < 0.01
-            })
-            .max_by(|a, b| area(a).total_cmp(&area(b)))?;
-        Some((image.resource_name.clone()?, image.bounds))
-    }
-
     /// Apply recognition, with the pixels of the scans the words were read
     /// from, by page. With a page's pixels each word is sized and set on its
     /// baseline from its own ink; without, from its box.
@@ -8770,6 +8830,32 @@ impl InkMask {
         to
     }
 
+    /// How the ink across `area` leans: how far right the middle of each row's
+    /// ink moves per point down, from a straight line fitted through the rows —
+    /// negative when the tops of the letters stand right of their feet. `None`
+    /// with fewer than three rows of ink.
+    pub fn slant(&self, area: PdfCanvasBounds) -> Option<f64> {
+        let (first, last, top, bottom) = self.span(area)?;
+        let points: Vec<(f64, f64)> = (top..=bottom)
+            .filter_map(|row| {
+                let (mut sum, mut count) = (0.0, 0usize);
+                for column in first..=last {
+                    if self.inked[row * self.columns + column] {
+                        sum += column as f64;
+                        count += 1;
+                    }
+                }
+                (count > 0).then(|| {
+                    (
+                        row as f64 * self.pixel_height,
+                        sum / count as f64 * self.pixel_width,
+                    )
+                })
+            })
+            .collect();
+        fitted_slope(&points)
+    }
+
     /// The lengths of the runs of ink met crossing `area` row by row, in page
     /// points: across a word, mostly the thickness of its strokes.
     pub fn runs(&self, area: PdfCanvasBounds) -> Vec<f64> {
@@ -9961,11 +10047,13 @@ struct PrintedType {
 
 /// Measure how the recognised words of `block` were printed.
 ///
-/// The words are drawn in the regular and the bold sans, at the block's size
-/// and on the scan's own grid of pixels, and each drawing's ink is compared
-/// with the scan's: how wide the words run, and how thick their strokes are
-/// across. The face whose strokes come nearest — once narrowed or widened to
-/// the scan's width, which thins or thickens them by as much — is the one.
+/// The words are drawn in the regular and the bold sans, upright and leaning,
+/// at the block's size and on the scan's own grid of pixels, and each
+/// drawing's ink is compared with the scan's: how wide the words run, how
+/// thick their strokes are across, and how they lean. Leaning or not is the
+/// way the nearer drawings lean; of those faces, the one whose strokes come
+/// nearest — once narrowed or widened to the scan's width, which thins or
+/// thickens them by as much — is the one.
 /// Nothing about a face or a letter is assumed; both sides are measured the
 /// same way. `None` when no word can be measured.
 fn printed_type(
@@ -9990,6 +10078,7 @@ fn printed_type(
     let mut texts: Vec<&str> = Vec::new();
     let mut scan_width = 0.0;
     let mut scan_runs: Vec<f64> = Vec::new();
+    let mut scan_slants: Vec<f64> = Vec::new();
     for id in &block.element_ids {
         let Some(word) = page.elements.iter().find(|element| element.id == *id) else {
             continue;
@@ -10007,17 +10096,21 @@ fn printed_type(
         };
         texts.push(text);
         scan_width += right - left;
-        scan_runs.extend(mask.runs(PdfCanvasBounds {
+        let ink = PdfCanvasBounds {
             left,
             top: word.bounds.top,
             width: right - left,
             height: word.bounds.height,
-        }));
+        };
+        scan_runs.extend(mask.runs(ink));
+        scan_slants.extend(mask.slant(ink));
     }
     if texts.is_empty() || scan_runs.len() < 8 || scan_width <= 0.0 {
         return None;
     }
     let scan_stroke = middle(&mut scan_runs)?;
+    let scan_slant = (!scan_slants.is_empty())
+        .then(|| scan_slants.iter().sum::<f64>() / scan_slants.len() as f64);
 
     // A word to a line, two ems apart, on a page as wide as the longest word
     // could run.
@@ -10029,8 +10122,15 @@ fn printed_type(
     if page_width * scale * page_height * scale > 16_000_000.0 {
         return None;
     }
-    let mut best: Option<(f64, PrintedType)> = None;
-    for face in [StandardFace::Helvetica, StandardFace::HelveticaBold] {
+    // Each face's drawing of the same words, measured as the scan was: how
+    // wide, how thick its strokes, how it leans.
+    let mut measured: Vec<(StandardFace, f64, f64, Option<f64>)> = Vec::new();
+    for face in [
+        StandardFace::Helvetica,
+        StandardFace::HelveticaBold,
+        StandardFace::HelveticaOblique,
+        StandardFace::HelveticaBoldOblique,
+    ] {
         let Ok(pdf) =
             super::writer::text_sample_pdf(&texts, face.base_font(), size, page_width, pitch)
         else {
@@ -10057,7 +10157,8 @@ fn printed_type(
         };
         let mut width = 0.0;
         let mut runs: Vec<f64> = Vec::new();
-        let mut measured = true;
+        let mut slants: Vec<f64> = Vec::new();
+        let mut every_word = true;
         for index in 0..texts.len() {
             let baseline = pitch * (index + 1) as f64;
             let top = ((baseline - size) * down).floor().max(0.0) as usize;
@@ -10066,15 +10167,19 @@ fn printed_type(
                 .filter(|&x| (top..bottom).any(|y| inked(x, y)))
                 .collect();
             let (Some(&first), Some(&last)) = (ink.first(), ink.last()) else {
-                measured = false;
+                every_word = false;
                 break;
             };
             width += (last + 1 - first) as f64 / across;
+            let mut middles: Vec<(f64, f64)> = Vec::new();
             for y in top..bottom {
                 let mut run = 0usize;
+                let (mut sum, mut count) = (0.0, 0usize);
                 for x in first..=last {
                     if inked(x, y) {
                         run += 1;
+                        sum += x as f64;
+                        count += 1;
                     } else if run > 0 {
                         runs.push(run as f64 / across);
                         run = 0;
@@ -10083,9 +10188,13 @@ fn printed_type(
                 if run > 0 {
                     runs.push(run as f64 / across);
                 }
+                if count > 0 {
+                    middles.push((y as f64 / down, sum / count as f64 / across));
+                }
             }
+            slants.extend(fitted_slope(&middles));
         }
-        let Some(stroke) = measured.then(|| middle(&mut runs)).flatten() else {
+        let Some(stroke) = every_word.then(|| middle(&mut runs)).flatten() else {
             continue;
         };
         if width <= 0.0 || stroke <= 0.0 {
@@ -10093,18 +10202,124 @@ fn printed_type(
         }
         let stretch = scan_width / width;
         let distance = (scan_stroke / (stroke * stretch)).ln().abs();
-        if best.is_none_or(|(nearest, _)| distance < nearest) {
-            best = Some((
-                distance,
-                PrintedType {
-                    face,
-                    stretch: (stretch * 1000.0).round() / 1000.0,
-                },
-            ));
+        let slant = (!slants.is_empty()).then(|| slants.iter().sum::<f64>() / slants.len() as f64);
+        measured.push((face, stretch, distance, slant));
+    }
+
+    // Upright or leaning first — whichever drawings lean nearer the scan's own
+    // lean, the same words' shapes leaning the same way on both sides — then, of
+    // the faces leaning that way, the one whose strokes come nearest.
+    let lean = |oblique: bool, towards: f64| {
+        measured
+            .iter()
+            .filter(|(face, ..)| face.is_italic() == oblique)
+            .filter_map(|(_, _, _, slant)| slant.map(|slant| (slant - towards).abs()))
+            .fold(f64::INFINITY, f64::min)
+    };
+    let oblique = scan_slant.is_some_and(|towards| lean(true, towards) < lean(false, towards));
+    measured
+        .iter()
+        .filter(|(face, ..)| face.is_italic() == oblique)
+        .min_by(|a, b| a.2.total_cmp(&b.2))
+        .map(|(face, stretch, _, _)| PrintedType {
+            face: *face,
+            stretch: (stretch * 1000.0).round() / 1000.0,
+        })
+        .filter(|printed| (0.5..=2.0).contains(&printed.stretch))
+}
+
+/// The slope of the straight line nearest `points` — how much the second of
+/// each pair changes per unit of the first — by least squares. `None` with
+/// fewer than three points, or none spread along the first.
+fn fitted_slope(points: &[(f64, f64)]) -> Option<f64> {
+    if points.len() < 3 {
+        return None;
+    }
+    let count = points.len() as f64;
+    let (mean_along, mean_across) = points.iter().fold((0.0, 0.0), |(along, across), (y, x)| {
+        (along + y / count, across + x / count)
+    });
+    let (mut covariance, mut variance) = (0.0, 0.0);
+    for (along, across) in points {
+        covariance += (along - mean_along) * (across - mean_across);
+        variance += (along - mean_along).powi(2);
+    }
+    (variance > 0.0).then(|| covariance / variance)
+}
+
+/// A line under recognised words: where its top runs below their baseline, and
+/// how thick it is, in page points.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Underline {
+    offset: f64,
+    thickness: f64,
+}
+
+/// The line under a block's first line of recognised words, when the scan
+/// shows one: a thin band of rows just below the baseline where a single run
+/// of ink crosses most of the words' width without reaching far past it. The
+/// bottom bar of an E, a descender, or a rule across the whole page is not one.
+fn printed_underline(
+    block: &super::blocks::PdfTextBlock,
+    colors: &ScanColors,
+) -> Option<Underline> {
+    let mask = colors.mask.as_ref()?;
+    let line = block.lines.first()?;
+    let size = block.font_size.max(0.1);
+    let (ink_left, ink_right) = mask.ink_across(line.bounds)?;
+    let ink_width = ink_right - ink_left;
+    if ink_width <= 0.0 {
+        return None;
+    }
+    let search = PdfCanvasBounds {
+        left: ink_left - size,
+        top: line.baseline - 0.05 * size,
+        width: ink_width + 2.0 * size,
+        height: 0.45 * size,
+    };
+    let (first, last, top, bottom) = mask.span(search)?;
+    let mut rows: Vec<usize> = Vec::new();
+    for row in top..=bottom {
+        // The longest run of ink across this row.
+        let (mut longest, mut longest_start) = (0usize, 0usize);
+        let mut start: Option<usize> = None;
+        for column in first..=last + 1 {
+            let inked = column <= last && mask.inked[row * mask.columns + column];
+            match (inked, start) {
+                (true, None) => start = Some(column),
+                (false, Some(from)) => {
+                    if column - from > longest {
+                        (longest, longest_start) = (column - from, from);
+                    }
+                    start = None;
+                }
+                _ => {}
+            }
+        }
+        let from = mask.left + longest_start as f64 * mask.pixel_width;
+        let to = from + longest as f64 * mask.pixel_width;
+        if to - from >= 0.8 * ink_width
+            && from >= ink_left - 0.5 * size
+            && to <= ink_right + 0.5 * size
+        {
+            rows.push(row);
         }
     }
-    best.map(|(_, printed)| printed)
-        .filter(|printed| (0.5..=2.0).contains(&printed.stretch))
+    // The first band of such rows, and a band as thin as a rule.
+    let first_row = *rows.first()?;
+    let band = rows
+        .iter()
+        .enumerate()
+        .take_while(|(index, row)| **row == first_row + index)
+        .count();
+    let thickness = band as f64 * mask.pixel_height;
+    if thickness > 0.15 * size {
+        return None;
+    }
+    Some(Underline {
+        offset: mask.top + first_row as f64 * mask.pixel_height - line.baseline,
+        thickness,
+    })
 }
 
 /// The stretch a run an earlier rewrite set was set with — how much wider

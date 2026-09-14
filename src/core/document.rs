@@ -915,70 +915,85 @@ impl Document {
         })
     }
 
-    /// The paper and ink under a block of recognised words, read from the scan
-    /// the page draws. `None` for a block that is not on a scan, or whose
-    /// picture cannot be read — the canvas then takes a scan as black on white.
+    /// The page as a reader sees it, drawn from the original bytes: what
+    /// recognised words are read off — their paper, their ink, how big and how
+    /// heavy their type is.
     ///
-    /// Read here rather than in the canvas because the canvas keeps geometry,
-    /// not pixels, and only the document holds the bytes the scan is in.
-    /// The pixels of each recognised page's scan, read from the original bytes,
-    /// so recognised words can be sized from their own ink.
-    fn recognition_scans(
-        &self,
-        results: &[PdfOcrPageResult],
-    ) -> std::collections::HashMap<u32, crate::codec::pdf::canvas::ScanPixels> {
-        let mut out = std::collections::HashMap::new();
-        let (Some(canvas), Some(bytes)) = (
-            self.pdf_canvas.as_ref(),
-            crate::codec::pdf::original_bytes(&self.residue),
-        ) else {
-            return out;
-        };
-        let password = self
-            .pdf_password
-            .as_ref()
-            .map(|password| password.0.as_str());
-        for result in results {
-            let Some((resource, image)) = canvas.scan_image(result.page_index) else {
-                continue;
-            };
-            if let Ok((width, height, rgb)) = crate::codec::pdf::canvas::embedded_image_rgb(
-                bytes,
-                password,
-                result.page_index,
-                Some(&resource),
-            ) {
-                out.insert(
-                    result.page_index,
-                    crate::codec::pdf::canvas::ScanPixels {
-                        width,
-                        height,
-                        rgb,
-                        image,
-                    },
-                );
-            }
-        }
-        out
-    }
-
-    fn scan_colors(&self, element_ids: &[u32]) -> Option<crate::codec::pdf::canvas::ScanColors> {
+    /// Drawn rather than taken from the picture the page shows, because the
+    /// words are not always in a picture: a receipt an app exported can draw its
+    /// amount as shapes over a watermark, a scan can sit inside a form, a
+    /// picture can be in an encoding that has to be decoded to be read. In the
+    /// drawing all of them are simply the page. The page is drawn as finely as
+    /// a budget of pixels allows — enough to measure strokes a point thick —
+    /// and never coarser than two pixels to the point.
+    fn drawn_page(&self, page_index: u32) -> Option<crate::codec::pdf::canvas::ScanPixels> {
+        const PIXEL_BUDGET: f64 = 3_000_000.0;
         let canvas = self.pdf_canvas.as_ref()?;
-        let (page_index, block, resource, image) = canvas.scan_under_block(element_ids)?;
+        let page = canvas.page(page_index).ok()?;
         let bytes = crate::codec::pdf::original_bytes(&self.residue)?;
         let password = self
             .pdf_password
             .as_ref()
-            .map(|password| password.0.as_str());
-        let (width, height, rgb) = crate::codec::pdf::canvas::embedded_image_rgb(
+            .map_or("", |password| password.0.as_str());
+        let area = (page.width * page.height).max(1.0);
+        let scale = (PIXEL_BUDGET / area).sqrt().clamp(2.0, 6.0);
+        let drawn = crate::codec::pdf::raster::render_page_with_password(
             bytes,
             password,
             page_index,
-            Some(&resource),
+            scale as f32,
         )
         .ok()?;
+        let rgb = drawn
+            .pixels
+            .chunks_exact(4)
+            .flat_map(|pixel| [pixel[0], pixel[1], pixel[2]])
+            .collect();
+        Some(crate::codec::pdf::canvas::ScanPixels {
+            width: drawn.width,
+            height: drawn.height,
+            rgb,
+            image: PdfCanvasBounds {
+                left: 0.0,
+                top: 0.0,
+                width: page.width,
+                height: page.height,
+            },
+        })
+    }
+
+    /// Each recognised page, drawn, so its words can be sized from their own
+    /// ink.
+    fn recognition_scans(
+        &self,
+        results: &[PdfOcrPageResult],
+    ) -> std::collections::HashMap<u32, crate::codec::pdf::canvas::ScanPixels> {
+        results
+            .iter()
+            .filter_map(|result| {
+                self.drawn_page(result.page_index)
+                    .map(|pixels| (result.page_index, pixels))
+            })
+            .collect()
+    }
+
+    /// The paper and ink under a block of recognised words, read from the page
+    /// as it is drawn. `None` for a block that is not recognised words on a
+    /// page still showing what they were read from, or a page that cannot be
+    /// drawn — the canvas then takes the words as black on white.
+    ///
+    /// Read here rather than in the canvas because the canvas keeps geometry,
+    /// not pixels, and only the document holds the bytes the page is drawn from.
+    fn scan_colors(&self, element_ids: &[u32]) -> Option<crate::codec::pdf::canvas::ScanColors> {
+        let canvas = self.pdf_canvas.as_ref()?;
+        let (page_index, block) = canvas.scan_under_block(element_ids)?;
+        let drawn = self.drawn_page(page_index)?;
         Some(crate::codec::pdf::canvas::sample_scan_colors(
-            &rgb, width, height, image, block,
+            &drawn.rgb,
+            drawn.width,
+            drawn.height,
+            drawn.image,
+            block,
         ))
     }
 
