@@ -105,13 +105,14 @@ fn scan_of(width: f64, height: f64, content: &str) -> Scan {
         format!("<< /Type /Pages /Count 1 /Kids [3 0 R] /MediaBox [0 0 {width} {height}] >>")
             .into_bytes(),
         b"<< /Type /Page /Parent 2 0 R /Contents 4 0 R \
-          /Resources << /Font << /F1 5 0 R /F2 6 0 R /F3 7 0 R /F4 8 0 R >> >> >>"
+          /Resources << /Font << /F1 5 0 R /F2 6 0 R /F3 7 0 R /F4 8 0 R /F5 9 0 R >> >> >>"
             .to_vec(),
         stream("", content.as_bytes()),
         font("Helvetica"),
         font("Helvetica-Bold"),
         font("Courier"),
         font("Helvetica-Oblique"),
+        font("Times-Roman"),
     ]);
     let drawn = render_page(&typeset, 0, SCALE as f32).expect("render the type");
     let (columns, rows) = (drawn.width as usize, drawn.height as usize);
@@ -800,4 +801,75 @@ fn an_underline_under_scanned_words_runs_under_what_is_typed_after_them() {
         assert!(underlined(x), "no underline under the new words at {x}pt");
     }
     assert!(!underlined(200.0), "an underline runs past the words");
+}
+
+#[test]
+fn the_family_a_scan_was_printed_in_is_read_off_its_pixels() {
+    // The same words printed in the serif and in the monospace face come back
+    // in those families, not in the sans every other retype is set in.
+    let serif = face_retyped_over("BT /F5 20 Tf 1 0 0 1 30 40 Tm (Amount due) Tj ET");
+    let monospace = face_retyped_over("BT /F3 20 Tf 1 0 0 1 30 40 Tm (Amount due) Tj ET");
+    let sans = face_retyped_over("BT /F1 20 Tf 1 0 0 1 30 40 Tm (Amount due) Tj ET");
+    assert!(serif.contains("Times"), "serif type retyped in {serif}");
+    assert!(
+        monospace.contains("Courier"),
+        "monospace type retyped in {monospace}"
+    );
+    assert!(
+        !sans.contains("Times") && !sans.contains("Courier"),
+        "sans type retyped in {sans}"
+    );
+}
+
+#[test]
+fn a_line_struck_through_scanned_words_runs_through_what_is_typed_after_them() {
+    // "Paid" struck through, retyped "Paid in full": the line runs through all
+    // of it, at the height and thickness the scan shows.
+    let scan = scan_of(
+        300.0,
+        100.0,
+        "BT /F1 20 Tf 1 0 0 1 40 40 Tm (Paid) Tj ET\n40 45 40 1.2 re f",
+    );
+    let boxes = scan.words(38.0, 66.0, 4.0);
+    assert_eq!(boxes.len(), 1, "one word of ink: {boxes:?}");
+    // The scan's strike, in pixel rows: 45 to 46.2 points up the page.
+    let rows: Vec<usize> = ((53.0 * SCALE) as usize..(56.0 * SCALE) as usize)
+        .filter(|&y| scan.inked((79.5 * SCALE) as usize, y))
+        .collect();
+    assert!(!rows.is_empty(), "precondition: the scan is struck through");
+
+    let mut document = recognise(&scan.pdf, scan.recognition(&[(&["Paid"], &boxes)]));
+    let block = document.pdf_text_blocks(0).unwrap().remove(0);
+    document
+        .replace_pdf_text_block(block.element_ids.clone(), "Paid in full".to_string())
+        .expect("retype on the scan");
+    assert_eq!(document.pdf_text_blocks(0).unwrap()[0].text, "Paid in full");
+
+    let after = render_page(&document.encode().expect("save"), 0, SCALE as f32).expect("render");
+    let struck = |x: f64| {
+        let column = (x * SCALE) as usize;
+        (rows[0].saturating_sub(2)..rows[rows.len() - 1] + 3)
+            .all(|y| !near(pixel(&after, column, y), PAPER, 30))
+            || (rows[0].saturating_sub(2)..rows[rows.len() - 1] + 3)
+                .filter(|&y| near(pixel(&after, column, y), INK, 60))
+                .count()
+                >= rows.len()
+    };
+    // Between the words, where only the line can be ink.
+    let gaps: Vec<f64> = document
+        .pdf_canvas_page(0)
+        .expect("page")
+        .elements
+        .iter()
+        .filter(|element| {
+            element.origin == PdfCanvasElementOrigin::User
+                && matches!(element.text.as_deref(), Some("in") | Some("full"))
+        })
+        .map(|element| element.bounds.left - 1.0)
+        .collect();
+    assert_eq!(gaps.len(), 2, "the new words are \"in\" and \"full\"");
+    for x in gaps {
+        assert!(struck(x), "no line through the new words at {x}pt");
+    }
+    assert!(!struck(200.0), "a line runs past the words");
 }

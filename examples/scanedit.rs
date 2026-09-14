@@ -204,6 +204,20 @@ fn main() {
     }
     println!("== blocks after the edits");
     list_blocks(&document);
+    println!("== the faces the edits set");
+    for element in &document.pdf_canvas_page(0).expect("page").elements {
+        if element.kind == PdfCanvasElementKind::Text
+            && element.origin == one_pdf::codec::pdf::canvas::PdfCanvasElementOrigin::User
+        {
+            println!(
+                "  {:?} in {:?} at {:.1}pt, ink {:?}",
+                element.text,
+                element.font_name,
+                element.font_size.unwrap_or_default(),
+                element.color
+            );
+        }
+    }
 
     let saved = document.encode().expect("save");
     std::fs::write(format!("{out}/edited.pdf"), &saved).unwrap();

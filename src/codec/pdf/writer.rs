@@ -326,45 +326,91 @@ pub(crate) fn glyph_sample_pdf(
     Ok(file.finish(catalog, info))
 }
 
-/// A one-page PDF of words in a standard face, for measuring their ink.
+/// A face to draw sample words in.
+pub(crate) enum SampleFace<'a> {
+    /// A standard face every reader supplies, by its base font name.
+    Standard(&'a str),
+    /// A face embedded in the sample, subset to the words.
+    Embedded(std::sync::Arc<EmbeddedFont>),
+}
+
+/// A one-page PDF of words in one face, for measuring their ink.
 ///
 /// Word `i` is drawn at `size`, its origin `size` in from the left edge and its
 /// baseline `pitch * (i + 1)` down from the top of a page `width` wide and
-/// `pitch * (words + 1)` tall. Every word has to be WinAnsi text.
+/// `pitch * (words + 1)` tall. A standard face has to be able to encode every
+/// word, and an embedded face to map it.
 pub(crate) fn text_sample_pdf(
     words: &[&str],
-    base_font: &str,
+    face: SampleFace<'_>,
     size: f64,
     width: f64,
     pitch: f64,
 ) -> Result<Vec<u8>> {
     let height = pitch * (words.len() + 1) as f64;
-    let (catalog, page_tree, font, info, page, content) = (1u32, 2u32, 3u32, 4u32, 5u32, 6u32);
+    let catalog = 1u32;
+    let page_tree = 2u32;
+    let mut next = 3u32;
+    let (font_id, font_objects, codes) = match &face {
+        SampleFace::Standard(_) => {
+            let codes = words
+                .iter()
+                .map(|word| {
+                    let bytes = encode_cp1252(word)?;
+                    let mut out = vec![b'('];
+                    escape_literal(&bytes, &mut out);
+                    out.push(b')');
+                    Ok(out)
+                })
+                .collect::<Result<Vec<Vec<u8>>>>()?;
+            let id = next;
+            next += 1;
+            (id, Vec::new(), codes)
+        }
+        SampleFace::Embedded(font) => {
+            let mut subset = FontSubset::new(font.clone());
+            let codes = words
+                .iter()
+                .map(|word| Ok(subset.encode(&font.map_text(word)?)))
+                .collect::<Result<Vec<Vec<u8>>>>()?;
+            let (id, objects) = subset.to_pdf_objects(&mut next)?;
+            (id.0, objects, codes)
+        }
+    };
+    let info = next;
+    let page = next + 1;
+    let content = next + 2;
+
     let mut file = PdfWriter::new(content as usize);
     file.write_header();
     write_catalog_and_tree(&mut file, catalog, page_tree, &[page]);
-    file.object(
-        font,
-        &format!(
-            "<< /Type /Font /Subtype /Type1 /BaseFont /{base_font} /Encoding /WinAnsiEncoding >>"
-        ),
-    );
+    if let SampleFace::Standard(base_font) = face {
+        file.object(
+            font_id,
+            &format!(
+                "<< /Type /Font /Subtype /Type1 /BaseFont /{base_font} /Encoding /WinAnsiEncoding >>"
+            ),
+        );
+    }
+    for (id, object) in &font_objects {
+        file.raw_object(id.0, object);
+    }
     write_info(&mut file, info);
     file.object(
         page,
         &format!(
             "<< /Type /Page /Parent {page_tree} 0 R /MediaBox [0 0 {width} {height}] \
-             /Resources << /Font << /F1 {font} 0 R >> >> /Contents {content} 0 R >>"
+             /Resources << /Font << /F1 {font_id} 0 R >> >> /Contents {content} 0 R >>"
         ),
     );
     let mut stream = Vec::new();
-    for (index, word) in words.iter().enumerate() {
+    for (index, code) in codes.iter().enumerate() {
         let baseline = height - pitch * (index + 1) as f64;
         stream.extend_from_slice(
-            format!("BT /F1 {size} Tf 1 0 0 1 {size} {baseline} Tm (").as_bytes(),
+            format!("BT /F1 {size} Tf 1 0 0 1 {size} {baseline} Tm ").as_bytes(),
         );
-        escape_literal(&encode_cp1252(word)?, &mut stream);
-        stream.extend_from_slice(b") Tj ET\n");
+        stream.extend_from_slice(code);
+        stream.extend_from_slice(b" Tj ET\n");
     }
     file.stream(content, &stream);
     Ok(file.finish(catalog, info))

@@ -134,6 +134,15 @@ impl FontSet {
             .or_else(|| self.system.and_then(|system| system.by_key(key)))
     }
 
+    /// The faces text is set in by default, rather than fallen back on for a
+    /// character: every face registered with the document, then the device's
+    /// own default face.
+    pub fn default_faces(&self) -> Vec<Arc<EmbeddedFont>> {
+        let mut faces = self.registered.clone();
+        faces.extend(self.system.and_then(SystemFonts::default_face));
+        faces
+    }
+
     fn find(
         &self,
         hint: Hint,
@@ -260,6 +269,11 @@ impl SystemFonts {
 
     pub fn is_empty(&self) -> bool {
         self.faces.is_empty()
+    }
+
+    /// The face unlabelled text is set in: the first the configuration lists.
+    pub fn default_face(&self) -> Option<Arc<EmbeddedFont>> {
+        self.faces.first()?.font()
     }
 
     /// Android lists its fonts in XML: Android 15 moved the fallback chain into
