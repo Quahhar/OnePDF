@@ -1,0 +1,35 @@
+{
+  "$comment": [
+    "Text recognition models: PaddlePaddle's own ONNX exports on Hugging Face (Apache-2.0).",
+    "`npm run models` downloads those marked `bundled` into public/models and writes public/models/manifest.json;",
+    "`npm run models -- --all` downloads every one. Each model's sizes, thresholds and characters are read from",
+    "its own inference.yml; `pipeline` holds what PaddleOCR's OCR pipeline sets where a model leaves it open."
+  ],
+  "source": "https://huggingface.co/{repo}/resolve/main/{file}",
+  "pipeline": {
+    "detection": { "limitSideLen": 64, "limitType": "min", "maxSideLimit": 4000, "maxCandidates": 1000 },
+    "recognition": { "maxWidth": 3200, "batchSize": 6 }
+  },
+  "defaults": {
+    "detection": "PP-OCRv6_small_det",
+    "recognition": "PP-OCRv6_small_rec"
+  },
+  "models": [
+    { "id": "PP-OCRv6_small_det", "repo": "PaddlePaddle/PP-OCRv6_small_det_onnx", "kind": "detection", "bundled": true },
+    { "id": "PP-OCRv6_small_rec", "repo": "PaddlePaddle/PP-OCRv6_small_rec_onnx", "kind": "recognition", "bundled": true },
+    { "id": "PP-OCRv6_tiny_det", "repo": "PaddlePaddle/PP-OCRv6_tiny_det_onnx", "kind": "detection" },
+    { "id": "PP-OCRv6_tiny_rec", "repo": "PaddlePaddle/PP-OCRv6_tiny_rec_onnx", "kind": "recognition" },
+    { "id": "PP-OCRv6_medium_det", "repo": "PaddlePaddle/PP-OCRv6_medium_det_onnx", "kind": "detection" },
+    { "id": "PP-OCRv6_medium_rec", "repo": "PaddlePaddle/PP-OCRv6_medium_rec_onnx", "kind": "recognition" },
+    { "id": "latin_PP-OCRv5_mobile_rec", "repo": "PaddlePaddle/latin_PP-OCRv5_mobile_rec_onnx", "kind": "recognition" },
+    { "id": "cyrillic_PP-OCRv5_mobile_rec", "repo": "PaddlePaddle/cyrillic_PP-OCRv5_mobile_rec_onnx", "kind": "recognition" },
+    { "id": "eslav_PP-OCRv5_mobile_rec", "repo": "PaddlePaddle/eslav_PP-OCRv5_mobile_rec_onnx", "kind": "recognition" },
+    { "id": "arabic_PP-OCRv5_mobile_rec", "repo": "PaddlePaddle/arabic_PP-OCRv5_mobile_rec_onnx", "kind": "recognition" },
+    { "id": "devanagari_PP-OCRv5_mobile_rec", "repo": "PaddlePaddle/devanagari_PP-OCRv5_mobile_rec_onnx", "kind": "recognition" },
+    { "id": "korean_PP-OCRv5_mobile_rec", "repo": "PaddlePaddle/korean_PP-OCRv5_mobile_rec_onnx", "kind": "recognition" },
+    { "id": "th_PP-OCRv5_mobile_rec", "repo": "PaddlePaddle/th_PP-OCRv5_mobile_rec_onnx", "kind": "recognition" },
+    { "id": "el_PP-OCRv5_mobile_rec", "repo": "PaddlePaddle/el_PP-OCRv5_mobile_rec_onnx", "kind": "recognition" },
+    { "id": "ta_PP-OCRv5_mobile_rec", "repo": "PaddlePaddle/ta_PP-OCRv5_mobile_rec_onnx", "kind": "recognition" },
+    { "id": "te_PP-OCRv5_mobile_rec", "repo": "PaddlePaddle/te_PP-OCRv5_mobile_rec_onnx", "kind": "recognition" }
+  ]
+}

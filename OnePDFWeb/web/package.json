@@ -1,0 +1,47 @@
+{
+  "name": "onepdf-web",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "OnePDF in the browser: the engine as WebAssembly, text recognition with PP-OCR.",
+  "config": {
+    "binaryen": "132"
+  },
+  "scripts": {
+    "setup": "node scripts/setup-tools.mjs",
+    "codegen": "cargo run -q --manifest-path ../Cargo.toml -p one_pdf_web_codegen",
+    "codegen:check": "cargo run -q --manifest-path ../Cargo.toml -p one_pdf_web_codegen -- --check",
+    "wasm": "node scripts/build-wasm.mjs",
+    "wasm:fast": "node scripts/build-wasm.mjs --profile web-dev",
+    "models": "node scripts/fetch-models.mjs",
+    "fonts": "node scripts/fetch-fonts.mjs",
+    "dev": "vite",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:browser": "node scripts/browser-test.mjs",
+    "test:marks": "node scripts/try-marks.mjs",
+    "test:flows": "node scripts/try-flows.mjs",
+    "test:tools": "node scripts/try-tools.mjs",
+    "build": "npm run wasm && npm run typecheck && vite build",
+    "preview": "vite preview",
+    "audit": "node scripts/audit.mjs"
+  },
+  "engines": {
+    "node": ">=22.12"
+  },
+  "dependencies": {
+    "onnxruntime-web": "1.30.0",
+    "react": "19.3.0",
+    "react-dom": "19.3.0"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.1.1",
+    "playwright-core": "1.63.0",
+    "typescript": "7.0.2",
+    "vite": "8.3.0",
+    "vitest": "5.0.1",
+    "yaml": "2.9.1"
+  }
+}

@@ -1,0 +1,9 @@
+[build]
+# Share the engine's build directory: the web crates compile the same
+# dependencies, and this machine does not have the disk for two copies.
+target-dir = "../target"
+
+[target.wasm32-unknown-unknown]
+# Every browser OnePDF supports runs WebAssembly SIMD, and the rasteriser and
+# image decoding are markedly faster with it.
+rustflags = ["-C", "target-feature=+simd128"]

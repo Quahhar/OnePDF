@@ -1,0 +1,33 @@
+[package]
+name = "one_pdf_ocr"
+description = "Text recognition around PaddleOCR's networks: image preparation, text boxes, decoding and word boxes."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+serde.workspace = true
+# Unicode data: which characters are words on their own (ideographs, kana),
+# which read right to left, the mirror of a bracket read in right-to-left text,
+# and which script a character belongs to. All but the mirroring table are
+# versions the engine already uses.
+unicode-linebreak = "0.1.5"
+unicode-bidi = "0.3.18"
+unicode-bidi-mirroring = "0.4"
+unicode-script = "0.5.8"
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen.workspace = true
+serde-wasm-bindgen.workspace = true
+js-sys.workspace = true
+console_error_panic_hook.workspace = true
+
+[dev-dependencies]
+# The engine, only to check that a page result is exactly what its
+# `applyPdfOcr` reads.
+one_pdf.workspace = true
+serde_json = "1"

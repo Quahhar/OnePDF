@@ -1,0 +1,15 @@
+[package]
+name = "one_pdf_web_codegen"
+description = "Generates the web engine's exports and TypeScript types from the engine's api module."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+# The same parser generation the engine's toolchain uses. `full` reads items,
+# not just the expressions a derive needs.
+syn = { version = "2", features = ["full"] }
+quote = "1"
+proc-macro2 = "1"
+prettyplease = "0.2"

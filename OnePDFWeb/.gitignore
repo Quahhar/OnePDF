@@ -1,0 +1,17 @@
+# Downloaded build tools (npm run setup).
+/.tools/
+# wasm-bindgen output (npm run wasm).
+/web/src/wasm/
+# Recognition models (npm run models) — tens of megabytes each.
+/web/public/models/
+# Fallback fonts (npm run fonts).
+/web/public/fonts/
+/web/node_modules/
+/web/dist/
+/web/test-results/
+# What `npm run audit` writes when not given --keep.
+/web/round-trip.pdf
+# Real documents the tool runs use, two of them CVs with personal details:
+# they stay on this machine (see test-files/README.md).
+/test-files/*
+!/test-files/README.md

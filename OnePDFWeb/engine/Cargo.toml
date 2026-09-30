@@ -1,0 +1,22 @@
+[package]
+name = "one_pdf_web"
+description = "The OnePDF engine's API, exported to JavaScript."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[lib]
+# `cdylib` is the `.wasm` the browser loads; `rlib` lets the host toolchain
+# type-check and lint the exports without a wasm target.
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+one_pdf.workspace = true
+serde.workspace = true
+serde_bytes.workspace = true
+wasm-bindgen.workspace = true
+wasm-bindgen-futures.workspace = true
+serde-wasm-bindgen.workspace = true
+js-sys.workspace = true
+console_error_panic_hook.workspace = true

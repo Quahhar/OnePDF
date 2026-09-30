@@ -1,0 +1,29 @@
+{
+  "$comment": [
+    "The fonts text falls back on in the browser, in the order a character tries them: the first face with a",
+    "glyph for it draws it. A phone uses the fonts its operating system lists; a browser has none the engine can",
+    "read, so these stand in for them. All are Google's Noto (SIL Open Font License 1.1), and embeddable.",
+    "`npm run fonts` downloads them into public/fonts, checks each against its SHA-256 here, and writes",
+    "public/fonts/manifest.json. The engine fetches a face only when a character first needs it, so a font",
+    "listed here costs a visitor nothing until they type something only it can draw.",
+    "`languages` are BCP-47 tags: text in kana or hangul prefers a face tagged ja or ko for the characters",
+    "Chinese, Japanese and Korean share. `source` is pinned to one commit, so a run fetches the same bytes."
+  ],
+  "source": "https://cdn.jsdelivr.net/gh/notofonts/notofonts.github.io@e0ad9f160a2942bcdd249bb1958e8336742edef3/fonts/{family}/hinted/ttf/{file}",
+  "fonts": [
+    { "family": "NotoSans", "file": "NotoSans-Regular.ttf", "languages": [], "sha256": "478c558ea716033cd60c03438f628dfa75694dcf6b5f6d505a2f05fd2b4f3823" },
+    { "family": "NotoSansArabic", "file": "NotoSansArabic-Regular.ttf", "languages": ["ar", "fa", "ur"], "sha256": "bdff3e5659d67e67def05b33f749683b9376ae819d65d3dd62ac4640b3aaef48" },
+    { "family": "NotoSansHebrew", "file": "NotoSansHebrew-Regular.ttf", "languages": ["he", "yi"], "sha256": "cdefaf8efd47045f6820928eba84db5bed7557539328952b5f828315485e02ee" },
+    { "family": "NotoSansDevanagari", "file": "NotoSansDevanagari-Regular.ttf", "languages": ["hi", "mr", "ne"], "sha256": "4e3c66638958c3e2ab5d37f47a8deb89fffeb7be9985c665a519bbc7ba762313" },
+    { "family": "NotoSansBengali", "file": "NotoSansBengali-Regular.ttf", "languages": ["bn", "as"], "sha256": "b55c62ee531e3214da6c0701daecea89a52ba42db7d8206b92e6b51f397a3193" },
+    { "family": "NotoSansTamil", "file": "NotoSansTamil-Regular.ttf", "languages": ["ta"], "sha256": "3c0a186feb3c63c7f6d63e1511dcdc144e745ae09b98e217c83f3e317974f6f9" },
+    { "family": "NotoSansTelugu", "file": "NotoSansTelugu-Regular.ttf", "languages": ["te"], "sha256": "b274780b69d1d23fe84b55e809a152cb2ac5306d33864b1f87622f6971871aae" },
+    { "family": "NotoSansThai", "file": "NotoSansThai-Regular.ttf", "languages": ["th"], "sha256": "61cf814eec46b294d6ea4401ac295d0cecd5207bd2331dcc5a15e7301d30ee44" },
+    { "family": "NotoSansEthiopic", "file": "NotoSansEthiopic-Regular.ttf", "languages": ["am", "ti"], "sha256": "f6f7fc379db9438959a2b0527e7a2cf36ea9c84626d56ec444fff37fc24c3c10" },
+    { "family": "NotoSansArmenian", "file": "NotoSansArmenian-Regular.ttf", "languages": ["hy"], "sha256": "720df88c332417a235b4d6209d14ec2e2bf4bfe2a954b7453d869ea593bfce1e" },
+    { "family": "NotoSansGeorgian", "file": "NotoSansGeorgian-Regular.ttf", "languages": ["ka"], "sha256": "d3e33254b09e7bb2c5cf0f17e554b80462056c5a107097f258d495168c3a9346" },
+    { "family": "NotoSansSymbols", "file": "NotoSansSymbols-Regular.ttf", "languages": [], "sha256": "d0e98e9a2c046594c5021437273943be7e79e0fd980fde125279e22302212595" },
+    { "family": "NotoSansSymbols2", "file": "NotoSansSymbols2-Regular.ttf", "languages": [], "sha256": "c4a0a80f0041ce4be81e2478faad22776d23edb98ae3f0d19bd37044820ecf9d" },
+    { "family": "NotoSansMath", "file": "NotoSansMath-Regular.ttf", "languages": [], "sha256": "d51afd5739c7ba6c44fcab35a88160e25dfb69a2d4ad0bd99533f8d894af1f96" }
+  ]
+}
