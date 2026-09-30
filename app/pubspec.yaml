@@ -43,6 +43,7 @@ dependencies:
   url_launcher: ^6.3.2
   shared_preferences: ^2.5.5
   path_provider: ^2.1.5
+  sentry_flutter: ^9.0.0
 
 dev_dependencies:
   flutter_test:
