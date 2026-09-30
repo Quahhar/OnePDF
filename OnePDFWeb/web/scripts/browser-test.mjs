@@ -441,8 +441,7 @@ async function makeScannedReceipt(context) {
     await engine.closeDocument(id);
     const canvas = new OffscreenCanvas(drawn.width, drawn.height);
     canvas.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(drawn.pixels), drawn.width, drawn.height), 0, 0);
-    // PNG: Chrome's JPEGs carry a colour profile, which the engine does not
-    // yet place into a PDF.
+    // PNG, so the scan holds exactly what was drawn.
     const png = new Uint8Array(await (await canvas.convertToBlob({ type: "image/png" })).arrayBuffer());
     const result = await engine.imagesToPdfDocument([png], { dpi: 200, margin: 0, pageWidth: null, pageHeight: null });
     return Array.from(result.bytes);

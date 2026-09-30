@@ -5,8 +5,9 @@ OnePDF in the browser. The engine is the same Rust crate the phone app uses
 Text recognition uses PaddleOCR's PP-OCRv6 networks, which run in ONNX Runtime
 Web. Documents never leave the machine.
 
-Status (2026-09-24): the engine bridge, text recognition and the editing page
-all run in Chrome and pass the checks listed under Tests. A paragraph is
+Status (2026-09-30): the engine bridge, text recognition, the editing page and
+every tool run in Chrome and pass the checks listed under Tests, against a
+WebAssembly build of the engine as it is in this repository. A paragraph is
 edited in the document's own fonts, keeping its weight, slant, spacing,
 underlines and the rest, and everything about how it is drawn — face, size,
 colour, tracking, case, alignment, line spacing and more — can be changed as
@@ -119,8 +120,8 @@ pointed south-east. The browser runs are what caught those.
 
 `codegen` reads the engine's `api` module the same way flutter_rust_bridge's
 generator does: macro-expanded, with the `#[frb]` markers kept. The browser
-therefore gets exactly the functions the phone gets (170 today), and the same
-value types (91).
+therefore gets exactly the functions the phone gets (187 today), and the same
+value types (107).
 
 - `engine/src/generated.rs` has one export per function. Arguments are read
   with serde; byte buffers cross as `Uint8Array`, never as arrays of numbers.
@@ -443,12 +444,17 @@ nothing here is web-only except the handling.
 2. **Yoruba dot-below letters (ẹ ọ ṣ) and combining accents** appear in no
    PaddleOCR character set. (Typing them works: see "Letters a document's fonts
    do not have".)
-3. **No family source.** A letter the document's font lacks is set in a
-   fallback face, not in the same family: the rest of the word stays in the
-   document's font. Matching by family, weight and slant needs the family —
-   served, or through the browser's Local Font Access API where allowed.
-4. **JPEGs with a colour profile are refused** by the engine's image insertion
-   ("cannot preserve faithfully yet"). Phone photos usually carry one.
+3. **A family the font library does not have.** A letter the document's font
+   lacks is set in the same family when the open font library carries it
+   (fetched from Google Fonts when an edit needs it). A commercial family —
+   Helvetica Neue, Futura, a design tool's licensed faces — cannot be served,
+   so its missing letters come from a fallback face. The browser's Local Font
+   Access API could reach the copy on the reader's own machine.
+4. **A longer line on a scan grows to the right.** Recognised text is read as
+   left-aligned, so a centred name retyped longer is no longer centred, and
+   on the certificate "Alayande Quahhar Jr" runs over the border, the rule
+   under it drawn on with it. A single centred line needs its alignment read
+   from where it sits (the page's middle, the rule under it).
 5. **Every draw re-parses the document.** `renderPdfPage` takes bytes, which
    is the same known limit as on the phone.
 6. **The engine is built twice for every consumer.** The root crate declares
@@ -459,7 +465,10 @@ nothing here is web-only except the handling.
    build, so it needs a device check.
 7. **The screen still lacks** a strip of page thumbnails, zoom, and keyboard
    navigation between paragraphs. The engine's page-background calls have no
-   page in the panel yet. The phone-width layout is a stopgap.
+   page in the panel yet. The phone-width layout is a stopgap. A signature
+   cannot be given a place on the page: the engine draws one in a rectangle
+   (`SignatureAppearance`), but the Sign panel sends none, so every signature
+   made here is invisible.
    Moving a paragraph carries the page's own pixels, which is exact for the
    drawing but coarse at its edges: the picture is the paragraph's box plus the
    0.12em margin the engine leaves round a cover, where the phone reads the
