@@ -12,7 +12,7 @@
 //!    the previous one through `/Prev`. Later tables win; earlier ones fill the
 //!    gaps. Reading only the last table finds a fraction of the objects.
 //! 3. **Object streams.** Since 1.5, small objects are packed together inside a
-//!    compressed `/ObjStm`, so they have no file offset at all — the table
+//!    compressed `/ObjStm`, so they have no file offset at all: the table
 //!    names the container and an index within it.
 //!
 //! # Damaged files are the normal case
@@ -25,8 +25,11 @@
 //! other reader opens is not a defensible reading of the spec.
 
 use std::collections::{HashMap, HashSet};
+use std::sync::{Arc, Mutex};
 
 use super::crypt;
+use super::embed::EmbeddedFont;
+use super::face::FaceStyle;
 use super::filter::{decode_stream, decode_stream_strict};
 use super::object::{Dictionary, Lexer, Object, ObjectId, Stream, Token};
 use crate::core::error::{CoreError, Result};
@@ -46,7 +49,7 @@ enum Location {
 /// A parsed PDF file.
 pub struct PdfDocument {
     /// The file exactly as it arrived. Kept so a save can append rather than
-    /// rewrite — see [`super::PdfCodec`].
+    /// rewrite: see [`super::PdfCodec`].
     pub data: Vec<u8>,
     pub trailer: Dictionary,
     objects: HashMap<ObjectId, Object>,
@@ -67,11 +70,23 @@ pub struct PdfDocument {
     pub xref_is_stream: bool,
     /// How to read this file's strings and streams, when it is encrypted.
     ///
-    /// Applied as each *file* object is parsed, so everything downstream —
-    /// object streams included — sees plaintext. Objects unpacked *from* an
+    /// Applied as each *file* object is parsed, so everything downstream:
+    /// object streams included: sees plaintext. Objects unpacked *from* an
     /// object stream are deliberately not decrypted again: the container they
     /// came out of already was.
     decryptor: Option<crypt::Decryptor>,
+    /// What each embedded font program says about its face, read the first
+    /// time a font needs it. Every page and form that uses a font loads it
+    /// again, and a program can be megabytes to inflate.
+    faces: Mutex<HashMap<ObjectId, FaceStyle>>,
+    /// Each embedded TrueType program, parsed the first time a font needs to
+    /// know what it draws; `None` for one that will not parse.
+    programs: Mutex<HashMap<ObjectId, Option<Arc<EmbeddedFont>>>>,
+    /// Each `/ToUnicode` map, parsed the first time a font needs it. mPDF
+    /// writes one range across all 65,536 two-byte codes, and loading every
+    /// font again on every page and in every form parsed it each time: a
+    /// fourteen-page report took half a minute to open.
+    to_unicode: Mutex<HashMap<ObjectId, Arc<HashMap<u32, String>>>>,
 }
 
 impl PdfDocument {
@@ -102,6 +117,9 @@ impl PdfDocument {
             last_xref_offset: read_startxref(bytes),
             xref_is_stream: false,
             decryptor: None,
+            faces: Mutex::new(HashMap::new()),
+            programs: Mutex::new(HashMap::new()),
+            to_unicode: Mutex::new(HashMap::new()),
         };
         document.xref_is_stream = document
             .last_xref_offset
@@ -582,7 +600,7 @@ impl PdfDocument {
 
     /// The version a reader will apply, as `(major, minor)`.
     ///
-    /// The catalog's `/Version` overrides the header, but only upwards — that
+    /// The catalog's `/Version` overrides the header, but only upwards: that
     /// is how a file saved incrementally declares a newer feature without
     /// rewriting its first line, which an append-only update cannot touch.
     pub fn effective_version(&self) -> (u8, u8) {
@@ -621,6 +639,65 @@ impl PdfDocument {
             .saturating_sub(1)
             .max(seen)
             .max(self.max_xref_object_number)
+    }
+
+    /// What the font program `id` says about its face, worked out once.
+    pub(crate) fn face_style(&self, id: ObjectId, read: impl FnOnce() -> FaceStyle) -> FaceStyle {
+        if let Some(known) = self
+            .faces
+            .lock()
+            .ok()
+            .and_then(|faces| faces.get(&id).cloned())
+        {
+            return known;
+        }
+        let style = read();
+        if let Ok(mut faces) = self.faces.lock() {
+            faces.insert(id, style.clone());
+        }
+        style
+    }
+
+    /// The font program `id`, parsed once.
+    pub(crate) fn font_program(
+        &self,
+        id: ObjectId,
+        read: impl FnOnce() -> Option<Arc<EmbeddedFont>>,
+    ) -> Option<Arc<EmbeddedFont>> {
+        if let Some(known) = self
+            .programs
+            .lock()
+            .ok()
+            .and_then(|programs| programs.get(&id).cloned())
+        {
+            return known;
+        }
+        let program = read();
+        if let Ok(mut programs) = self.programs.lock() {
+            programs.insert(id, program.clone());
+        }
+        program
+    }
+
+    /// The `/ToUnicode` map in stream `id`, parsed once.
+    pub(crate) fn to_unicode(
+        &self,
+        id: ObjectId,
+        read: impl FnOnce() -> HashMap<u32, String>,
+    ) -> Arc<HashMap<u32, String>> {
+        if let Some(known) = self
+            .to_unicode
+            .lock()
+            .ok()
+            .and_then(|maps| maps.get(&id).cloned())
+        {
+            return known;
+        }
+        let map = Arc::new(read());
+        if let Ok(mut maps) = self.to_unicode.lock() {
+            maps.insert(id, map.clone());
+        }
+        map
     }
 
     /// Decode a stream's content, resolving the stream through a reference if
@@ -1063,7 +1140,7 @@ fn read_xref_stream(
 ///
 /// The `/Encrypt` dictionary is itself never encrypted, and is normally an
 /// indirect reference, so it has to be read on its own before the main load
-/// can begin — nothing else in the file can be understood until it is.
+/// can begin: nothing else in the file can be understood until it is.
 fn build_decryptor(
     bytes: &[u8],
     trailer: &Dictionary,
@@ -1176,7 +1253,7 @@ fn parse_indirect_object_with(
     });
 
     // A declared length is only believed when `endstream` really follows it.
-    // Producers get this wrong often enough — and the consequence, a stream
+    // Producers get this wrong often enough, and the consequence, a stream
     // truncated mid-content, is invisible until text goes missing.
     let declared_end = declared
         .filter(|length| *length >= 0)

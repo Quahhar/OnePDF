@@ -8,7 +8,7 @@ import 'rust/api/pdf_canvas.dart' as pdf;
 /// Everything below is a thin call into `one_pdf`: the document model, the
 /// undo stacks, the text, the geometry and the save semantics all live in
 /// Rust. This class exists to cache what a widget tree would otherwise ask for
-/// on every frame — the page list and the rendered page images — and to
+/// on every frame, the page list and the rendered page images, and to
 /// invalidate that cache when an edit says the document moved.
 ///
 /// The engine keeps three independent undo stacks, and they are deliberately
@@ -48,7 +48,7 @@ class PdfSession extends ChangeNotifier {
   /// paints, and grouping runs into blocks is real work.
   final Map<int, List<pdf.TitanPdfTextBlock>> _blocks = {};
 
-  /// Rendered pages, oldest first — Dart's maps keep insertion order, which is
+  /// Rendered pages, oldest first: Dart's maps keep insertion order, which is
   /// what makes the eviction below least-recently-added rather than arbitrary.
   final Map<String, Uint8List> _renders = {};
   int _renderBytes = 0;
@@ -134,7 +134,7 @@ class PdfSession extends ChangeNotifier {
 
   /// Add a render, evicting the oldest until the cache is back under its
   /// ceiling. A single render larger than the whole budget is handed back but
-  /// not kept — caching it would evict everything else to hold one page.
+  /// not kept: caching it would evict everything else to hold one page.
   void _remember(String key, Uint8List png) {
     if (png.length > _maxRenderBytes) return;
     while (_renders.isNotEmpty && _renderBytes + png.length > _maxRenderBytes) {
@@ -157,6 +157,16 @@ class PdfSession extends ChangeNotifier {
   void applyBatch(pdf.TitanPdfCanvasBatchEditOutcome outcome) {
     canUndo = outcome.canUndo;
     canRedo = outcome.canRedo;
+    invalidate();
+  }
+
+  /// After an edit made through a call that reports no outcome: a bookmark,
+  /// the document's properties: ask the engine what can be undone now. The
+  /// Undo button otherwise kept whatever the last page edit had said.
+  void refreshAfterEdit() {
+    final now = stats;
+    canUndo = now.canUndo;
+    canRedo = now.canRedo;
     invalidate();
   }
 
@@ -185,13 +195,49 @@ class PdfSession extends ChangeNotifier {
   // ------------------------------------------------------------------ saving
 
   /// Serialise for the host to write. The dirty flag is cleared only once the
-  /// write has actually succeeded — see [confirmSaved].
+  /// write has actually succeeded: see [confirmSaved].
   Future<doc.TitanEncodedDocument> encode() async {
+    writeRecognisedText();
     refusals = doc.documentSaveRefusals(id: id);
     final encoded = await doc.encodeDocument(id: id);
     _bytes = encoded.bytes;
     _bytesRevision = encoded.revision;
     return encoded;
+  }
+
+  /// Recognised words become part of the file when it is saved: an invisible
+  /// text layer over each scan, so the saved file can be searched and copied
+  /// from in any reader, and the words are the scan's to edit again when it
+  /// is opened. Written at the save, as the web app does, so the layer holds
+  /// the words as they stand then; a page that already carries one keeps it in
+  /// step with every edit on its own. The pages it was written on.
+  List<int> writeRecognisedText() {
+    final waiting = <int>[];
+    for (var index = 0; index < pageCount; index++) {
+      final page = pdf.pdfCanvasPage(id: id, pageIndex: index);
+      final recognised = page.needsOcr &&
+          page.ocrComplete &&
+          page.mode == pdf.TitanPdfCanvasPageMode.original;
+      if (recognised &&
+          !page.elements.any(
+            (element) =>
+                element.decorationKind ==
+                pdf.TitanPdfDocumentDecorationKind.ocrLayer,
+          )) {
+        waiting.add(index);
+      }
+    }
+    if (waiting.isEmpty) return waiting;
+    try {
+      applyDocumentEdit(
+        pdf.persistPdfOcrLayer(id: id, pageIndices: waiting),
+      );
+    } catch (_) {
+      // Saved without the layer: the scan is kept as it was, only not
+      // searchable, which is how it was before it was recognised.
+      return const [];
+    }
+    return waiting;
   }
 
   Future<void> confirmSaved(BigInt revision) async {

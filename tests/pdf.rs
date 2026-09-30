@@ -22,7 +22,7 @@ fn fixture(name: &str) -> Vec<u8> {
     std::fs::read(&path).unwrap_or_else(|e| panic!("missing fixture {path}: {e}"))
 }
 
-/// The UTF-16 offset of `needle` — the unit every edit API uses.
+/// The UTF-16 offset of `needle`: the unit every edit API uses.
 ///
 /// `str::find` reports *bytes*, and the fixture's second page holds a curly
 /// quote and a bullet, so the two disagree there. Using the byte offset would
@@ -132,7 +132,7 @@ fn hex_strings_pad_an_odd_final_digit() {
     };
     assert_eq!(bytes, b"Hello");
 
-    // `<7>` is 0x70, not 0x07 — the missing digit is a trailing zero.
+    // `<7>` is 0x70, not 0x07: the missing digit is a trailing zero.
     let mut lexer = Lexer::new(b"<7>");
     let Object::String(bytes, _) = lexer.read_object() else {
         panic!("expected a hex string");
@@ -368,8 +368,8 @@ fn text_comes_out_in_reading_order() {
 #[test]
 fn spaces_are_reconstructed_from_positioning() {
     // The fixture's second line contains no space character anywhere: the gaps
-    // are `TJ` adjustments. This is normal — a producer may place every word
-    // individually and never emit 0x20 — and getting it wrong yields
+    // are `TJ` adjustments. This is normal: a producer may place every word
+    // individually and never emit 0x20, and getting it wrong yields
     // "Wordswithoutspaces".
     let deck = sample();
     assert!(deck.pages[0].text.contains("Words without spaces"));
@@ -400,7 +400,7 @@ fn a_differences_encoding_remaps_codes_to_glyph_names() {
 
 #[test]
 fn a_subset_font_is_read_through_its_to_unicode_map() {
-    // The codes are 0x0001..0x0006 — glyph indices into a subset, meaningless
+    // The codes are 0x0001..0x0006: glyph indices into a subset, meaningless
     // without the map. This is what most text in a modern PDF looks like.
     let deck = sample();
     assert!(
@@ -473,7 +473,7 @@ fn a_page_with_text_is_never_routed_to_ocr() {
 //
 // A `Do` on a Form runs a second content stream with its own resources and its
 // own /Matrix. Producers wrap entire pages in one, so a reader that stops at
-// the Form reports an ordinary page as empty — and misses the scan inside it.
+// the Form reports an ordinary page as empty, and misses the scan inside it.
 // ---------------------------------------------------------------------------
 
 fn forms() -> PdfDocument {
@@ -495,7 +495,7 @@ fn text_inside_a_form_is_read_with_its_own_resources() {
         "the form's text was not read: {:?}",
         extracted.to_text()
     );
-    // The page's own text is still there, exactly once — recursing must not
+    // The page's own text is still there, exactly once: recursing must not
     // replay the operations that drew it.
     assert_eq!(
         extracted
@@ -510,7 +510,7 @@ fn text_inside_a_form_is_read_with_its_own_resources() {
 #[test]
 fn a_forms_matrix_composes_with_the_invoking_transform() {
     // Drawn at (0,300) in form space, shifted by /Matrix [1 0 0 1 10 20] to
-    // (10,320), then placed by the page's `2 0 0 2 100 50 cm` at (120,690) —
+    // (10,320), then placed by the page's `2 0 0 2 100 50 cm` at (120,690),
     // and the 12pt font is drawn at an effective 24pt. Multiplying the two
     // matrices the other way round, or dropping the scale, lands elsewhere.
     let extracted = forms_page(0);
@@ -676,7 +676,7 @@ fn a_created_pdf_keeps_its_blank_lines() {
 #[test]
 fn a_created_pdf_declares_exactly_the_objects_it_contains() {
     // The table's length is the highest object number plus one. One spare slot
-    // is still written out as an *in-use* entry at offset 0 — the file header —
+    // is still written out as an *in-use* entry at offset 0: the file header,
     // so a reader loads a nonexistent object, falls back to scanning, and marks
     // the file damaged. Titan then refuses every edit to its own output, which
     // is how this last escaped: opening still worked, only saving broke. The
@@ -783,7 +783,7 @@ fn cp1252_punctuation_round_trips() {
 #[test]
 fn page_text_ranges_locate_a_cursor() {
     let deck = sample();
-    // The ranges are UTF-16 code units, matching Dart's string indices — not
+    // The ranges are UTF-16 code units, matching Dart's string indices, not
     // bytes. Page 2 of the fixture holds a curly quote and a bullet, each one
     // unit but three bytes, so slicing by byte would silently pass on ASCII
     // documents and truncate on real ones.
@@ -864,7 +864,7 @@ fn an_edit_inside_a_tj_array_is_refused_rather_than_moving_its_neighbours() {
     // advance accumulated from the ones before it, so giving "without" a
     // different width slides "spaces" sideways. Titan compensates a changed
     // advance by appending an adjustment *after* the text-showing operation,
-    // which cannot reach a neighbour inside the same array — so this refuses
+    // which cannot reach a neighbour inside the same array, so this refuses
     // instead of writing a line whose spacing has silently shifted.
     let original = fixture("titan-sample.pdf");
     let mut document = Document::open(&original, FormatId::Pdf).expect("open");
@@ -965,7 +965,7 @@ fn an_unchanged_page_is_not_rewritten_at_all() {
 
     // The appended revision is Flate-encoded, so its text is not readable in
     // the raw bytes. Checking for a literal string here would make the
-    // *negative* assertion below pass for the wrong reason — page 2 would look
+    // *negative* assertion below pass for the wrong reason: page 2 would look
     // absent merely because it was compressed. So decode instead.
     let tail = &edited[original.len()..];
     let appended = appended_object_numbers(tail);
@@ -1100,7 +1100,7 @@ fn an_unterminated_inline_image_refuses_a_rewrite() {
 #[test]
 fn a_correctly_terminated_inline_image_is_not_refused() {
     // The guard must not fire on the ordinary case, including pixel data that
-    // happens to contain `EI` — which is what the sample fixture carries.
+    // happens to contain `EI`, which is what the sample fixture carries.
     let mut content = b"BI /W 4 /H 1 /CS /RGB /BPC 8 ID \x00\x01\x02 EI\x80\x90 EI\n".to_vec();
     content.extend_from_slice(AFTER_IMAGE);
     parse_content_strict(&content).expect("a terminated inline image must still be rewritable");
@@ -1127,7 +1127,7 @@ fn a_stream_ending_mid_operation_refuses_a_rewrite() {
 
 #[test]
 fn a_healthy_program_is_still_rewritten() {
-    // The strict check must not refuse ordinary files — including one with a
+    // The strict check must not refuse ordinary files, including one with a
     // *properly terminated* inline image, which the sample already exercises.
     let mut document =
         Document::open(&fixture("titan-sample.pdf"), FormatId::Pdf).expect("open sample");
@@ -1205,7 +1205,7 @@ fn an_appended_content_stream_is_compressed() {
 
     // The page's own content stream arrived `FlateDecode`d. Writing the
     // replacement as plaintext inflates the page several times over, and every
-    // later edit re-appends the larger version — so the encoding has to
+    // later edit re-appends the larger version, so the encoding has to
     // survive the rewrite.
     let tail = String::from_utf8_lossy(&edited[original.len()..]).into_owned();
     assert!(
@@ -1219,7 +1219,7 @@ fn an_appended_content_stream_is_compressed() {
 
 #[test]
 fn repeated_edits_do_not_grow_the_file_quadratically() {
-    // Each save appends a whole new content stream — that is inherent to
+    // Each save appends a whole new content stream: that is inherent to
     // incremental update. What is *not* inherent is re-installing an identical
     // fallback font on every one of them, each with its own inline 224-entry
     // `/Widths` array. That made every later edit pay for every earlier one:
@@ -1242,6 +1242,7 @@ fn repeated_edits_do_not_grow_the_file_quadratically() {
                 None,
                 8.0,
                 0.0,
+                None,
             )
             .expect("add text");
         let before = bytes.len();
@@ -1296,6 +1297,7 @@ fn the_fallback_font_is_installed_once_however_many_edits() {
                 None,
                 8.0,
                 0.0,
+                None,
             )
             .expect("add text");
         bytes = document.encode().expect("save");

@@ -8,7 +8,7 @@
 //! **The codec is called directly rather than through
 //! [`decode_guarded`](one_pdf::codec::decode_guarded).** That boundary
 //! catches a panic and turns it into an error message, which is exactly right
-//! for a user and exactly wrong here — it would make every bug behind it
+//! for a user and exactly wrong here: it would make every bug behind it
 //! invisible to the fuzzer. The guard is the last line of defence; this is the
 //! hunt for what it is defending against.
 

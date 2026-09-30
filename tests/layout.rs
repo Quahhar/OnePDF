@@ -1,4 +1,4 @@
-//! Render core: shaping, wrapping and — above all — offset mapping.
+//! Render core: shaping, wrapping and, above all, offset mapping.
 //!
 //! Most of these use the machine's installed fonts. Assertions are therefore
 //! about *relationships* (this line wraps, this offset maps here, x increases
@@ -7,7 +7,7 @@
 //!
 //! Where a *specific* face is required, it comes from a checked-in fixture and
 //! the system fonts are left out of the stack entirely. These tests used to
-//! skip when the machine had no CJK font and no DejaVu — which meant the only
+//! skip when the machine had no CJK font and no DejaVu, which meant the only
 //! coverage of font fallback and of loading an embedded face quietly vanished
 //! on a clean checkout while the suite still reported green. See `AGENTS.md`
 //! §6: a missing fixture must panic, never skip.
@@ -65,7 +65,7 @@ fn fonts_are_available_on_this_machine() {
     let fonts = stack();
     assert!(
         fonts.face_count() > 0,
-        "no system fonts found — layout tests cannot be meaningful"
+        "no system fonts found, so layout tests cannot be meaningful"
     );
 }
 
@@ -188,7 +188,7 @@ fn wrapped_lines_cover_the_text_without_gaps_or_overlap() {
 }
 
 // ---------------------------------------------------------------------------
-// Offset mapping — the part most likely to be subtly wrong
+// Offset mapping: the part most likely to be subtly wrong
 // ---------------------------------------------------------------------------
 
 #[test]
@@ -262,7 +262,7 @@ fn a_trailing_newline_opens_an_empty_final_line() {
 }
 
 // ---------------------------------------------------------------------------
-// Hit testing — tap to caret, caret to pixel
+// Hit testing: tap to caret, caret to pixel
 // ---------------------------------------------------------------------------
 
 #[test]
@@ -357,7 +357,7 @@ fn cjk_falls_back_to_a_font_that_covers_it() {
     // entirely, so this proves fallback rather than proving that the machine
     // running the suite happens to have a CJK font. It used to skip when no
     // "Gothic" family was installed, which silently deleted the only coverage
-    // of fallback on a clean checkout — `AGENTS.md` §6.
+    // of fallback on a clean checkout: `AGENTS.md` §6.
     let mut fonts = FontStack::empty();
     fonts.load_font_data(fixture("titan-latin.ttf"));
     fonts.load_font_data(fixture("titan-unicode.ttf"));
@@ -400,7 +400,7 @@ fn an_empty_font_stack_is_usable_and_reports_nothing() {
 fn embedded_fonts_can_be_loaded_from_memory() {
     // The path a DOCX/PPTX with embedded faces will take. The face is the
     // checked-in synthetic TrueType, not whatever the machine happens to have
-    // in /usr/share/fonts — a test that skips on a clean checkout is a test
+    // in /usr/share/fonts: a test that skips on a clean checkout is a test
     // that is not there.
     let mut fonts = FontStack::empty();
     fonts.load_font_data(fixture("titan-unicode.ttf"));

@@ -1,0 +1,40 @@
+{
+  "$comment": [
+    "Which open fonts the engine's font library offers, as rules over Google Fonts' own data rather than a list",
+    "of names: the most used families overall, then the most used of every style class Google tags (each kind of",
+    "sans, serif, slab, script, monospace, blackletter) and of the display and handwriting categories, so faces",
+    "that are rare overall but the usual choice of their kind (a blackletter, a formal script) are in it too.",
+    "`build.py` applies these, downloads each chosen face once to measure it, and `examples/fontlibrary.rs`",
+    "writes src/codec/pdf/library/catalogue.tsv and shapes.bin, which the engine carries. Nothing is downloaded by an app",
+    "until text needs a face.",
+    "Popularity is Google's rank (1 is the most used). A class counts a family when Google's tag gives it at",
+    "least `classTagWeight` out of 100. `standIns` are faces drawn to the widths of common commercial ones, so",
+    "a document set in those can be completed without reflowing; what each stands in for is read from its own",
+    "description on Google Fonts (\"metrically compatible with …\"), and `alike` adds what a description leaves",
+    "out, each with where it is stated."
+  ],
+  "metadata": "https://fonts.google.com/metadata/fonts",
+  "repository": "https://raw.githubusercontent.com/google/fonts/23e54b51ddffbc7713c583748e3bd86f62b1fa4a",
+  "css": "https://fonts.googleapis.com/css2",
+  "mostPopular": 110,
+  "perClass": 6,
+  "classTagWeight": 50,
+  "classPrefixes": ["/Sans/", "/Serif/", "/Slab/", "/Script/", "/Monospace/", "/Theme/Blackletter"],
+  "perCategory": { "Display": 14, "Handwriting": 14 },
+  "standIns": ["Arimo", "Tinos", "Cousine", "Carlito", "Caladea"],
+  "alike": {
+    "Caladea": {
+      "names": ["Cambria"],
+      "source": "https://github.com/huertatipografica/Caladea (\"metric-compatible with MS Cambria\")"
+    }
+  },
+  "subset": "latin",
+  "primaryScript": "Latn",
+  "maxFaceBytes": 1500000,
+  "styles": [
+    { "weight": 400, "italic": false },
+    { "weight": 700, "italic": false },
+    { "weight": 400, "italic": true },
+    { "weight": 700, "italic": true }
+  ]
+}

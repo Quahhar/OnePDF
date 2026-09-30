@@ -34,8 +34,8 @@
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
-            <!-- Tapping a PDF anywhere on the device — Files, Gmail, Drive,
-                 Chrome — is how most people open one, so it is how most people
+            <!-- Tapping a PDF anywhere on the device (Files, Gmail, Drive,
+                 Chrome) is how most people open one, so it is how most people
                  have to be able to open this. A filter that names only a MIME
                  type matches the content: and file: schemes by default, which
                  is every way a document actually arrives. -->

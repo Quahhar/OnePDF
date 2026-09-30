@@ -1,4 +1,4 @@
-//! Detecting a PDF's signatures — without verifying any of them.
+//! Detecting a PDF's signatures, without verifying any of them.
 //!
 //! `AGENTS.md` §5 records why Titan neither verifies nor creates cryptographic
 //! signatures, and that decision stands. What it also recorded was a real gap
@@ -74,7 +74,7 @@ fn a_document_with_no_signature_says_so_and_warns_about_nothing() {
     assert!(!info.unsigned_fields);
     assert!(
         !info.save_will_report_a_change(),
-        "an unsigned document must not warn — a warning nobody needs is one \
+        "an unsigned document must not warn: a warning nobody needs is one \
          nobody reads when it matters"
     );
 }
@@ -126,7 +126,7 @@ fn a_signature_without_a_type_key_is_still_a_signature() {
 
 #[test]
 fn a_certifying_signature_is_told_apart_from_an_approval_one() {
-    // A `/DocMDP` transform is what makes a signature certify the document —
+    // A `/DocMDP` transform is what makes a signature certify the document ,
     // it declares which later changes are permitted at all, so a UI has more
     // to say about it than "this was signed".
     let bytes = pdf_with_objects(
@@ -175,7 +175,7 @@ fn an_empty_signature_field_is_a_document_asking_to_be_signed() {
 #[test]
 fn several_signatures_are_all_counted() {
     // A countersigned contract. Each signature covers its own revision, so a
-    // save is worth warning about once, not once per signature — but the count
+    // save is worth warning about once, not once per signature, but the count
     // is what tells a UI it is looking at a countersigned document.
     let bytes = pdf_with_objects(
         "",

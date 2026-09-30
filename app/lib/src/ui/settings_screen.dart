@@ -51,7 +51,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           ? 'Every tool is unlocked, and ads are off.'
                           : 'Upgrade to unlock protection, OCR, optimising '
                                 'and merging.')
-                    : 'Purchases are not configured in this build — every tool '
+                    : 'Purchases are not configured in this build, so every tool '
                           'is available.',
               ),
               trailing: Pro.subscribed || !Pro.selling
@@ -139,7 +139,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               title: Text('OnePDF'),
               subtitle: Text(
                 'A PDF editor that does its work on your device. Documents are '
-                'read, edited and written locally — nothing is uploaded to '
+                'read, edited and written locally. Nothing is uploaded to '
                 'edit it.',
               ),
             ),
@@ -147,7 +147,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               leading: Icon(Icons.memory),
               title: Text('Engine'),
               subtitle: Text(
-                'one_pdf — a Rust PDF engine. Unchanged files are handed back '
+                'one_pdf, a Rust PDF engine. Unchanged files are handed back '
                 'byte for byte, and a file this app did not write is patched '
                 'as an append-only update rather than regenerated, so nothing '
                 'the model does not represent is lost on save.',
@@ -172,7 +172,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
     final limit = formatByteCount(Recents.documentSizeLimit);
     return '${entries.length} document${entries.length == 1 ? "" : "s"}, '
-        '${formatByteCount(Recents.instance.storedBytes)} — copies kept on '
+        '${formatByteCount(Recents.instance.storedBytes)} of copies kept on '
         'this device so they reopen instantly. Anything over $limit is not '
         'copied.';
   }

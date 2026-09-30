@@ -496,3 +496,32 @@ fn sparse_high_numbered_pages_are_found_during_recovery() {
     assert_eq!(recovered[0].id, Some((PAGE_NUMBER, 0)));
     assert_eq!(recovered[0].media_box.width(), 321.0);
 }
+
+#[test]
+fn an_edit_saved_onto_a_compressed_xref_stream_is_what_reopens() {
+    // The update's own cross-reference stream is written unfiltered. Copying
+    // the old stream's `/Filter` into it made every reader reject the update
+    // and quietly read the revision before it: the edit was saved, and gone.
+    let original = fixture("titan-xrefstream.pdf");
+    let mut document = Document::open(&original, FormatId::Pdf).expect("open");
+    document.rotate_pdf_canvas_page(0, 90).expect("turn the page");
+    let saved = document.encode().expect("save");
+    assert!(saved.starts_with(&original), "an incremental update");
+
+    let reopened = PdfDocument::parse(&saved).expect("reopen");
+    assert!(!reopened.recovered, "the update's cross-reference stream is readable");
+    assert_eq!(pages(&reopened)[0].rotate, 90, "and the edit is what reopens");
+    // The update's own section, as written: it may not claim a packing its
+    // bytes do not have. (The parsed trailer is not the place to look: it can
+    // carry keys over from the sections before.)
+    let update = String::from_utf8_lossy(&saved[original.len()..]);
+    let section = update
+        .rfind("/Type /XRef")
+        .or_else(|| update.rfind("/Type/XRef"))
+        .map(|at| &update[update[..at].rfind("<<").unwrap_or(0)..])
+        .expect("the update ends in a cross-reference stream, as the file did");
+    let dictionary = &section[..section.find("stream").unwrap_or(section.len())];
+    for key in ["/Filter", "/DecodeParms"] {
+        assert!(!dictionary.contains(key), "the update's section claims {key}: {dictionary}");
+    }
+}

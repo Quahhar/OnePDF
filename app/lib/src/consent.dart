@@ -14,7 +14,7 @@ import 'config.dart';
 /// * [prepare] asks the UMP SDK what this user's situation is. It shows
 ///   nothing, so it can run at launch. Outside the EEA and the UK it usually
 ///   comes back "not required" and that is the end of it.
-/// * [ensure] presents the form, and is called at the last possible moment —
+/// * [ensure] presents the form, and is called at the last possible moment ,
 ///   when an ad is actually about to be requested. Google requires consent
 ///   before ads, not before the app; asking a first-time user to read a
 ///   consent form before they have seen a single page is how an install
@@ -34,7 +34,7 @@ class Consent {
   /// True once the user's consent state permits an ad request.
   static bool get canRequestAds => _canRequestAds;
 
-  /// True when the user must be given a standing way back to their choices —
+  /// True when the user must be given a standing way back to their choices ,
   /// the "Ad privacy" entry in Settings.
   static bool get privacyOptionsRequired => _privacyOptionsRequired;
 
@@ -60,7 +60,7 @@ class Consent {
         },
       );
       // The update is a network call. A user who is offline still gets an app,
-      // and gets it now — they simply get no ads this session.
+      // and gets it now: they simply get no ads this session.
       await updated.future.timeout(
         const Duration(seconds: 8),
         onTimeout: () => debugPrint('Consent info update timed out'),

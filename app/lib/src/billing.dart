@@ -25,7 +25,7 @@ class Billing extends ChangeNotifier {
   bool get configured => _configured;
 
   /// True when the pro entitlement is active. Without billing configured the
-  /// app does not pretend to be pro — it simply never asks for money.
+  /// app does not pretend to be pro: it simply never asks for money.
   bool get isPro => _pro;
 
   Offerings? get offerings => _offerings;
@@ -57,8 +57,8 @@ class Billing extends ChangeNotifier {
       return;
     }
     // Deliberately after the state above is published: the offerings are for
-    // the paywall, and everything else — including whether this user is
-    // already a subscriber — must not wait on a product catalogue.
+    // the paywall, and everything else, including whether this user is
+    // already a subscriber: must not wait on a product catalogue.
     await refreshOfferings();
   }
 

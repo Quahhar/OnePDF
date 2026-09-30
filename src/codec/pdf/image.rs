@@ -61,6 +61,86 @@ impl CanvasImageFilter {
     }
 }
 
+/// What a picture says its colours mean.
+///
+/// A photograph from a phone and a screenshot both carry this, and dropping it
+/// is not a neutral act: the same bytes drawn as raw device colour come out
+/// visibly different, usually flatter and cooler, from the same bytes drawn
+/// through the profile they were written with. PDF can say all of it, so the
+/// engine keeps it rather than refusing the picture or quietly discarding what
+/// it knows.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum CanvasImageProfile {
+    /// The file's own ICC profile, written out as `/ICCBased`. Exact.
+    Icc(Arc<[u8]>),
+    /// Calibrated colour a PNG describes in pieces: `gAMA`, `cHRM`, `sRGB`:
+    /// written out as `/CalRGB` or `/CalGray`. `white` and `matrix` are the
+    /// CIE XYZ values PDF asks for; `matrix` is `None` for grey.
+    Calibrated {
+        gamma: [f64; 3],
+        white: [f64; 3],
+        matrix: Option<[f64; 9]>,
+    },
+}
+
+/// How a picture is turned upright, as EXIF numbers it (1 through 8).
+///
+/// A phone writes the sensor's own pixels and a tag saying which way up the
+/// camera was. Re-encoding the pixels to match would throw away JPEG quality
+/// for nothing, so the tag travels to the placement instead and the page draws
+/// the picture through it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct CanvasImageOrientation(pub(crate) u16);
+
+impl Default for CanvasImageOrientation {
+    fn default() -> Self {
+        Self::UPRIGHT
+    }
+}
+
+impl CanvasImageOrientation {
+    pub(crate) const UPRIGHT: Self = Self(1);
+
+    pub(crate) fn is_upright(self) -> bool {
+        self.0 == 1
+    }
+
+    /// Whether the picture's width and height swap when it is turned upright.
+    ///
+    /// A phone photograph taken in portrait is *stored* landscape: the sensor
+    /// is always the same way round, with a tag saying to turn it. Anything
+    /// sizing a page or a box to fit the picture has to ask this first, or it
+    /// fits the shape the file happens to store rather than the shape a person
+    /// would see.
+    pub(crate) fn turns_sideways(self) -> bool {
+        matches!(self.0, 5..=8)
+    }
+
+    /// The size a picture appears at once it has been turned upright.
+    pub(crate) fn upright_size(self, width: u32, height: u32) -> (u32, u32) {
+        if self.turns_sideways() {
+            (height, width)
+        } else {
+            (width, height)
+        }
+    }
+
+    /// The matrix that draws a picture the right way up inside the unit square
+    /// a PDF image is placed in: `[a b c d e f]`.
+    pub(crate) fn matrix(self) -> [f64; 6] {
+        match self.0 {
+            2 => [-1.0, 0.0, 0.0, 1.0, 1.0, 0.0],
+            3 => [-1.0, 0.0, 0.0, -1.0, 1.0, 1.0],
+            4 => [1.0, 0.0, 0.0, -1.0, 0.0, 1.0],
+            5 => [0.0, 1.0, 1.0, 0.0, 0.0, 0.0],
+            6 => [0.0, 1.0, -1.0, 0.0, 1.0, 0.0],
+            7 => [0.0, -1.0, -1.0, 0.0, 1.0, 1.0],
+            8 => [0.0, -1.0, 1.0, 0.0, 0.0, 1.0],
+            _ => [1.0, 0.0, 0.0, 1.0, 0.0, 0.0],
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct CanvasImage {
     pub(crate) format: &'static str,
@@ -72,6 +152,10 @@ pub(crate) struct CanvasImage {
     pub(crate) data: Arc<[u8]>,
     pub(crate) alpha: Option<Arc<[u8]>>,
     pub(crate) invert_components: bool,
+    /// What the file says its colours mean, when it says anything.
+    pub(crate) profile: Option<CanvasImageProfile>,
+    /// Which way up the picture was taken.
+    pub(crate) orientation: CanvasImageOrientation,
 }
 
 pub(crate) fn decode_canvas_image(bytes: &[u8]) -> Result<CanvasImage> {
@@ -116,6 +200,8 @@ pub(crate) fn solid_color_image(red: u8, green: u8, blue: u8) -> Result<CanvasIm
         data: Arc::from(data),
         alpha: None,
         invert_components: false,
+        profile: None,
+        orientation: CanvasImageOrientation::UPRIGHT,
     })
 }
 
@@ -123,6 +209,10 @@ fn decode_jpeg(bytes: &[u8]) -> Result<CanvasImage> {
     let mut cursor = 2usize;
     let mut dimensions = None;
     let mut adobe_transform = None;
+    // An ICC profile larger than one marker segment is split across several,
+    // each numbered; they are put back together in order.
+    let mut icc_chunks: Vec<(u8, Vec<u8>)> = Vec::new();
+    let mut orientation = CanvasImageOrientation::UPRIGHT;
     let mut saw_scan = false;
     let mut scan_start = None;
 
@@ -184,16 +274,13 @@ fn decode_jpeg(bytes: &[u8]) -> Result<CanvasImage> {
         } else if marker == 0xee && data.starts_with(b"Adobe") && data.len() >= 12 {
             adobe_transform = Some(data[11]);
         } else if marker == 0xe2 && data.starts_with(b"ICC_PROFILE\0") {
-            return Err(CoreError::UnsupportedFormat(
-                "JPEG has an ICC colour profile that PDF canvas insertion cannot preserve faithfully yet"
-                    .to_string(),
-            ));
+            // `ICC_PROFILE`, a NUL, a sequence number, a count, then bytes.
+            let body = data.get(14..).unwrap_or_default();
+            let sequence = *data.get(12).unwrap_or(&1);
+            icc_chunks.push((sequence, body.to_vec()));
         } else if marker == 0xe1 && data.starts_with(b"Exif\0\0") {
-            if exif_orientation(data)?.is_some_and(|orientation| orientation != 1) {
-                return Err(CoreError::UnsupportedFormat(
-                    "JPEG relies on EXIF orientation; normalize its pixels before inserting it into a PDF"
-                        .to_string(),
-                ));
+            if let Some(read) = exif_orientation(data)? {
+                orientation = CanvasImageOrientation(read);
             }
         } else if marker == 0xda {
             saw_scan = true;
@@ -227,7 +314,38 @@ fn decode_jpeg(bytes: &[u8]) -> Result<CanvasImage> {
         data: Arc::from(bytes),
         alpha: None,
         invert_components: components == 4 && adobe_transform.is_some(),
+        profile: icc_profile(&icc_chunks)?,
+        orientation,
     })
+}
+
+/// Every ICC segment of a JPEG, in sequence order, as one profile.
+///
+/// A profile too short to carry its own header is not one: a truncated tail is
+/// worse than none, because a reader would draw the picture through nonsense.
+fn icc_profile(chunks: &[(u8, Vec<u8>)]) -> Result<Option<CanvasImageProfile>> {
+    if chunks.is_empty() {
+        return Ok(None);
+    }
+    let mut ordered: Vec<&(u8, Vec<u8>)> = chunks.iter().collect();
+    ordered.sort_by_key(|(sequence, _)| *sequence);
+    let mut profile = Vec::new();
+    for (_, body) in ordered {
+        profile.extend_from_slice(body);
+    }
+    if profile.len() < 132 {
+        return Err(CoreError::Decode(
+            "JPEG carries an ICC colour profile too short to be one".to_string(),
+        ));
+    }
+    Ok(Some(CanvasImageProfile::Icc(Arc::from(profile))))
+}
+
+/// The orientation in a bare TIFF header, as a PNG `eXIf` chunk holds it.
+fn exif_orientation_in(tiff: &[u8]) -> Result<Option<u16>> {
+    let mut segment = vec![0u8; 6];
+    segment.extend_from_slice(tiff);
+    exif_orientation(&segment)
 }
 
 fn exif_orientation(segment: &[u8]) -> Result<Option<u16>> {
@@ -333,6 +451,28 @@ fn jpeg_has_terminal_eoi(bytes: &[u8], mut cursor: usize) -> Result<bool> {
     Ok(false)
 }
 
+/// sRGB's own white point and primaries, as PDF wants them.
+///
+/// A file that says `sRGB` and nothing else is saying exactly this, so it is
+/// written out rather than approximated or dropped.
+const SRGB_WHITE: [f64; 3] = [0.9505, 1.0, 1.089];
+const SRGB_MATRIX: [f64; 9] = [
+    0.4124, 0.2126, 0.0193, 0.3576, 0.7152, 0.1192, 0.1805, 0.0722, 0.9505,
+];
+const SRGB_GAMMA: [f64; 3] = [2.2, 2.2, 2.2];
+
+#[derive(Default)]
+struct PngColor {
+    /// `iCCP`: the file's own profile, still deflated.
+    icc: Option<Vec<u8>>,
+    /// `sRGB`: the file says it is sRGB, whatever else it carries.
+    srgb: bool,
+    /// `gAMA`: the encoding gamma, in hundred-thousandths.
+    gama: Option<u32>,
+    /// `cHRM`: white point and primaries, in hundred-thousandths.
+    chrm: Option<[u32; 8]>,
+}
+
 #[derive(Default)]
 struct PngChunks {
     header: Option<[u8; 13]>,
@@ -341,6 +481,121 @@ struct PngChunks {
     compressed: Vec<u8>,
     saw_data: bool,
     saw_end: bool,
+    color: PngColor,
+    orientation: CanvasImageOrientation,
+}
+
+impl PngColor {
+    /// What the chunks add up to: the file's own profile if it embeds one,
+    /// else the calibration it describes in pieces, else nothing, which means
+    /// device colour, as before.
+    ///
+    /// `grey` decides whether the answer can carry primaries at all: PDF's
+    /// `/CalGray` has a white point and a gamma and no matrix.
+    fn profile(&self, grey: bool) -> Result<Option<CanvasImageProfile>> {
+        if let Some(deflated) = &self.icc {
+            // 16 MiB is far beyond any real profile and well short of a
+            // decompression bomb.
+            let profile =
+                inflate_zlib_strict_limited(deflated, 16 * 1024 * 1024).map_err(|_| {
+                    CoreError::Decode("PNG iCCP profile could not be decompressed".to_string())
+                })?;
+            if profile.len() < 132 {
+                return Err(CoreError::Decode(
+                    "PNG carries an ICC colour profile too short to be one".to_string(),
+                ));
+            }
+            return Ok(Some(CanvasImageProfile::Icc(Arc::from(profile))));
+        }
+        if self.srgb {
+            return Ok(Some(CanvasImageProfile::Calibrated {
+                gamma: SRGB_GAMMA,
+                white: SRGB_WHITE,
+                matrix: (!grey).then_some(SRGB_MATRIX),
+            }));
+        }
+        if self.gama.is_none() && self.chrm.is_none() {
+            return Ok(None);
+        }
+        // PNG stores the *encoding* exponent; PDF wants the decoding one.
+        let gamma = match self.gama {
+            Some(value) if value > 0 => 100_000.0 / f64::from(value),
+            _ => 2.2,
+        };
+        let (white, matrix) = match self.chrm {
+            Some(values) => {
+                let at = |index: usize| f64::from(values[index]) / 100_000.0;
+                let white = xyz_of(at(0), at(1));
+                let matrix = (!grey)
+                    .then(|| rgb_matrix(white, [(at(2), at(3)), (at(4), at(5)), (at(6), at(7))]))
+                    .transpose()?;
+                (white, matrix)
+            }
+            None => (SRGB_WHITE, (!grey).then_some(SRGB_MATRIX)),
+        };
+        Ok(Some(CanvasImageProfile::Calibrated {
+            gamma: [gamma, gamma, gamma],
+            white,
+            matrix,
+        }))
+    }
+}
+
+/// A chromaticity as CIE XYZ, normalised so Y is one.
+fn xyz_of(x: f64, y: f64) -> [f64; 3] {
+    if y.abs() < 1e-9 {
+        return SRGB_WHITE;
+    }
+    [x / y, 1.0, (1.0 - x - y) / y]
+}
+
+/// The `/Matrix` a `/CalRGB` needs: each primary's CIE XYZ, scaled so that
+/// full red, green and blue together come to the white point.
+///
+/// This is the standard derivation: the primaries as columns, solved against
+/// the white point, not an approximation of it.
+fn rgb_matrix(white: [f64; 3], primaries: [(f64, f64); 3]) -> Result<[f64; 9]> {
+    let columns: Vec<[f64; 3]> = primaries.iter().map(|(x, y)| xyz_of(*x, *y)).collect();
+    let m = [
+        [columns[0][0], columns[1][0], columns[2][0]],
+        [columns[0][1], columns[1][1], columns[2][1]],
+        [columns[0][2], columns[1][2], columns[2][2]],
+    ];
+    let determinant = m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1])
+        - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
+        + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
+    if determinant.abs() < 1e-12 {
+        return Err(CoreError::Decode(
+            "PNG cHRM primaries do not describe a colour space".to_string(),
+        ));
+    }
+    let cofactor = |row: usize, column: usize| {
+        let rows: Vec<usize> = (0..3).filter(|value| *value != row).collect();
+        let columns: Vec<usize> = (0..3).filter(|value| *value != column).collect();
+        let minor = m[rows[0]][columns[0]] * m[rows[1]][columns[1]]
+            - m[rows[0]][columns[1]] * m[rows[1]][columns[0]];
+        if (row + column).is_multiple_of(2) {
+            minor
+        } else {
+            -minor
+        }
+    };
+    // The inverse is the transposed cofactors over the determinant, and the
+    // scale factors are that inverse applied to the white point.
+    let scale: Vec<f64> = (0..3)
+        .map(|row| {
+            (0..3)
+                .map(|column| cofactor(column, row) / determinant * white[column])
+                .sum::<f64>()
+        })
+        .collect();
+    let mut out = [0.0f64; 9];
+    for (index, column) in columns.iter().enumerate() {
+        for axis in 0..3 {
+            out[index * 3 + axis] = column[axis] * scale[index];
+        }
+    }
+    Ok(out)
 }
 
 fn decode_png(bytes: &[u8]) -> Result<CanvasImage> {
@@ -463,6 +718,10 @@ fn decode_png(bytes: &[u8]) -> Result<CanvasImage> {
         data: Arc::from(data),
         alpha,
         invert_components: false,
+        profile: chunks
+            .color
+            .profile(color_space == CanvasImageColorSpace::Gray)?,
+        orientation: chunks.orientation,
     })
 }
 
@@ -517,12 +776,13 @@ fn parse_png_chunks(bytes: &[u8]) -> Result<PngChunks> {
             }
             b"IEND" => {
                 if !data.is_empty() {
-                    return Err(CoreError::Decode(
-                        "PNG IEND chunk is not empty".to_string(),
-                    ));
+                    return Err(CoreError::Decode("PNG IEND chunk is not empty".to_string()));
                 }
                 out.saw_end = true;
-                if bytes[crc_end..].iter().any(|byte| !byte.is_ascii_whitespace()) {
+                if bytes[crc_end..]
+                    .iter()
+                    .any(|byte| !byte.is_ascii_whitespace())
+                {
                     return Err(CoreError::Decode(
                         "PNG contains non-whitespace bytes after IEND".to_string(),
                     ));
@@ -535,10 +795,44 @@ fn parse_png_chunks(bytes: &[u8]) -> Result<PngChunks> {
                         .to_string(),
                 ))
             }
-            b"iCCP" | b"sRGB" | b"gAMA" | b"cHRM" | b"eXIf" | b"cICP"
-            | b"mDCV" | b"cLLI" => {
+            // Colour and orientation are kept, not dropped: see
+            // `CanvasImageProfile`. Anything here that cannot be expressed in
+            // PDF still refuses rather than changing the picture silently.
+            b"iCCP" => {
+                // A null-terminated name, one compression byte, then the
+                // deflated profile.
+                let start = data
+                    .iter()
+                    .position(|byte| *byte == 0)
+                    .map(|at| at + 2)
+                    .unwrap_or(data.len());
+                if data.get(start.wrapping_sub(1)) != Some(&0) {
+                    return Err(CoreError::UnsupportedFormat(
+                        "PNG iCCP uses a compression method this build cannot read".to_string(),
+                    ));
+                }
+                out.color.icc = Some(data[start.min(data.len())..].to_vec());
+            }
+            b"sRGB" => out.color.srgb = true,
+            b"gAMA" => out.color.gama = Some(read_be_u32(data, 0)?),
+            b"cHRM" => {
+                if data.len() < 32 {
+                    return Err(CoreError::Decode("PNG cHRM chunk is truncated".to_string()));
+                }
+                let mut values = [0u32; 8];
+                for (index, value) in values.iter_mut().enumerate() {
+                    *value = read_be_u32(data, index * 4)?;
+                }
+                out.color.chrm = Some(values);
+            }
+            b"eXIf" => {
+                if let Some(orientation) = exif_orientation_in(data)? {
+                    out.orientation = CanvasImageOrientation(orientation);
+                }
+            }
+            b"cICP" | b"mDCV" | b"cLLI" => {
                 return Err(CoreError::UnsupportedFormat(format!(
-                    "PNG uses {} colour or orientation metadata that PDF canvas insertion cannot preserve faithfully yet",
+                    "PNG uses {} high-dynamic-range metadata that PDF cannot carry",
                     String::from_utf8_lossy(&kind)
                 )))
             }
@@ -796,7 +1090,7 @@ fn image_too_large() -> CoreError {
 /// Separate from [`preview_bytes`], which serves images Titan itself inserted
 /// and still holds decoded. Anything already in the document has to be read
 /// back out of its stream, because the canvas keeps geometry rather than
-/// pixels — holding every image of every open PDF in memory to serve the
+/// pixels: holding every image of every open PDF in memory to serve the
 /// occasional thumbnail is the wrong trade.
 pub(crate) fn xobject_preview_bytes(
     dict: &Dictionary,
@@ -920,6 +1214,8 @@ fn xobject_picture(
         data: Arc::from(deflate(&decoded.data)?),
         alpha: None,
         invert_components: false,
+        profile: None,
+        orientation: CanvasImageOrientation::UPRIGHT,
     };
     Ok(XObjectPicture::Samples(image))
 }
@@ -986,7 +1282,7 @@ fn jpeg_rgb(data: &[u8]) -> Result<(u32, u32, Vec<u8>)> {
 /// The embedded image, in bytes a UI can hand straight to an image decoder.
 ///
 /// Returns the format name and the bytes. A DCT image is already a JPEG, so
-/// its own bytes are returned untouched — re-encoding a photograph to show a
+/// its own bytes are returned untouched: re-encoding a photograph to show a
 /// thumbnail of it would cost time and quality for nothing. Anything stored as
 /// Flate samples is expanded and written as a PNG, which is the only lossless
 /// container both platforms decode natively.
@@ -1172,10 +1468,91 @@ mod tests {
     }
 
     #[test]
-    fn png_colour_metadata_is_refused_instead_of_silently_discarded() {
-        let error = decode_canvas_image(&rgba_png_with_metadata(b"sRGB", &[0]))
-            .expect_err("profile-dependent colour must refuse");
-        assert!(error.to_string().contains("cannot preserve faithfully"));
+    fn png_colour_metadata_is_kept_rather_than_refused_or_discarded() {
+        // A screenshot carries `sRGB` and almost nothing else. Refusing it
+        // turned most real pictures away; dropping it drew them flat and cool.
+        let image = decode_canvas_image(&rgba_png_with_metadata(b"sRGB", &[0]))
+            .expect("a picture that names its colour space is insertable");
+        match image.profile {
+            Some(CanvasImageProfile::Calibrated {
+                gamma,
+                white,
+                matrix,
+            }) => {
+                assert_eq!(gamma, SRGB_GAMMA);
+                assert_eq!(white, SRGB_WHITE);
+                assert_eq!(matrix, Some(SRGB_MATRIX));
+            }
+            other => panic!("sRGB must come through as calibrated colour: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn png_gamma_is_turned_the_way_pdf_reads_it() {
+        // PNG stores the encoding exponent (1/2.2 here); PDF wants 2.2.
+        let png = rgba_png_with_metadata(b"gAMA", &45455u32.to_be_bytes());
+        let image = decode_canvas_image(&png).expect("gAMA is insertable");
+        let Some(CanvasImageProfile::Calibrated { gamma, .. }) = image.profile else {
+            panic!("gAMA must come through as calibrated colour");
+        };
+        assert!((gamma[0] - 2.2).abs() < 0.01, "{gamma:?}");
+    }
+
+    #[test]
+    fn png_primaries_become_the_matrix_pdf_asks_for() {
+        // sRGB's own primaries and white point, in PNG's hundred-thousandths.
+        let values: [u32; 8] = [31270, 32900, 64000, 33000, 30000, 60000, 15000, 6000];
+        let mut data = Vec::new();
+        for value in values {
+            data.extend_from_slice(&value.to_be_bytes());
+        }
+        let image = decode_canvas_image(&rgba_png_with_metadata(b"cHRM", &data))
+            .expect("cHRM is insertable");
+        let Some(CanvasImageProfile::Calibrated { matrix, white, .. }) = image.profile else {
+            panic!("cHRM must come through as calibrated colour");
+        };
+        let matrix = matrix.expect("colour primaries give a matrix");
+        // The three primaries scaled by the solved factors must add back up to
+        // the white point, which is what makes the matrix the right one.
+        for axis in 0..3 {
+            let summed: f64 = (0..3).map(|primary| matrix[primary * 3 + axis]).sum();
+            assert!(
+                (summed - white[axis]).abs() < 1e-6,
+                "axis {axis}: {summed} against {}",
+                white[axis]
+            );
+        }
+    }
+
+    #[test]
+    fn a_png_saying_nothing_about_colour_stays_device_colour() {
+        let image = decode_canvas_image(&rgba_png()).expect("a plain PNG is insertable");
+        assert_eq!(image.profile, None);
+        assert_eq!(image.orientation, CanvasImageOrientation::UPRIGHT);
+    }
+
+    #[test]
+    fn a_picture_still_refuses_what_pdf_cannot_carry() {
+        // High-dynamic-range metadata has no PDF equivalent, so it refuses
+        // rather than being dropped and drawn wrongly.
+        let error = decode_canvas_image(&rgba_png_with_metadata(b"cICP", &[9, 16, 0, 1]))
+            .expect_err("HDR metadata must refuse");
+        assert!(error.to_string().contains("high-dynamic-range"), "{error}");
+    }
+
+    #[test]
+    fn an_orientation_turns_a_picture_without_touching_its_pixels() {
+        // Orientation 6 is a quarter turn: the picture's width and height swap
+        // and the matrix maps the unit square through that turn.
+        let sideways = CanvasImageOrientation(6);
+        assert!(!sideways.is_upright());
+        assert!(sideways.turns_sideways());
+        assert_eq!(sideways.matrix(), [0.0, 1.0, -1.0, 0.0, 1.0, 0.0]);
+        assert_eq!(
+            CanvasImageOrientation::UPRIGHT.matrix(),
+            [1.0, 0.0, 0.0, 1.0, 0.0, 0.0]
+        );
+        assert!(!CanvasImageOrientation(2).turns_sideways());
     }
 
     #[test]

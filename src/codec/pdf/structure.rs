@@ -859,7 +859,7 @@ fn read_layers(document: &PdfDocument) -> Result<Vec<LayerSource>> {
 /// come from the position of the group in `/OCProperties/OCGs`. That shared id
 /// space is the point: a render payload built from this joins directly to the
 /// layer list a UI already shows. `PdfLayerMembership::content_ids` cannot do
-/// that job — those are structure-editor session ids and do not address a
+/// that job: those are structure-editor session ids and do not address a
 /// canvas element.
 ///
 /// A document whose `/OCProperties` does not parse yields an empty map rather

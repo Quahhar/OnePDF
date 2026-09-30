@@ -9,8 +9,8 @@
 //!
 //! cosmic-text reports each glyph's cluster as a byte range *within its logical
 //! line*. Titan addresses documents in UTF-16 code units from the start of the
-//! document. Three separate conversions are therefore needed — line-relative to
-//! document-relative, and bytes to UTF-16 — and getting any of them wrong moves
+//! document. Three separate conversions are therefore needed: line-relative to
+//! document-relative, and bytes to UTF-16, and getting any of them wrong moves
 //! the caret silently, only on documents containing non-ASCII text.
 //!
 //! [`PreparedText`] therefore tracks cosmic-text's own line splitting rather
@@ -113,7 +113,7 @@ impl TextAlign {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum WrapMode {
-    /// No wrapping — lines run past the layout width. What a spreadsheet cell
+    /// No wrapping: lines run past the layout width. What a spreadsheet cell
     /// or a `nowrap` run needs.
     None,
     /// Break at word boundaries, falling back to mid-word only when a single
@@ -304,7 +304,7 @@ fn color_to_rgba(color: Color) -> u32 {
 }
 
 /// True when no font can draw anything, so callers can bail before cosmic-text
-/// panics with "no default font found" on an empty database — a panic there
+/// panics with "no default font found" on an empty database: a panic there
 /// would unwind across the FFI boundary and take the app down.
 fn no_fonts(fonts: &FontStack, options: &LayoutOptions) -> Option<DisplayList> {
     (fonts.face_count() == 0).then(|| DisplayList {
@@ -348,7 +348,7 @@ pub fn layout_text(
 
 /// Lay out a run of differently styled spans as one continuous block.
 ///
-/// Wrapping and bidi are resolved across the *whole* block, not per span —
+/// Wrapping and bidi are resolved across the *whole* block, not per span ,
 /// which is the point: a bold word mid-sentence must not force a line break,
 /// and offsets must stay continuous across the span boundary.
 pub fn layout_rich_text(
@@ -464,6 +464,7 @@ fn build_display_list(
                         && last.rtl == rtl
                         && last.color == color
                         && last.weight == weight
+                        && last.italic == style.italic
                         && last.underline == style.underline
                         && last.underline_color == style.underline_color
                         && last.strike == style.strike
@@ -484,6 +485,7 @@ fn build_display_list(
                     rtl,
                     color,
                     weight,
+                    italic: style.italic,
                     underline: style.underline,
                     underline_color: style.underline_color,
                     strike: style.strike,

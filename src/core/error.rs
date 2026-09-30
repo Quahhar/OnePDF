@@ -20,7 +20,7 @@ pub enum CoreError {
     #[error("range start {start} is after its end {end}")]
     InvertedRange { start: usize, end: usize },
 
-    #[error("no line {line} — the document has {count}")]
+    #[error("no line {line}: the document has {count}")]
     NoSuchLine { line: usize, count: usize },
 
     #[error("invalid search pattern: {0}")]

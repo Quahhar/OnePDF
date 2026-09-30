@@ -9,15 +9,15 @@
 //! tree to walk and no text to read until several layers have been peeled off.
 //!
 //! This module is the bottom layer: the eight object types (§7.3 of the spec)
-//! and a parser for them. Everything above — the xref table, page tree, content
-//! streams, text extraction — builds on this.
+//! and a parser for them. Everything above: the xref table, page tree, content
+//! streams, text extraction: builds on this.
 //!
 //! # Strings are bytes
 //!
 //! A PDF string is a *byte* string. What those bytes mean depends on the font
 //! that draws them, which may map them through an arbitrary encoding. Decoding
 //! them to text at parse time would be a guess, and a wrong one for any
-//! subsetted or CID font — so [`Object::String`] keeps the bytes, and the
+//! subsetted or CID font, so [`Object::String`] keeps the bytes, and the
 //! decision is deferred to the text layer where the font is known.
 
 use std::fmt;
@@ -53,7 +53,7 @@ pub enum Object {
     Array(Vec<Object>),
     Dictionary(Dictionary),
     Stream(Stream),
-    /// `12 0 R` — an indirect reference, resolved through the xref table.
+    /// `12 0 R`: an indirect reference, resolved through the xref table.
     Reference(ObjectId),
 }
 
@@ -126,8 +126,8 @@ impl Object {
 
 /// A PDF dictionary.
 ///
-/// Backed by a `Vec` rather than a map because dictionaries are tiny — a page
-/// dictionary has a handful of keys — and because insertion order is worth
+/// Backed by a `Vec` rather than a map because dictionaries are tiny: a page
+/// dictionary has a handful of keys, and because insertion order is worth
 /// keeping for anything that later writes objects back out. Linear lookup on
 /// five entries beats hashing them.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -288,7 +288,7 @@ pub struct Lexer<'a> {
 /// descending into them.
 ///
 /// `[[[[[…` a hundred thousand deep is a well-formed PDF fragment, and reading
-/// it recursively overflows the stack — an abort, which no `catch_unwind` at
+/// it recursively overflows the stack: an abort, which no `catch_unwind` at
 /// the codec boundary can turn back into an error message. Past this depth the
 /// opening bracket is still consumed, so the reader keeps making progress, but
 /// the value it stands for becomes [`Object::Null`] rather than another frame.
@@ -633,7 +633,7 @@ impl<'a> Lexer<'a> {
     /// Read an array's elements, reporting where each one sat in the source.
     ///
     /// The `[` must already be consumed. Callers that need to rewrite an
-    /// element in place — a `TJ` array's strings — need the spans, and parsing
+    /// element in place, a `TJ` array's strings, need the spans, and parsing
     /// the array as one token throws them away.
     pub fn read_array_spanned(&mut self) -> Vec<(Object, (usize, usize))> {
         let mut out = Vec::new();
@@ -821,7 +821,7 @@ fn hex_value(byte: u8) -> Option<u8> {
 
 /// Serialise an object back to PDF syntax.
 ///
-/// Only needed for objects an edit *replaces* — a rewritten page dictionary,
+/// Only needed for objects an edit *replaces*: a rewritten page dictionary,
 /// a new content stream. Everything else in the file is copied byte for byte,
 /// which is what keeps an edit from disturbing anything it did not touch.
 pub fn write_object(object: &Object, out: &mut Vec<u8>) {
@@ -884,9 +884,9 @@ pub fn write_object(object: &Object, out: &mut Vec<u8>) {
 /// real with no fractional part, and the writer above trims `278.0` to `278`,
 /// so an object written to the file and parsed back is `Integer` where it was
 /// built as `Real`. Anything comparing a freshly built object against one read
-/// out of the file — which is how an incremental edit recognises a resource it
+/// out of the file, which is how an incremental edit recognises a resource it
 /// installed on an *earlier* save, rather than installing a second identical
-/// copy — has to compare by meaning.
+/// copy: has to compare by meaning.
 ///
 /// Key order is not meaningful in a dictionary either, so that is compared by
 /// key rather than position.
@@ -947,7 +947,7 @@ pub fn write_literal_string(bytes: &[u8], out: &mut Vec<u8>) {
 }
 
 impl fmt::Display for Object {
-    /// A compact rendering, for error messages and debugging — not a writer.
+    /// A compact rendering, for error messages and debugging, not a writer.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Object::Null => write!(f, "null"),

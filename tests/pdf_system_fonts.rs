@@ -40,7 +40,15 @@ fn a_document_draws_with_the_devices_fonts_without_registering_any() {
         height: 24.0,
     };
     document
-        .add_pdf_canvas_text(0, bounds, "\u{4E2D}\u{6587}".to_string(), None, 18.0, 0.0)
+        .add_pdf_canvas_text(
+            0,
+            bounds,
+            "\u{4E2D}\u{6587}".to_string(),
+            None,
+            18.0,
+            0.0,
+            None,
+        )
         .expect("the device has a font for it");
     let saved = document.encode().expect("save");
 

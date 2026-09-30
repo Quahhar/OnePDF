@@ -1,13 +1,13 @@
 //! Retype every amount on a real document with text its own fonts and the
-//! standard PDF fonts may not have — a currency sign, a name in another
-//! alphabet, a line in another script — and check it all comes back.
+//! standard PDF fonts may not have: a currency sign, a name in another
+//! alphabet, a line in another script, and check it all comes back.
 //!
 //! For every block holding a digit: insert the given text in front of its
 //! first number, save, reopen, and count how many blocks read back with it.
 //! Each page is drawn before and after so the result can be looked at.
 //!
 //! The fonts are the ones the engine would use on a phone: any font files
-//! given with `--font`, then — with `--android-fonts <dir>` — the faces an
+//! given with `--font`, then, with `--android-fonts <dir>`, the faces an
 //! Android font configuration in that directory lists, in its order. Nothing
 //! here names a character or a font.
 //!

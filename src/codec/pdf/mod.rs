@@ -1,12 +1,12 @@
-//! PDF — a fixed-layout page description, not a document model.
+//! PDF: a fixed-layout page description, not a document model.
 //!
 //! # Why PDF gets its own layer rather than a crate
 //!
 //! The same reason the OOXML package layer is Titan's own: a crate that parses
 //! a PDF into its model and re-serialises from that model can only write back
 //! what the model represents. A PDF is full of things Titan will never
-//! model — annotations, form fields, embedded files, colour profiles, digital
-//! signatures — and losing any of them on save destroys the user's document.
+//! model: annotations, form fields, embedded files, colour profiles, digital
+//! signatures, and losing any of them on save destroys the user's document.
 //!
 //! # The layers
 //!
@@ -37,6 +37,7 @@
 pub mod annot;
 pub(crate) mod bidi;
 pub mod blocks;
+pub mod compose;
 pub mod canvas;
 pub mod content;
 pub mod crypt;
@@ -44,13 +45,17 @@ pub mod document;
 pub mod edit;
 pub mod embed;
 pub mod export;
+pub mod face;
 pub mod filter;
 pub mod flatten;
 pub mod font;
 pub mod fontset;
 pub mod forms;
-mod image;
+pub(crate) mod image;
+pub mod identity;
 pub mod image_document;
+pub mod library;
+pub mod metadata;
 pub mod navigation;
 pub mod object;
 pub mod optimize;
@@ -61,9 +66,11 @@ pub(crate) mod reach;
 pub mod redact;
 pub(crate) mod reflow;
 pub mod security;
+pub mod sign;
 pub(crate) mod shape;
 pub mod standard;
 pub mod structure;
+pub(crate) mod tagged_pages;
 pub mod text;
 pub mod writer;
 
@@ -79,8 +86,8 @@ pub use text::{extract_page_text, PageText, TextItem};
 
 /// The catalogue key that marks a PDF as one Titan wrote.
 ///
-/// A private key is legal — the spec reserves nothing in the second-class
-/// namespace — and it is the only reliable signal. `/Producer` is copied
+/// A private key is legal: the spec reserves nothing in the second-class
+/// namespace, and it is the only reliable signal. `/Producer` is copied
 /// verbatim by many tools, so a file that merely *claims* to be from Titan may
 /// have been rewritten by something else since, and regenerating it from text
 /// would then delete whatever that tool added.
@@ -93,7 +100,7 @@ const ORIGINAL: &str = "pdf:original";
 ///
 /// Kept in residue so an incremental save can append to the file it started
 /// with. Reading it back is also how anything that needs the *file* rather
-/// than Titan's model of it — extracting an embedded image, for instance —
+/// than Titan's model of it: extracting an embedded image, for instance:
 /// gets there without holding a second copy in memory.
 pub fn original_bytes(residue: &Residue) -> Option<&[u8]> {
     residue
@@ -191,7 +198,7 @@ pub(crate) fn decode_with_password(bytes: &[u8], password: &str) -> Result<Decod
 /// Whether these bytes are a PDF Titan authored.
 ///
 /// Such a file is plain text on a page and fully modelled, so a save
-/// regenerates it whole — which is what lets lines be added and removed, and
+/// regenerates it whole, which is what lets lines be added and removed, and
 /// what lets the text be re-drawn through a different font. Anything else is
 /// patched append-only and must never be regenerated.
 pub fn is_titan_authored(bytes: &[u8]) -> bool {
@@ -279,7 +286,7 @@ impl Codec for PdfCodec {
 
         if summary.editable {
             // A document Titan wrote is plain text on a page and fully
-            // modelled, so it is regenerated rather than patched — which is
+            // modelled, so it is regenerated rather than patched, which is
             // what lets lines be added and removed in one.
             return writer::write_text_pdf(text);
         }

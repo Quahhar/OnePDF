@@ -1,9 +1,9 @@
 //! Replay edits to recognised words on a scanned page, the way the phone makes
 //! them, and draw the result.
 //!
-//! Recognition on a phone is ML Kit; here it is supplied as a file of words — one
+//! Recognition on a phone is ML Kit; here it is supplied as a file of words: one
 //! row per word: line number, text, and the word's box in pixels of an image of
-//! the page — so the same page and the same words can be edited again on this
+//! the page, so the same page and the same words can be edited again on this
 //! machine, and the engine's part of a bug on the phone looked at directly.
 //!
 //! Each edit is `find=>replace`: the first block whose text contains `find` has

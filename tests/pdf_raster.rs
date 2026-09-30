@@ -1,4 +1,4 @@
-//! Drawing PDF pages to pixels — roadmap item K1.
+//! Drawing PDF pages to pixels: roadmap item K1.
 
 use one_pdf::codec::pdf::raster::{
     page_count, render_page, render_page_region, to_png, PdfRenderRegion,
@@ -48,7 +48,7 @@ fn the_scale_changes_the_size_and_keeps_the_shape() {
 
 #[test]
 fn a_tile_holds_exactly_the_pixels_the_whole_page_has_there() {
-    // K1. A tile is only useful if it is the *same* picture, offset — an
+    // K1. A tile is only useful if it is the *same* picture, offset: an
     // implementation that rendered the page's top-left corner every time would
     // look plausible in isolation and tile a document wrongly.
     let bytes = fixture("titan-sample.pdf");
@@ -128,7 +128,7 @@ fn the_awkward_fixtures_all_render() {
     // Every one of these is in the tree because it broke something. A renderer
     // that handles the easy files and not these is not usable on real
     // documents. The two marked below are exactly where the other candidate
-    // library failed — see `AGENTS.md` §4b.
+    // library failed: see `AGENTS.md` §4b.
     for name in [
         "titan-inherit.pdf",   // /Resources inherited, plus a null and a dangling one
         "titan-sample.pdf",    // an inline image whose data contains `EI`
@@ -188,5 +188,70 @@ fn a_rendered_page_encodes_as_a_readable_png() {
     assert!(
         png.ends_with(b"IEND\xae\x42\x60\x82"),
         "the file does not end with a well-formed IEND chunk"
+    );
+}
+
+#[test]
+fn a_pattern_meant_to_be_painted_once_is_drawn_once_without_a_giant_tile() {
+    // mPDF fills a header with a tiling pattern it means to paint once, and
+    // says so with `/XStep 99999 /YStep 99999`. The renderer made the tile's
+    // cell as big as the step allowed, 65535 pixels a side: a 17 GB allocation
+    // that aborted the process on the first page of a real report.
+    let objects = [
+        "<< /Type /Catalog /Pages 2 0 R >>".to_string(),
+        "<< /Type /Pages /Count 1 /Kids [3 0 R] >>".to_string(),
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Contents 4 0 R \
+         /Resources << /Pattern << /P1 5 0 R >> >> >>"
+            .to_string(),
+        {
+            let data = "/Pattern cs /P1 scn 0 0 200 200 re f";
+            format!("<< /Length {} >>\nstream\n{data}\nendstream", data.len())
+        },
+        {
+            let data = "0 0 1 rg 0 0 40 40 re f";
+            format!(
+                "<< /Type /Pattern /PatternType 1 /PaintType 1 /TilingType 2 \
+                 /BBox [0 0 40 40] /XStep 99999 /YStep 99999 /Matrix [1 0 0 1 20 20] \
+                 /Resources << >> /Length {} >>\nstream\n{data}\nendstream",
+                data.len()
+            )
+        },
+    ];
+    let mut pdf = b"%PDF-1.7\n".to_vec();
+    let mut offsets = Vec::new();
+    for (index, body) in objects.iter().enumerate() {
+        offsets.push(pdf.len());
+        pdf.extend_from_slice(format!("{} 0 obj\n{body}\nendobj\n", index + 1).as_bytes());
+    }
+    let xref = pdf.len();
+    pdf.extend_from_slice(
+        format!("xref\n0 {}\n0000000000 65535 f \n", objects.len() + 1).as_bytes(),
+    );
+    for offset in offsets {
+        pdf.extend_from_slice(format!("{offset:010} 00000 n \n").as_bytes());
+    }
+    pdf.extend_from_slice(
+        format!(
+            "trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n",
+            objects.len() + 1
+        )
+        .as_bytes(),
+    );
+
+    let page = render_page(&pdf, 0, 2.0).expect("render");
+    let blue = |x: usize, y: usize| {
+        let at = (y * page.width as usize + x) * 4;
+        let pixel = &page.pixels[at..at + 3];
+        pixel[2] > 200 && pixel[0] < 60 && pixel[1] < 60
+    };
+    // The tile, once: 40 points square, 20 in from the bottom-left corner.
+    assert!(blue(80, 320), "the tile is not where the pattern puts it");
+    let painted = (0..page.height as usize)
+        .flat_map(|y| (0..page.width as usize).map(move |x| (x, y)))
+        .filter(|&(x, y)| blue(x, y))
+        .count();
+    assert!(
+        (5_900..=6_900).contains(&painted),
+        "one 80-pixel tile covers 6400 pixels; {painted} are blue"
     );
 }

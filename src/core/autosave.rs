@@ -6,7 +6,7 @@
 //!
 //! # Where the line between this and the host is, and why it is there
 //!
-//! **Rust never touches the filesystem.** That is not an omission — an Android
+//! **Rust never touches the filesystem.** That is not an omission: an Android
 //! `Uri` obtained through the system picker cannot be held here, so the host
 //! reads and writes every byte and passes them across the bridge. Every part of
 //! this file respects that: it decides *what* to write and *when*, produces the
@@ -22,8 +22,8 @@
 //! * **A crash.** The process dies with unsaved work in memory. The answer is a
 //!   periodic snapshot and, on the next launch, an offer to recover it. The
 //!   snapshot is a *complete document*, so recovery is an ordinary open.
-//! * **A file that moved under you.** Something else — Dropbox, a colleague, a
-//!   second window — rewrote the file while it was open here. Saving over it
+//! * **A file that moved under you.** Something else: Dropbox, a colleague, a
+//!   second window: rewrote the file while it was open here. Saving over it
 //!   silently destroys their work, which is the same afternoon lost, just
 //!   somebody else's. The answer is to notice and refuse.
 //!
@@ -33,8 +33,8 @@
 //! here; the undo stack is not, and that is a measured decision rather than an
 //! oversight.
 //!
-//! A grid edit pushes `Change::Structure(Box<Workbook>)` — a **complete clone of
-//! the workbook** — because that is what makes undo of a structural change
+//! A grid edit pushes `Change::Structure(Box<Workbook>)`: a **complete clone of
+//! the workbook**, because that is what makes undo of a structural change
 //! exact. The stack holds up to a few hundred of them. Snapshotting it would
 //! mean writing hundreds of copies of the document every thirty seconds, which
 //! for the 100 MB workbook `SHIP.md` task 16 asks about is tens of gigabytes of
@@ -43,8 +43,8 @@
 //! correct.
 //!
 //! Excel's own AutoRecover makes the same call: it recovers the document, not
-//! the undo history. Doing it properly means a *journal* — recording each
-//! operation rather than each resulting state — and that is a real piece of work
+//! the undo history. Doing it properly means a *journal*: recording each
+//! operation rather than each resulting state, and that is a real piece of work
 //! that belongs beside the operation log, not bolted onto a snapshot.
 //!
 //! So: recovery restores the work. It does not restore the ability to undo what
@@ -60,7 +60,7 @@ use crate::core::refusal::{Refusal, RefusalKind};
 /// Excel's default is ten minutes, Word's is ten, LibreOffice's is fifteen.
 /// Thirty seconds instead, because all three of those defaults were set when a
 /// snapshot meant a disk seek and this one is a memory copy and a write the
-/// host schedules — and because *"I lost ten minutes"* is still an answer
+/// host schedules, and because *"I lost ten minutes"* is still an answer
 /// nobody accepts.
 pub const DEFAULT_INTERVAL_SECONDS: u64 = 30;
 
@@ -149,8 +149,8 @@ impl Autosave {
     ///   mid-edit should not have the same bytes rewritten every thirty seconds
     ///   for an hour, which on a phone is a battery cost and on any device is a
     ///   pointless write cycle.
-    /// * **The interval has passed.** Encoding a large workbook is real work —
-    ///   `SHIP.md` task 16 measures it — and doing it per keystroke would make
+    /// * **The interval has passed.** Encoding a large workbook is real work ,
+    ///   `SHIP.md` task 16 measures it, and doing it per keystroke would make
     ///   typing stutter.
     pub fn due(&self, revision: u64, dirty: bool, now: u64) -> bool {
         if !dirty {
@@ -197,7 +197,7 @@ impl Autosave {
 /// choice and it is wrong in both directions: a sync client can rewrite a file
 /// with the same mtime, and a backup tool can touch one without changing a
 /// byte. Hashing what was opened costs one pass over bytes already in memory
-/// and answers the question actually being asked — *are these still the bytes I
+/// and answers the question actually being asked: *are these still the bytes I
 /// am editing a copy of?*
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SourceFingerprint {
@@ -216,7 +216,7 @@ impl SourceFingerprint {
 
 /// Whether the file on disk is still the one this document was opened from.
 ///
-/// `current` is what the host just read from the file, or its fingerprint —
+/// `current` is what the host just read from the file, or its fingerprint ,
 /// Rust cannot look for itself. `None` for a document with no file behind it
 /// (a new one, or bytes that arrived from a share sheet), which cannot conflict
 /// with anything.
@@ -231,7 +231,7 @@ pub fn source_conflict(
     Some(
         Refusal::new(
             RefusalKind::SourceChangedOnDisk,
-            "This file has changed since you opened it — something else has written to it. \
+            "This file has changed since you opened it: something else has written to it. \
              Saving now would replace those changes with yours. Save a copy instead, or \
              reopen to see what changed.",
         )

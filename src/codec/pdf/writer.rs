@@ -2,7 +2,7 @@
 //!
 //! # Scope, deliberately
 //!
-//! This writes the kind of PDF Titan *creates* — a plain, paginated text
+//! This writes the kind of PDF Titan *creates*: a plain, paginated text
 //! document. It is not a general PDF writer and cannot re-emit a file that came
 //! from somewhere else, which is exactly the point: rebuilding a foreign PDF
 //! from an extracted text model would throw away its graphics, its fonts, its
@@ -20,7 +20,7 @@
 //!   the encoding name and the CP1252 range 0x80–0x9F would come back wrong.
 //! * An **empty line is drawn as a single space**, so it produces a positioned
 //!   item. A line with nothing in it draws nothing, and a line that draws
-//!   nothing does not exist to a reader — blank lines would silently vanish.
+//!   nothing does not exist to a reader: blank lines would silently vanish.
 //!
 //! # What cannot be written is refused, not mangled
 //!
@@ -115,7 +115,7 @@ pub fn write_text_pdf_with_fonts(text: &str, fonts: &FontSet) -> Result<Vec<u8>>
 
 /// The largest object number a file with these pages will use.
 ///
-/// Each page is two objects — the page and its content stream — so the last one
+/// Each page is two objects, the page and its content stream, so the last one
 /// is the content stream of the last page. Sizing the xref one slot beyond this
 /// declares an object that is not in the file and points it at byte 0, which a
 /// strict reader treats as damage. That has happened here before.
@@ -185,7 +185,7 @@ fn write_embedded_pdf(lines: &[&str], font: &EmbeddedFont) -> Result<Vec<u8>> {
         .collect::<Result<_>>()?;
     // An empty line still has to draw something or it leaves no trace for a
     // reader to find. Under `Identity-H` a string holds glyph ids, not
-    // characters, so the blank is the font's own space glyph — fabricating one
+    // characters, so the blank is the font's own space glyph: fabricating one
     // would write `.notdef` and map it back to a space in `/ToUnicode`.
     //
     // Asked for only when a line is actually empty. A font is free to have no
@@ -215,7 +215,7 @@ fn write_embedded_pdf(lines: &[&str], font: &EmbeddedFont) -> Result<Vec<u8>> {
     let catalog = 1u32;
     let page_tree = 2u32;
     // The font's own objects come next, so their count does not have to be
-    // known here — `to_pdf_objects` allocates them and reports what it used.
+    // known here: `to_pdf_objects` allocates them and reports what it used.
     let mut next = 3u32;
     let (font_id, font_objects) = subset.to_pdf_objects(&mut next)?;
     let info = next;
@@ -482,7 +482,7 @@ fn content_stream(lines: &[Vec<u8>]) -> Vec<u8> {
 /// The same program, drawn through an `Identity-H` font.
 ///
 /// Strings are glyph ids, not characters, so an empty line cannot be a literal
-/// space — it is the space *glyph*, looked up in the font like any other.
+/// space: it is the space *glyph*, looked up in the font like any other.
 fn embedded_content_stream(lines: &[Vec<u8>]) -> Vec<u8> {
     let mut out = begin_text();
     for (index, line) in lines.iter().enumerate() {
@@ -613,7 +613,7 @@ impl PdfWriter {
     ///
     /// The table length is that plus one, for the free entry at 0. Every slot
     /// is emitted as an in-use xref entry, so one spare slot would declare an
-    /// object that is not in the file and point it at byte 0 — which a strict
+    /// object that is not in the file and point it at byte 0, which a strict
     /// reader treats as damage, and which once stopped Titan from editing its
     /// own files.
     pub(crate) fn new(highest: usize) -> Self {
@@ -666,7 +666,7 @@ impl PdfWriter {
 
         self.bytes
             .extend_from_slice(format!("xref\n0 {count}\n").as_bytes());
-        // Entries are exactly 20 bytes, including the two-byte terminator —
+        // Entries are exactly 20 bytes, including the two-byte terminator:
         // readers seek into this table by multiplication, so the padding is
         // load-bearing rather than cosmetic.
         self.bytes.extend_from_slice(b"0000000000 65535 f \n");

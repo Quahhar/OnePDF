@@ -65,8 +65,8 @@ class Pro {
 
   /// The question every gate asks.
   ///
-  /// [feature] does not change the answer today — a subscription is all or
-  /// nothing — but every call site naming what it is gating is what lets the
+  /// [feature] does not change the answer today: a subscription is all or
+  /// nothing, but every call site naming what it is gating is what lets the
   /// paywall open on the right feature, and what would make a per-feature rule
   /// a change in one place rather than thirty.
   static bool allows(ProFeature feature) => !selling || subscribed;

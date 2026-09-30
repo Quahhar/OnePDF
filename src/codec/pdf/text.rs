@@ -22,8 +22,8 @@
 //!
 //! and after drawing, `Tm` is pre-multiplied by a translation of the glyph's
 //! advance. Getting the multiplication order backwards produces text that is
-//! *almost* right — correct on an unscaled page, mirrored or misplaced on any
-//! other — which is why it is spelled out here.
+//! *almost* right: correct on an unscaled page, mirrored or misplaced on any
+//! other, which is why it is spelled out here.
 //!
 //! # Invisible text is the point, not a bug
 //!
@@ -36,7 +36,7 @@
 //!
 //! A `Do` on a Form XObject runs another content stream with its own resources
 //! and its own `/Matrix`. Plenty of producers wrap an entire page in one, so
-//! treating a Form as opaque would report a perfectly ordinary page as empty —
+//! treating a Form as opaque would report a perfectly ordinary page as empty ,
 //! and, worse, miss the image inside it and never route the page to OCR. The
 //! interpreter therefore recurses, and what it finds inside is positioned in
 //! page space like anything else.
@@ -53,8 +53,8 @@ use super::page::{page_content, Page};
 
 /// How deep a chain of Form XObjects is followed.
 ///
-/// Forms nest for real reasons — a page draws a header form that draws a logo
-/// form — but nothing legitimate goes far. The cap bounds the work a hostile
+/// Forms nest for real reasons: a page draws a header form that draws a logo
+/// form, but nothing legitimate goes far. The cap bounds the work a hostile
 /// file can demand even where the cycle guard alone would not close the path.
 const MAX_FORM_DEPTH: usize = 32;
 
@@ -89,7 +89,7 @@ impl SourceStream {
 ///
 /// The reason nested text is read-only is that one form can be drawn on several
 /// pages, so editing what is inside it would change every other use. That
-/// reason does not apply to a form drawn exactly once — and plenty of producers
+/// reason does not apply to a form drawn exactly once, and plenty of producers
 /// wrap an entire page in a single form, which would otherwise make the whole
 /// file uneditable. Counting is what tells the two apart.
 ///
@@ -154,7 +154,7 @@ fn count_form_uses(
         // count: the `Do` above has already been counted, so a form the cycle
         // re-enters is correctly seen as drawn more than once. A form that
         // merely sits *on* a cycle without being re-entered still counts one,
-        // which is right — it is drawn from one place.
+        // which is right: it is drawn from one place.
         if !active.insert(id) {
             continue;
         }
@@ -230,7 +230,7 @@ impl Matrix {
         )
     }
 
-    /// The scale this matrix applies to a vertical unit — the effective font
+    /// The scale this matrix applies to a vertical unit: the effective font
     /// size once the page transform is taken into account.
     pub fn vertical_scale(self) -> f64 {
         (self.c * self.c + self.d * self.d).sqrt()
@@ -240,7 +240,7 @@ impl Matrix {
     ///
     /// A line width is one number but the CTM can scale x and y differently,
     /// so there is no exactly right answer. PDF viewers use the square root of
-    /// the determinant — the scale that preserves area — which is exact for a
+    /// the determinant, the scale that preserves area, which is exact for a
     /// uniform matrix and the usual compromise otherwise.
     pub fn scale(self) -> f64 {
         (self.a * self.d - self.b * self.c).abs().sqrt()
@@ -274,17 +274,55 @@ pub struct TextItem {
     pub size: f64,
     /// The resource name of the font, e.g. `F1`.
     pub font: String,
+    /// The font's name across the whole document: see [`font_key`]. A
+    /// resource name alone means nothing outside its own stream: a page and
+    /// every form it draws each have an `F1`, and they are rarely one font.
+    /// `None` only when the font is not in the resources at all.
+    pub font_key: Option<String>,
     /// Render mode 3 or 7: drawn invisibly, which is how an OCR layer over a
     /// scanned page is stored.
     pub invisible: bool,
+    /// The text render mode, `Tr`: 0 fills the glyphs, 1 strokes their
+    /// outlines, 2 does both; 4–6 do the same and add them to the clip; 3 and
+    /// 7 draw nothing.
+    pub render_mode: i64,
+    /// The colour a stroking render mode outlines the glyphs in, as RGB. `None`
+    /// for a colour whose numbers are not RGB by themselves, as for
+    /// [`Self::fill`].
+    pub stroke: Option<[f64; 3]>,
+    /// The width of that outline, in the page's units.
+    pub line_width: f64,
+    /// How far `Ts` raises the run above the line it is set on, in the page's
+    /// units: positive up, negative down. A superscript is set this way.
+    pub rise: f64,
+    /// How much wider than tall the glyphs are drawn, against the font's own
+    /// proportions: `Tz`, and any text matrix that scales across more than up.
+    pub stretch: f64,
+    /// The extra space `Tc` puts after every glyph, and `Tw` after every
+    /// single-byte space, in the page's units along the baseline.
+    pub letter_spacing: f64,
+    pub space_spacing: f64,
+    /// How opaque the run's fill and stroke are, from the graphics state
+    /// (`ca` and `CA`), from 0 to 1.
+    pub fill_alpha: f64,
+    pub stroke_alpha: f64,
+    /// The run starts exactly at the origin of a space the page moved there ,
+    /// the corner of a text box a producer placed with its own transform, and
+    /// set its left-aligned lines against.
+    pub anchored: bool,
+    /// The tagged-document element the run is drawn as part of: the innermost
+    /// marked-content id around it, named with the page or form whose stream
+    /// numbers it (`"7 0 R#12"`). A paragraph a producer tagged is one element
+    /// however its lines sit beside other text, which geometry cannot tell.
+    pub structure: Option<String>,
     /// How far the glyphs lean, as the tangent of the slant.
     ///
     /// Not every italic in a PDF is an italic font. A producer with no italic
-    /// face — LibreOffice among them — draws upright glyphs through a sheared
+    /// face, LibreOffice among them, draws upright glyphs through a sheared
     /// text matrix instead, and a rewrite that reads only the font would set
     /// that sentence upright. Zero for ordinary text.
     pub skew: f64,
-    /// The colour the run is filled with, as RGB from 0 to 1 — read in the
+    /// The colour the run is filled with, as RGB from 0 to 1: read in the
     /// stream that drew it, so text inside a Form XObject has one too.
     ///
     /// `None` when it was set in a space whose numbers are not a colour by
@@ -295,13 +333,13 @@ pub struct TextItem {
     /// and which of that operation's string operands it was. Editing rewrites
     /// exactly those bytes and nothing else.
     ///
-    /// `None` means the run cannot be addressed at all — see [`Self::source_stream`].
+    /// `None` means the run cannot be addressed at all: see [`Self::source_stream`].
     pub source: Option<(usize, usize)>,
     /// Which stream `source` indexes into.
     ///
     /// `None` is the page's own content stream. `Some(id)` is a Form XObject
     /// **drawn exactly once in the document**, whose stream can be rewritten
-    /// without touching anything else — patching a form drawn in several places
+    /// without touching anything else: patching a form drawn in several places
     /// would change every other use, which is why the count decides this and
     /// not the fact of being nested.
     pub source_stream: Option<ObjectId>,
@@ -319,6 +357,47 @@ pub struct PageText {
     pub items: Vec<TextItem>,
     /// The page draws at least one image, so it may be a scan.
     pub has_images: bool,
+    /// Every font the items are drawn with, by [`TextItem::font_key`].
+    pub fonts: HashMap<String, Font>,
+}
+
+/// A font's name across the whole document.
+///
+/// `"12 0 R"` for a font that is an object of its own, which is almost every
+/// font, so the same font drawn from the page and from a form has one name.
+/// A font dictionary written straight into a resource dictionary has no object
+/// of its own, and is named by the object that owns those resources and its
+/// resource name there: `"7 0 R/F1"`.
+///
+/// `owner` is the page or form whose `/Resources` the name is looked up in;
+/// without one, a direct dictionary has no name that could find it again.
+pub fn font_key(
+    document: &PdfDocument,
+    resources: &Dictionary,
+    name: &str,
+    owner: Option<ObjectId>,
+) -> Option<String> {
+    let entry = document
+        .resolve_in(resources, "Font")
+        .and_then(Object::as_dict)?
+        .get(name)?;
+    match entry.as_reference() {
+        Some((number, generation)) => Some(format!("{number} {generation} R")),
+        None => owner.map(|(number, generation)| format!("{number} {generation} R/{name}")),
+    }
+}
+
+/// The object a [`font_key`] names, and the resource name inside it when the
+/// font is a dictionary written into that object's resources.
+pub fn parse_font_key(key: &str) -> Option<(ObjectId, Option<&str>)> {
+    let (reference, name) = match key.split_once('/') {
+        Some((reference, name)) => (reference, Some(name)),
+        None => (key, None),
+    };
+    let mut parts = reference.split(' ');
+    let number = parts.next()?.parse().ok()?;
+    let generation = parts.next()?.parse().ok()?;
+    (parts.next()? == "R" && parts.next().is_none()).then_some(((number, generation), name))
 }
 
 impl PageText {
@@ -413,7 +492,7 @@ pub fn lines(items: &[TextItem]) -> Vec<Vec<&TextItem>> {
     for item in &sorted[1..] {
         let previous = current[current.len() - 1];
         // Two runs are on the same line when their baselines are within a
-        // fraction of the font size — enough to absorb subscripts and the
+        // fraction of the font size: enough to absorb subscripts and the
         // rounding in a producer's coordinates, not enough to merge rows.
         let tolerance = (previous.size.max(item.size) * 0.3).max(0.75);
         if (previous.y - item.y).abs() <= tolerance {
@@ -487,6 +566,7 @@ fn build_line<'a>(line: Vec<&'a TextItem>) -> Line<'a> {
 struct State {
     ctm: Matrix,
     font: String,
+    font_key: Option<String>,
     size: f64,
     char_spacing: f64,
     word_spacing: f64,
@@ -496,13 +576,27 @@ struct State {
     rise: f64,
     render_mode: i64,
     /// The colour text is filled with, as RGB. `None` when it was set in a
-    /// space whose numbers are not a colour by themselves — a spot colour's
-    /// tint, an index into a palette, a pattern — so that nothing downstream
+    /// space whose numbers are not a colour by themselves: a spot colour's
+    /// tint, an index into a palette, a pattern, so that nothing downstream
     /// mistakes a tint of 1.0 for white.
     fill: Option<[f64; 3]>,
     /// How many numbers set a colour in the current fill space, when they are
     /// the colour.
     fill_components: Option<usize>,
+    /// The same two for stroking, which outlines glyphs in render modes 1, 2,
+    /// 5 and 6.
+    stroke: Option<[f64; 3]>,
+    stroke_components: Option<usize>,
+    /// `w`, in user space at the time it was set.
+    line_width: f64,
+    /// `ca` and `CA` from the last `gs` that set them.
+    fill_alpha: f64,
+    stroke_alpha: f64,
+    /// The tagged element around the text being shown: see
+    /// [`TextItem::structure`]. Set from the marked-content nesting just
+    /// before each string is shown, since `Q` restores a state that knows
+    /// nothing of it.
+    structure: Option<String>,
 }
 
 impl Default for State {
@@ -510,6 +604,7 @@ impl Default for State {
         State {
             ctm: Matrix::IDENTITY,
             font: String::new(),
+            font_key: None,
             size: 0.0,
             char_spacing: 0.0,
             word_spacing: 0.0,
@@ -517,17 +612,97 @@ impl Default for State {
             leading: 0.0,
             rise: 0.0,
             render_mode: 0,
-            // Every page starts in DeviceGray, filled black.
+            // Every page starts in DeviceGray, filled and stroked black, with
+            // lines one unit wide and nothing transparent.
             fill: Some([0.0; 3]),
             fill_components: Some(1),
+            stroke: Some([0.0; 3]),
+            stroke_components: Some(1),
+            line_width: 1.0,
+            fill_alpha: 1.0,
+            stroke_alpha: 1.0,
+            structure: None,
         }
     }
 }
 
+/// The innermost marked-content id around the current operation, named with
+/// the object whose stream numbers it.
+fn structure_of(marks: &[Option<i64>], owner: Option<ObjectId>) -> Option<String> {
+    let id = marks.iter().rev().flatten().next()?;
+    let (number, generation) = owner?;
+    Some(format!("{number} {generation} R#{id}"))
+}
+
+/// The `/MCID` a `BDC` carries, in its inline properties or in the named
+/// entry of the resources' `/Properties`.
+fn marked_content_id(
+    document: &PdfDocument,
+    resources: &Dictionary,
+    operation: &Operation,
+) -> Option<i64> {
+    let properties = match operation.operands.get(1)? {
+        Object::Dictionary(inline) => inline,
+        Object::Name(name) => document
+            .resolve_in(resources, "Properties")
+            .and_then(Object::as_dict)?
+            .get(name)
+            .and_then(|entry| document.resolve(entry).as_dict())?,
+        _ => return None,
+    };
+    properties
+        .get("MCID")
+        .and_then(|value| document.resolve(value).as_i64())
+}
+
 /// Set the fill colour from an operation's numbers, read in a space of
-/// `components` channels. Numbers that do not fit the space — a pattern name,
-/// a tint — leave the colour unknown rather than misread.
+/// `components` channels. Numbers that do not fit the space: a pattern name,
+/// a tint: leave the colour unknown rather than misread.
 fn set_fill(state: &mut State, operation: &Operation, components: Option<usize>) {
+    state.fill_components = components;
+    state.fill = color_from(operation, components);
+}
+
+/// [`set_fill`], for the colour outlines are stroked in.
+fn set_stroke(state: &mut State, operation: &Operation, components: Option<usize>) {
+    state.stroke_components = components;
+    state.stroke = color_from(operation, components);
+}
+
+/// Apply what a `gs` graphics state says about how text is painted: the line
+/// width an outline is stroked at, and how opaque fill and stroke are.
+fn apply_graphics_state(
+    document: &PdfDocument,
+    resources: &Dictionary,
+    name: &str,
+    state: &mut State,
+) {
+    let Some(parameters) = document
+        .resolve_in(resources, "ExtGState")
+        .and_then(Object::as_dict)
+        .and_then(|states| states.get(name))
+        .and_then(|entry| document.resolve(entry).as_dict())
+    else {
+        return;
+    };
+    let number = |key: &str| {
+        parameters
+            .get(key)
+            .and_then(|value| document.resolve(value).as_f64())
+            .filter(|value| value.is_finite())
+    };
+    if let Some(width) = number("LW") {
+        state.line_width = width.max(0.0);
+    }
+    if let Some(alpha) = number("ca") {
+        state.fill_alpha = alpha.clamp(0.0, 1.0);
+    }
+    if let Some(alpha) = number("CA") {
+        state.stroke_alpha = alpha.clamp(0.0, 1.0);
+    }
+}
+
+fn color_from(operation: &Operation, components: Option<usize>) -> Option<[f64; 3]> {
     let mut values = Vec::with_capacity(4);
     while let Some(value) = operation.number(values.len()) {
         values.push(value.clamp(0.0, 1.0));
@@ -535,8 +710,7 @@ fn set_fill(state: &mut State, operation: &Operation, components: Option<usize>)
             break;
         }
     }
-    state.fill_components = components;
-    state.fill = match (components, values.as_slice()) {
+    match (components, values.as_slice()) {
         (Some(1), &[gray]) => Some([gray; 3]),
         (Some(3), &[red, green, blue]) => Some([red, green, blue]),
         (Some(4), &[cyan, magenta, yellow, black]) => Some([
@@ -545,10 +719,10 @@ fn set_fill(state: &mut State, operation: &Operation, components: Option<usize>)
             (1.0 - yellow) * (1.0 - black),
         ]),
         _ => None,
-    };
+    }
 }
 
-/// How many numbers set a colour in the named space — for the spaces whose
+/// How many numbers set a colour in the named space, for the spaces whose
 /// numbers *are* the colour: device gray, RGB and CMYK, and their calibrated
 /// and ICC-based forms. `None` for everything else.
 fn color_space_components(
@@ -615,7 +789,10 @@ pub fn extract_page_text_with_forms(
     let mut active = HashSet::new();
     run(
         document,
-        &page.resources,
+        Scope {
+            resources: &page.resources,
+            owner: page.id,
+        },
         &operations,
         State::default(),
         SourceStream::Page,
@@ -627,6 +804,14 @@ pub fn extract_page_text_with_forms(
     out
 }
 
+/// The resources a stream's names are looked up in, and the object they
+/// belong to: the page, or the form that declares them.
+#[derive(Clone, Copy)]
+struct Scope<'a> {
+    resources: &'a Dictionary,
+    owner: Option<ObjectId>,
+}
+
 /// Interpret one content stream, appending what it draws to `out`.
 ///
 /// `stream` says which stream an operation index refers to, and so whether an
@@ -636,7 +821,7 @@ pub fn extract_page_text_with_forms(
 #[allow(clippy::too_many_arguments)]
 fn run(
     document: &PdfDocument,
-    resources: &Dictionary,
+    scope: Scope<'_>,
     operations: &[Operation],
     initial: State,
     stream: SourceStream,
@@ -645,8 +830,12 @@ fn run(
     depth: usize,
     out: &mut PageText,
 ) {
+    let resources = scope.resources;
     let fonts = page_fonts(document, resources);
     let mut stack: Vec<State> = Vec::new();
+    // Marked content is not graphics state: `q` and `Q` do not save it, and
+    // it nests on its own. Each entry is the id the sequence carries, if any.
+    let mut marks: Vec<Option<i64>> = Vec::new();
     let mut state = initial;
     let mut text_matrix = Matrix::IDENTITY;
     let mut line_matrix = Matrix::IDENTITY;
@@ -668,6 +857,9 @@ fn run(
             "g" => set_fill(&mut state, operation, Some(1)),
             "rg" => set_fill(&mut state, operation, Some(3)),
             "k" => set_fill(&mut state, operation, Some(4)),
+            "G" => set_stroke(&mut state, operation, Some(1)),
+            "RG" => set_stroke(&mut state, operation, Some(3)),
+            "K" => set_stroke(&mut state, operation, Some(4)),
             "cs" => {
                 state.fill_components = operation
                     .name(0)
@@ -676,9 +868,34 @@ fn run(
                 // one, which is black for every space read as a colour here.
                 state.fill = state.fill_components.map(|_| [0.0; 3]);
             }
+            "CS" => {
+                state.stroke_components = operation
+                    .name(0)
+                    .and_then(|name| color_space_components(document, resources, name));
+                state.stroke = state.stroke_components.map(|_| [0.0; 3]);
+            }
             "sc" | "scn" => {
                 let components = state.fill_components;
                 set_fill(&mut state, operation, components);
+            }
+            "SC" | "SCN" => {
+                let components = state.stroke_components;
+                set_stroke(&mut state, operation, components);
+            }
+            "w" => {
+                if let Some(width) = operation.number(0).filter(|width| width.is_finite()) {
+                    state.line_width = width.max(0.0);
+                }
+            }
+            "gs" => {
+                if let Some(name) = operation.name(0) {
+                    apply_graphics_state(document, resources, name, &mut state);
+                }
+            }
+            "BMC" => marks.push(None),
+            "BDC" => marks.push(marked_content_id(document, resources, operation)),
+            "EMC" => {
+                marks.pop();
             }
             "BT" => {
                 text_matrix = Matrix::IDENTITY;
@@ -688,6 +905,12 @@ fn run(
             "Tf" => {
                 if let Some(name) = operation.name(0) {
                     state.font = name.to_string();
+                    state.font_key = font_key(document, resources, name, scope.owner);
+                    if let (Some(key), Some(font)) = (&state.font_key, fonts.get(name)) {
+                        if !out.fonts.contains_key(key) {
+                            out.fonts.insert(key.clone(), font.clone());
+                        }
+                    }
                 }
                 state.size = operation.number(1).unwrap_or(state.size);
             }
@@ -734,6 +957,7 @@ fn run(
                     text_matrix = line_matrix;
                 }
                 let font = fonts.get(&state.font).unwrap_or(&fallback);
+                state.structure = structure_of(&marks, scope.owner);
                 if let Some(bytes) = operation.operands.last().and_then(Object::as_bytes) {
                     let source = stream.addressable().then_some((index, 0));
                     show(
@@ -752,6 +976,7 @@ fn run(
                 let Some(items) = operation.operands.first().and_then(Object::as_array) else {
                     continue;
                 };
+                state.structure = structure_of(&marks, scope.owner);
                 let mut string_index = 0usize;
                 for item in items {
                     match item {
@@ -769,7 +994,7 @@ fn run(
                             string_index += 1;
                         }
                         // A number moves the pen backwards by thousandths of an
-                        // em — which is how kerning *and* inter-word gaps are
+                        // em, which is how kerning *and* inter-word gaps are
                         // usually expressed.
                         _ => {
                             if let Some(adjust) = item.as_f64() {
@@ -781,7 +1006,7 @@ fn run(
                 }
             }
             // An image is what distinguishes "no text here" from "this page is
-            // a scan" — including an image nested inside a Form, which is how
+            // a scan", including an image nested inside a Form, which is how
             // plenty of scanners wrap their page bitmap.
             "Do" => {
                 let Some(name) = operation.name(0) else {
@@ -796,9 +1021,9 @@ fn run(
                 };
                 match xobject_subtype(document, entry) {
                     Some("Image") => out.has_images = true,
-                    Some("Form") => draw_form(
-                        document, resources, entry, &state, counts, active, depth, out,
-                    ),
+                    Some("Form") => {
+                        draw_form(document, scope, entry, &state, counts, active, depth, out)
+                    }
                     _ => {}
                 }
             }
@@ -820,7 +1045,7 @@ fn xobject_subtype<'a>(document: &'a PdfDocument, entry: &'a Object) -> Option<&
 #[allow(clippy::too_many_arguments)]
 fn draw_form(
     document: &PdfDocument,
-    caller_resources: &Dictionary,
+    caller: Scope<'_>,
     entry: &Object,
     state: &State,
     counts: &HashMap<ObjectId, usize>,
@@ -832,8 +1057,8 @@ fn draw_form(
         return;
     }
     // Guard the *active* path only. A form that reaches itself would recurse
-    // forever, but a form invoked twice side by side is ordinary — a logo drawn
-    // in two corners — and refusing its second use would drop real content.
+    // forever, but a form invoked twice side by side is ordinary: a logo drawn
+    // in two corners, and refusing its second use would drop real content.
     let id = entry.as_reference();
     if let Some(id) = id {
         if !active.insert(id) {
@@ -850,11 +1075,18 @@ fn draw_form(
                 .unwrap_or(Matrix::IDENTITY);
             // A form without its own resources inherits the caller's, and a
             // `/Resources null` resolves to no dictionary rather than an empty
-            // one — either way its names still have to resolve somewhere.
-            let resources = document
+            // one, either way its names still have to resolve somewhere, and
+            // belong to whichever object declared them.
+            let scope = match document
                 .resolve_in(dict, "Resources")
                 .and_then(Object::as_dict)
-                .unwrap_or(caller_resources);
+            {
+                Some(resources) => Scope {
+                    resources,
+                    owner: id,
+                },
+                None => caller,
+            };
 
             // The form inherits the graphics state at the `Do`, with its own
             // `/Matrix` applied first.
@@ -863,8 +1095,8 @@ fn draw_form(
 
             let operations = parse_content(&data);
             // A form drawn exactly once owns its bytes: rewriting them
-            // changes only this use. Anything else — drawn twice, written
-            // inline with no object of its own — is shared, and what is inside
+            // changes only this use. Anything else: drawn twice, written
+            // inline with no object of its own: is shared, and what is inside
             // it stays read-only.
             let nested_stream = match id {
                 Some(id) if counts.get(&id) == Some(&1) => SourceStream::Form(id),
@@ -872,7 +1104,7 @@ fn draw_form(
             };
             run(
                 document,
-                resources,
+                scope,
                 &operations,
                 nested,
                 nested_stream,
@@ -913,7 +1145,7 @@ fn show(
         text.push_str(&font.decode(code));
 
         let glyph_width = font.width(code) / 1000.0 * state.size;
-        // Word spacing applies to the single byte 32 only — never to a
+        // Word spacing applies to the single byte 32 only, never to a
         // two-byte code that happens to contain 0x20, which is why applying it
         // to CID fonts spreads their text out wrongly.
         let word = if !font.two_byte && code == 32 {
@@ -944,8 +1176,14 @@ fn show(
     .then(start)
     .then(state.ctm);
     let (x, y) = placement.apply(0.0, 0.0);
-    let (end_x, end_y) = start.then(state.ctm).apply(advance, 0.0);
-    let (origin_x, origin_y) = start.then(state.ctm).apply(0.0, 0.0);
+    let text_to_page = start.then(state.ctm);
+    let (end_x, end_y) = text_to_page.apply(advance, 0.0);
+    let (origin_x, origin_y) = text_to_page.apply(0.0, 0.0);
+    // A length along the baseline in text space, as the page measures it.
+    let along = |length: f64| {
+        let (x, y) = text_to_page.apply(length, 0.0);
+        (x - origin_x).hypot(y - origin_y).copysign(length)
+    };
 
     out.items.push(TextItem {
         text,
@@ -962,7 +1200,35 @@ fn show(
         word_spacing: state.word_spacing,
         size: placement.vertical_scale().abs(),
         font: state.font.clone(),
+        font_key: state.font_key.clone(),
         invisible: matches!(state.render_mode, 3 | 7),
+        render_mode: state.render_mode,
+        stroke: state.stroke,
+        // A line width is in user space, which text does not change.
+        line_width: state.line_width * state.ctm.scale(),
+        rise: state.rise * text_to_page.vertical_scale(),
+        stretch: {
+            // Height is measured square to the baseline, so a slanted run is
+            // not read as a narrow one.
+            let across = placement.a.hypot(placement.b);
+            let area = (placement.a * placement.d - placement.b * placement.c).abs();
+            if across > 0.0 && area > 0.0 {
+                across * across / area
+            } else {
+                state.horizontal_scale
+            }
+        },
+        letter_spacing: along(state.char_spacing * state.horizontal_scale),
+        // `Tw` never reaches a two-byte code; see the loop above.
+        space_spacing: if font.two_byte {
+            0.0
+        } else {
+            along(state.word_spacing * state.horizontal_scale)
+        },
+        fill_alpha: state.fill_alpha,
+        stroke_alpha: state.stroke_alpha,
+        structure: state.structure.clone(),
+        anchored: start.e.abs() < 1e-3 && (state.ctm.e.abs() > 1e-3 || state.ctm.f.abs() > 1e-3),
         skew: matrix_skew(placement),
         fill: state.fill,
         source,
@@ -975,7 +1241,7 @@ fn show(
 /// The baseline direction is `(a, b)`; the glyphs' upright direction is
 /// `(c, d)`. In an unsheared matrix the second is perpendicular to the first,
 /// however the text is rotated or scaled, so whatever part of it lies *along*
-/// the baseline is the lean — measured against the perpendicular part, which
+/// the baseline is the lean: measured against the perpendicular part, which
 /// makes the result the tangent of the angle and independent of the size.
 fn matrix_skew(matrix: Matrix) -> f64 {
     let length = matrix.a.hypot(matrix.b);

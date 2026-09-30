@@ -20,7 +20,7 @@
 //! once, and that was a fair trade for one small Latin face; it is not for the
 //! faces a phone falls back on, where a CJK collection is twenty megabytes and
 //! every save would carry all of it. Subsetting is done by `subsetter`, which
-//! handles the composite-glyph closure and CFF as well as TrueType outlines —
+//! handles the composite-glyph closure and CFF as well as TrueType outlines:
 //! the part a hand-written subsetter gets wrong by producing a file that opens
 //! fine and renders a hole.
 //!
@@ -61,13 +61,20 @@ pub struct EmbeddedFont {
     pub italic_angle: f64,
     pub is_fixed_pitch: bool,
     pub is_symbolic: bool,
+    /// `OS/2.fsType`: what the font's licence lets a document do with it.
+    pub fs_type: u16,
+    /// Where each glyph's outline starts in `glyf`, one entry more than there
+    /// are glyphs, for TrueType outlines; `None` for CFF. A subset keeps every
+    /// glyph number and empties the glyphs it leaves out, so a glyph with no
+    /// bytes here has nothing to draw.
+    outline_offsets: Option<Vec<u32>>,
 }
 
 /// One shaped glyph, and the text it came from.
 ///
 /// `text` is what `/ToUnicode` must map this glyph back to. It is a string
-/// rather than a scalar because one glyph can stand for several characters —
-/// a Devanagari conjunct, or a ligature — and extraction has to return all of
+/// rather than a scalar because one glyph can stand for several characters:
+/// a Devanagari conjunct, or a ligature, and extraction has to return all of
 /// them, not just the first.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ShapedGlyph {
@@ -206,6 +213,23 @@ impl EmbeddedFont {
             // synthetic one beats refusing an otherwise valid font.
             "TitanEmbedded".to_string()
         });
+        let outline_offsets = if outlines == Outlines::TrueType {
+            let long = read_i16(head, 50)? != 0;
+            let loca = table(&data, &tables, "loca")?;
+            let count = num_glyphs as usize + 1;
+            let offsets: Option<Vec<u32>> = (0..count)
+                .map(|index| {
+                    if long {
+                        read_u32(loca, index * 4).ok()
+                    } else {
+                        read_u16(loca, index * 2).ok().map(|half| half as u32 * 2)
+                    }
+                })
+                .collect();
+            Some(offsets.ok_or_else(|| malformed("its loca table is shorter than its glyphs"))?)
+        } else {
+            None
+        };
 
         Ok(EmbeddedFont {
             data,
@@ -223,7 +247,45 @@ impl EmbeddedFont {
             italic_angle,
             is_fixed_pitch,
             is_symbolic,
+            fs_type,
+            outline_offsets,
         })
+    }
+
+    /// Whether the face has an outline for this glyph, or is TrueType-less,
+    /// and cannot say.
+    pub fn glyph_has_outline(&self, glyph: u16) -> bool {
+        match &self.outline_offsets {
+            Some(offsets) => {
+                let at = glyph as usize;
+                matches!(
+                    (offsets.get(at), offsets.get(at + 1)),
+                    (Some(start), Some(end)) if end > start
+                )
+            }
+            None => glyph < self.num_glyphs,
+        }
+    }
+
+    /// Whether the licence lets text be edited with this face once it is in a
+    /// document: installable or editable embedding, not preview-and-print
+    /// only, and not limited to bitmaps.
+    pub fn allows_editing(&self) -> bool {
+        const RESTRICTED: u16 = 0x0002;
+        const PREVIEW_AND_PRINT: u16 = 0x0004;
+        const EDITABLE: u16 = 0x0008;
+        const BITMAP_ONLY: u16 = 0x0200;
+        if self.fs_type & BITMAP_ONLY != 0 {
+            return false;
+        }
+        // The usage bits are meant to be exclusive; where a font sets more
+        // than one, the least restrictive is the one that applies.
+        self.fs_type & EDITABLE != 0 || self.fs_type & (RESTRICTED | PREVIEW_AND_PRINT) == 0
+    }
+
+    /// Every character the face maps, with its glyph.
+    pub fn characters(&self) -> impl Iterator<Item = (u32, u16)> + '_ {
+        self.cmap.iter().map(|(scalar, glyph)| (*scalar, *glyph))
     }
 
     /// The glyph this font uses for one Unicode scalar, if it has one.
@@ -248,8 +310,8 @@ impl EmbeddedFont {
     /// Map text onto glyphs, refusing any character this font cannot draw.
     ///
     /// This is the direct `cmap` path. It is exact for scripts whose characters
-    /// map one-to-one onto glyphs — Latin, CJK, Hebrew, and Devanagari text
-    /// that needs no reordering — and it is where a missing glyph is caught.
+    /// map one-to-one onto glyphs: Latin, CJK, Hebrew, and Devanagari text
+    /// that needs no reordering, and it is where a missing glyph is caught.
     /// Complex scripts that need substitution or reordering go through
     /// [`shape`](crate::codec::pdf::embed::shape) instead.
     pub fn map_text(&self, text: &str) -> Result<Vec<ShapedGlyph>> {
@@ -311,7 +373,7 @@ impl EmbeddedFont {
 /// glyphs are numbered consecutively. So a glyph gets its new number the first
 /// time anything in the save draws it, the content stream is written with that
 /// number, and the subset built at the end from the same numbering matches
-/// every string already written — whichever page, annotation or font asked
+/// every string already written, whichever page, annotation or font asked
 /// first.
 #[derive(Clone)]
 pub struct FontSubset {
@@ -342,7 +404,7 @@ impl FontSubset {
     /// Encode glyphs as an `Identity-H` operand: two bytes per glyph, numbered
     /// for the subset.
     ///
-    /// Returns a complete PDF string *token*, not bare bytes — the caller drops
+    /// Returns a complete PDF string *token*, not bare bytes: the caller drops
     /// this straight in front of `Tj`. Hex rather than literal because glyph
     /// numbers are full-range binary: a literal string would need every `(`,
     /// `)` and backslash byte escaped, and a stray NUL is far easier to get
@@ -361,8 +423,8 @@ impl FontSubset {
 
     /// Build the PDF objects for the subset, ready to append.
     ///
-    /// Returns the object id of the Type0 font — the one a content stream names
-    /// through its resource dictionary — and every object that must be written.
+    /// Returns the object id of the Type0 font: the one a content stream names
+    /// through its resource dictionary, and every object that must be written.
     pub fn to_pdf_objects(&self, next: &mut u32) -> Result<(ObjectId, Vec<(ObjectId, Object)>)> {
         let font = &*self.font;
         let reduced = match font.outlines {
@@ -581,45 +643,59 @@ impl FontSubset {
 
     /// The `/ToUnicode` CMap: glyph number back to the characters it drew.
     ///
-    /// Without this, a glyph-indexed font extracts as mojibake — the codes in
+    /// Without this, a glyph-indexed font extracts as mojibake: the codes in
     /// the content stream are glyph numbers with no inherent meaning. Titan's
     /// own reader depends on it, and so does every other PDF tool.
     fn to_unicode_cmap(&self) -> Vec<u8> {
-        let mut out = String::new();
-        out.push_str(
-            "/CIDInit /ProcSet findresource begin\n\
-             12 dict begin\n\
-             begincmap\n\
-             /CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n\
-             /CMapName /Adobe-Identity-UCS def\n\
-             /CMapType 2 def\n\
-             1 begincodespacerange\n\
-             <0000> <FFFF>\n\
-             endcodespacerange\n",
-        );
-
-        // bfchar runs are capped at 100 entries by the specification.
-        let entries: Vec<(&u16, &String)> = self.text.iter().collect();
-        for chunk in entries.chunks(100) {
-            out.push_str(&format!("{} beginbfchar\n", chunk.len()));
-            for (glyph, text) in chunk {
-                out.push_str(&format!("<{glyph:04X}> <"));
-                for unit in text.encode_utf16() {
-                    out.push_str(&format!("{unit:04X}"));
-                }
-                out.push_str(">\n");
-            }
-            out.push_str("endbfchar\n");
-        }
-
-        out.push_str(
-            "endcmap\n\
-             CMapName currentdict /CMap defineresource pop\n\
-             end\n\
-             end",
-        );
-        out.into_bytes()
+        let entries: BTreeMap<u32, String> = self
+            .text
+            .iter()
+            .map(|(glyph, text)| (*glyph as u32, text.clone()))
+            .collect();
+        two_byte_to_unicode_cmap(&entries)
     }
+}
+
+/// A `/ToUnicode` CMap for two-byte codes: each code back to the characters
+/// it draws.
+pub(crate) fn two_byte_to_unicode_cmap(entries: &BTreeMap<u32, String>) -> Vec<u8> {
+    let mut out = String::new();
+    out.push_str(
+        "/CIDInit /ProcSet findresource begin\n\
+         12 dict begin\n\
+         begincmap\n\
+         /CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n\
+         /CMapName /Adobe-Identity-UCS def\n\
+         /CMapType 2 def\n\
+         1 begincodespacerange\n\
+         <0000> <FFFF>\n\
+         endcodespacerange\n",
+    );
+
+    // bfchar runs are capped at 100 entries by the specification.
+    let entries: Vec<(&u32, &String)> = entries
+        .iter()
+        .filter(|(code, text)| **code <= 0xFFFF && !text.is_empty())
+        .collect();
+    for chunk in entries.chunks(100) {
+        out.push_str(&format!("{} beginbfchar\n", chunk.len()));
+        for (code, text) in chunk {
+            out.push_str(&format!("<{code:04X}> <"));
+            for unit in text.encode_utf16() {
+                out.push_str(&format!("{unit:04X}"));
+            }
+            out.push_str(">\n");
+        }
+        out.push_str("endbfchar\n");
+    }
+
+    out.push_str(
+        "endcmap\n\
+         CMapName currentdict /CMap defineresource pop\n\
+         end\n\
+         end",
+    );
+    out.into_bytes()
 }
 
 fn malformed(reason: &str) -> CoreError {

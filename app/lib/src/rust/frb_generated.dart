@@ -69,7 +69,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.12.0';
 
   @override
-  int get rustContentHash => -850354694;
+  int get rustContentHash => 1172237664;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -184,6 +184,7 @@ abstract class RustLibApi extends BaseApi {
     String? fontName,
     required double fontSize,
     required double rotationDegrees,
+    TitanPdfCanvasColor? color,
   });
 
   TitanPdfCanvasEditOutcome crateApiPdfCanvasAddPdfCanvasTextBox({
@@ -397,6 +398,11 @@ abstract class RustLibApi extends BaseApi {
     required int id,
   });
 
+  Future<TitanConvertedDocument> crateApiDocumentExportPdfDocument({
+    required int id,
+    required TitanPdfExportFormat format,
+  });
+
   Future<Uint8List> crateApiDocumentExtractPdfPages({
     required List<int> bytes,
     required List<int> pages,
@@ -430,6 +436,12 @@ abstract class RustLibApi extends BaseApi {
   BigInt crateApiPdfCanvasFlattenPdfForm({required int id});
 
   String crateApiDocumentFullText({required int id});
+
+  Future<TitanSigningIdentity> crateApiDocumentGeneratePdfSigningIdentity({
+    required TitanSigningSubject subject,
+    required int validDays,
+    required String password,
+  });
 
   String crateApiSimpleGreet({required String name});
 
@@ -465,6 +477,11 @@ abstract class RustLibApi extends BaseApi {
     required int id,
     required int at,
     required String text,
+  });
+
+  void crateApiPdfCanvasInstallLibraryFont({
+    required String faceId,
+    required List<int> bytes,
   });
 
   int crateApiTextOpsJoinLines({
@@ -520,6 +537,14 @@ abstract class RustLibApi extends BaseApi {
     required TitanLineEnding target,
   });
 
+  TitanOfficeFormat? crateApiDocumentOfficeDocumentFormat({
+    required List<int> bytes,
+  });
+
+  Future<TitanConvertedDocument> crateApiDocumentOfficeToPdfDocument({
+    required List<int> bytes,
+  });
+
   Future<int> crateApiDocumentOpenDocument({
     required List<int> bytes,
     required TitanFormat format,
@@ -562,6 +587,8 @@ abstract class RustLibApi extends BaseApi {
     required int limit,
   });
 
+  List<TitanPdfFontChoice> crateApiPdfCanvasPdfCanvasFonts({required int id});
+
   List<TitanPdfCanvasElement> crateApiPdfCanvasPdfCanvasGroupMembers({
     required int id,
     required int elementId,
@@ -591,6 +618,23 @@ abstract class RustLibApi extends BaseApi {
     required int pageIndex,
   });
 
+  TitanPdfFontProgram? crateApiPdfCanvasPdfDocumentFontProgram({
+    required int id,
+    required String fontKey,
+  });
+
+  Future<TitanPdfMetadata> crateApiDocumentPdfDocumentMetadata({
+    required List<int> bytes,
+    String? password,
+  });
+
+  List<TitanPdfLibraryFace> crateApiPdfCanvasPdfFontsWanted({
+    required int id,
+    required List<int> elementIds,
+    required String text,
+    required List<TitanPdfTextFormat> formats,
+  });
+
   List<TitanPdfFormField> crateApiPdfCanvasPdfFormFields({required int id});
 
   bool crateApiPdfCanvasPdfFormHasXfa({required int id});
@@ -601,6 +645,10 @@ abstract class RustLibApi extends BaseApi {
 
   List<TitanPdfLayer> crateApiPdfCanvasPdfLayers({required int id});
 
+  List<TitanPdfLibraryFace> crateApiPdfCanvasPdfLibraryFontFaces({
+    required String family,
+  });
+
   List<TitanPdfNamedDestination> crateApiPdfCanvasPdfNamedDestinations({
     required int id,
   });
@@ -610,6 +658,12 @@ abstract class RustLibApi extends BaseApi {
   Future<List<Uint8List>> crateApiPdfCanvasPdfPagesToImages({
     required List<int> bytes,
     required double scale,
+  });
+
+  Future<List<Uint8List>> crateApiPdfCanvasPdfPagesToJpeg({
+    required List<int> bytes,
+    required double scale,
+    required int quality,
   });
 
   Future<TitanPdfSecurityInfo> crateApiDocumentPdfSecurityInfo({
@@ -633,6 +687,11 @@ abstract class RustLibApi extends BaseApi {
   TitanPdfDocumentEditOutcome crateApiPdfCanvasPersistPdfOcrLayer({
     required int id,
     required List<int> pageIndices,
+  });
+
+  Future<TitanCertificate> crateApiDocumentReadPdfSigningIdentity({
+    required List<int> pkcs12,
+    required String password,
   });
 
   Future<TitanPdfRedactionResult> crateApiDocumentRedactPdfDocument({
@@ -679,6 +738,13 @@ abstract class RustLibApi extends BaseApi {
     required double scale,
   });
 
+  Future<Uint8List> crateApiPdfCanvasRenderPdfPageJpeg({
+    required List<int> bytes,
+    required int pageIndex,
+    required double scale,
+    required int quality,
+  });
+
   Future<Uint8List> crateApiPdfCanvasRenderPdfPagePng({
     required List<int> bytes,
     required int pageIndex,
@@ -691,6 +757,13 @@ abstract class RustLibApi extends BaseApi {
     required int pageIndex,
     required double scale,
     required TitanPdfRenderRegion region,
+  });
+
+  Future<TitanRenderedPage> crateApiPdfCanvasRenderPdfPageWithPassword({
+    required List<int> bytes,
+    String? password,
+    required int pageIndex,
+    required double scale,
   });
 
   TitanPdfBookmark crateApiPdfCanvasReorderPdfBookmark({
@@ -735,6 +808,15 @@ abstract class RustLibApi extends BaseApi {
     required int id,
     required List<int> elementIds,
     required String text,
+  });
+
+  TitanPdfCanvasBatchEditOutcome
+  crateApiPdfCanvasReplacePdfCanvasTextBlockFormatted({
+    required int id,
+    required List<int> elementIds,
+    required String text,
+    required List<TitanPdfTextFormat> formats,
+    TitanPdfTextLayout? layout,
   });
 
   TitanEdit crateApiDocumentReplaceRange({
@@ -844,6 +926,11 @@ abstract class RustLibApi extends BaseApi {
     required bool locked,
   });
 
+  void crateApiDocumentSetPdfCanvasMetadata({
+    required int id,
+    required TitanPdfMetadataEdit edit,
+  });
+
   TitanPdfCanvasEditOutcome crateApiPdfCanvasSetPdfCanvasZIndex({
     required int id,
     required int elementId,
@@ -854,6 +941,12 @@ abstract class RustLibApi extends BaseApi {
     required int id,
     required int contentId,
     String? altText,
+  });
+
+  Future<Uint8List> crateApiDocumentSetPdfDocumentMetadata({
+    required List<int> bytes,
+    String? password,
+    required TitanPdfMetadataEdit edit,
   });
 
   TitanPdfFormField crateApiPdfCanvasSetPdfFormButtonValue({
@@ -933,6 +1026,14 @@ abstract class RustLibApi extends BaseApi {
     String? altText,
   });
 
+  Future<Uint8List> crateApiDocumentSignPdfDocument({
+    required List<int> bytes,
+    String? password,
+    required List<int> pkcs12,
+    required String pkcs12Password,
+    required TitanSignatureOptions options,
+  });
+
   TitanPdfCanvasBatchEditOutcome crateApiPdfCanvasSnapPdfCanvasElements({
     required int id,
     required List<int> elementIds,
@@ -963,6 +1064,14 @@ abstract class RustLibApi extends BaseApi {
 
   Future<TitanPdfHeaderFooterRow>
   crateApiPdfCanvasTitanPdfHeaderFooterRowDefault();
+
+  Future<TitanPdfMetadata> crateApiDocumentTitanPdfMetadataDefault();
+
+  Future<TitanPdfMetadataEdit> crateApiDocumentTitanPdfMetadataEditDefault();
+
+  Future<TitanSignatureOptions> crateApiDocumentTitanSignatureOptionsDefault();
+
+  Future<TitanSigningSubject> crateApiDocumentTitanSigningSubjectDefault();
 
   int crateApiTextOpsTransformCaseRange({
     required int id,
@@ -997,6 +1106,12 @@ abstract class RustLibApi extends BaseApi {
   TitanPdfCanvasBatchEditOutcome crateApiPdfCanvasUngroupPdfCanvasElements({
     required int id,
     required int elementId,
+  });
+
+  Future<List<TitanSignatureCheck>>
+  crateApiDocumentVerifyPdfDocumentSignatures({
+    required List<int> bytes,
+    String? password,
   });
 }
 
@@ -1457,6 +1572,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     String? fontName,
     required double fontSize,
     required double rotationDegrees,
+    TitanPdfCanvasColor? color,
   }) {
     return handler.executeSync(
       SyncTask(
@@ -1469,6 +1585,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_opt_String(fontName, serializer);
           sse_encode_f_64(fontSize, serializer);
           sse_encode_f_64(rotationDegrees, serializer);
+          sse_encode_opt_box_autoadd_titan_pdf_canvas_color(color, serializer);
           return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 12)!;
         },
         codec: SseCodec(
@@ -1484,6 +1601,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           fontName,
           fontSize,
           rotationDegrees,
+          color,
         ],
         apiImpl: this,
       ),
@@ -1501,6 +1619,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           "fontName",
           "fontSize",
           "rotationDegrees",
+          "color",
         ],
       );
 
@@ -2814,6 +2933,41 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "encode_document", argNames: ["id"]);
 
   @override
+  Future<TitanConvertedDocument> crateApiDocumentExportPdfDocument({
+    required int id,
+    required TitanPdfExportFormat format,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_u_32(id, serializer);
+          sse_encode_titan_pdf_export_format(format, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 54,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_titan_converted_document,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiDocumentExportPdfDocumentConstMeta,
+        argValues: [id, format],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiDocumentExportPdfDocumentConstMeta =>
+      const TaskConstMeta(
+        debugName: "export_pdf_document",
+        argNames: ["id", "format"],
+      );
+
+  @override
   Future<Uint8List> crateApiDocumentExtractPdfPages({
     required List<int> bytes,
     required List<int> pages,
@@ -2827,7 +2981,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 54,
+            funcId: 55,
             port: port_,
           );
         },
@@ -2861,7 +3015,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_u_32(id, serializer);
           sse_encode_box_autoadd_titan_search_query(query, serializer);
           sse_encode_opt_box_autoadd_u_32(limit, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 55)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 56)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_titan_match,
@@ -2894,7 +3048,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_box_autoadd_titan_search_query(query, serializer);
           sse_encode_u_32(from, serializer);
           sse_encode_bool(wrap, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 56)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 57)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_opt_box_autoadd_titan_match,
@@ -2927,7 +3081,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_box_autoadd_titan_search_query(query, serializer);
           sse_encode_u_32(before, serializer);
           sse_encode_bool(wrap, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 57)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 58)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_opt_box_autoadd_titan_match,
@@ -2959,7 +3113,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 58,
+            funcId: 59,
             port: port_,
           );
         },
@@ -2987,7 +3141,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_u_32(id, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 59)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 60)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_u_64,
@@ -3010,7 +3164,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_u_32(id, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 60)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 61)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
@@ -3027,13 +3181,50 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "full_text", argNames: ["id"]);
 
   @override
+  Future<TitanSigningIdentity> crateApiDocumentGeneratePdfSigningIdentity({
+    required TitanSigningSubject subject,
+    required int validDays,
+    required String password,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_box_autoadd_titan_signing_subject(subject, serializer);
+          sse_encode_u_32(validDays, serializer);
+          sse_encode_String(password, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 62,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_titan_signing_identity,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiDocumentGeneratePdfSigningIdentityConstMeta,
+        argValues: [subject, validDays, password],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiDocumentGeneratePdfSigningIdentityConstMeta =>
+      const TaskConstMeta(
+        debugName: "generate_pdf_signing_identity",
+        argNames: ["subject", "validDays", "password"],
+      );
+
+  @override
   String crateApiSimpleGreet({required String name}) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(name, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 61)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 63)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
@@ -3060,7 +3251,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_u_32(id, serializer);
           sse_encode_list_prim_u_32_loose(elementIds, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 62)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 64)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_titan_pdf_canvas_batch_edit_outcome,
@@ -3096,7 +3287,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 63,
+            funcId: 65,
             port: port_,
           );
         },
@@ -3139,7 +3330,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 64,
+            funcId: 66,
             port: port_,
           );
         },
@@ -3189,7 +3380,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_u_32(from, serializer);
           sse_encode_u_32(to, serializer);
           sse_encode_String(unit, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 65)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 67)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_u_32,
@@ -3216,7 +3407,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 66,
+            funcId: 68,
             port: port_,
           );
         },
@@ -3247,7 +3438,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_u_32(id, serializer);
           sse_encode_u_32(at, serializer);
           sse_encode_String(text, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 67)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 69)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_titan_edit,
@@ -3266,6 +3457,36 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   );
 
   @override
+  void crateApiPdfCanvasInstallLibraryFont({
+    required String faceId,
+    required List<int> bytes,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(faceId, serializer);
+          sse_encode_list_prim_u_8_loose(bytes, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 70)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiPdfCanvasInstallLibraryFontConstMeta,
+        argValues: [faceId, bytes],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiPdfCanvasInstallLibraryFontConstMeta =>
+      const TaskConstMeta(
+        debugName: "install_library_font",
+        argNames: ["faceId", "bytes"],
+      );
+
+  @override
   int crateApiTextOpsJoinLines({
     required int id,
     required int from,
@@ -3280,7 +3501,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_u_32(from, serializer);
           sse_encode_u_32(to, serializer);
           sse_encode_String(separator, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 68)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 71)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_u_32,
@@ -3309,7 +3530,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_u_32(id, serializer);
           sse_encode_u_32(line, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 69)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 72)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_titan_line_bounds,
@@ -3332,7 +3553,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_u_32(id, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 70)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 73)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_u_32,
@@ -3356,7 +3577,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_u_32(id, serializer);
           sse_encode_u_32(offset, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 71)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 74)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_u_32,
@@ -3383,7 +3604,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_u_32(id, serializer);
           sse_encode_u_32(line, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 72)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 75)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
@@ -3412,7 +3633,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_u_32(id, serializer);
           sse_encode_u_32(from, serializer);
           sse_encode_u_32(to, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 73)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 76)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
@@ -3444,7 +3665,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 74,
+            funcId: 77,
             port: port_,
           );
         },
@@ -3476,7 +3697,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 75,
+            funcId: 78,
             port: port_,
           );
         },
@@ -3512,7 +3733,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_u_32(from, serializer);
           sse_encode_u_32(to, serializer);
           sse_encode_i_32(delta, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 76)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 79)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_u_32,
@@ -3543,7 +3764,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_u_32(id, serializer);
           sse_encode_list_prim_u_32_loose(elementIds, serializer);
           sse_encode_box_autoadd_titan_pdf_canvas_bounds(bounds, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 77)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 80)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_titan_pdf_canvas_batch_edit_outcome,
@@ -3569,7 +3790,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_titan_format(format, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 78)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 81)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_u_32,
@@ -3596,7 +3817,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_u_32(id, serializer);
           sse_encode_titan_line_ending(target, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 79)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 82)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_u_32,
@@ -3616,6 +3837,67 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  TitanOfficeFormat? crateApiDocumentOfficeDocumentFormat({
+    required List<int> bytes,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_list_prim_u_8_loose(bytes, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 83)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_box_autoadd_titan_office_format,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiDocumentOfficeDocumentFormatConstMeta,
+        argValues: [bytes],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiDocumentOfficeDocumentFormatConstMeta =>
+      const TaskConstMeta(
+        debugName: "office_document_format",
+        argNames: ["bytes"],
+      );
+
+  @override
+  Future<TitanConvertedDocument> crateApiDocumentOfficeToPdfDocument({
+    required List<int> bytes,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_list_prim_u_8_loose(bytes, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 84,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_titan_converted_document,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiDocumentOfficeToPdfDocumentConstMeta,
+        argValues: [bytes],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiDocumentOfficeToPdfDocumentConstMeta =>
+      const TaskConstMeta(
+        debugName: "office_to_pdf_document",
+        argNames: ["bytes"],
+      );
+
+  @override
   Future<int> crateApiDocumentOpenDocument({
     required List<int> bytes,
     required TitanFormat format,
@@ -3631,7 +3913,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 80,
+            funcId: 85,
             port: port_,
           );
         },
@@ -3658,7 +3940,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 81)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 86)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_u_32,
@@ -3693,7 +3975,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 82,
+            funcId: 87,
             port: port_,
           );
         },
@@ -3729,7 +4011,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_u_32(from, serializer);
           sse_encode_u_32(to, serializer);
           sse_encode_String(unit, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 83)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 88)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_u_32,
@@ -3755,7 +4037,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_u_32(id, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 84)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 89)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_titan_pdf_bookmark,
@@ -3782,7 +4064,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_u_32(id, serializer);
           sse_encode_String(text, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 85)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 90)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_bool,
@@ -3814,7 +4096,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_u_32(id, serializer);
           sse_encode_u_32(pageIndex, serializer);
           sse_encode_box_autoadd_titan_pdf_canvas_bounds(viewport, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 86)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 91)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_u_32,
@@ -3850,7 +4132,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_box_autoadd_titan_pdf_canvas_bounds(viewport, serializer);
           sse_encode_u_32(offset, serializer);
           sse_encode_u_32(limit, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 87)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 92)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_titan_pdf_canvas_element,
@@ -3870,6 +4152,29 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  List<TitanPdfFontChoice> crateApiPdfCanvasPdfCanvasFonts({required int id}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_u_32(id, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 93)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_titan_pdf_font_choice,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiPdfCanvasPdfCanvasFontsConstMeta,
+        argValues: [id],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiPdfCanvasPdfCanvasFontsConstMeta =>
+      const TaskConstMeta(debugName: "pdf_canvas_fonts", argNames: ["id"]);
+
+  @override
   List<TitanPdfCanvasElement> crateApiPdfCanvasPdfCanvasGroupMembers({
     required int id,
     required int elementId,
@@ -3880,7 +4185,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_u_32(id, serializer);
           sse_encode_u_32(elementId, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 88)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 94)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_titan_pdf_canvas_element,
@@ -3914,7 +4219,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_u_32(pageIndex, serializer);
           sse_encode_f_64(x, serializer);
           sse_encode_f_64(y, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 89)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 95)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_titan_pdf_canvas_element,
@@ -3947,7 +4252,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 90,
+            funcId: 96,
             port: port_,
           );
         },
@@ -3979,7 +4284,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_u_32(id, serializer);
           sse_encode_u_32(pageIndex, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 91)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 97)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_titan_pdf_canvas_page,
@@ -4005,7 +4310,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_u_32(id, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 92)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 98)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_u_32,
@@ -4032,7 +4337,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_u_32(id, serializer);
           sse_encode_u_32(pageIndex, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 93)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 99)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_titan_pdf_text_block,
@@ -4052,13 +4357,124 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  TitanPdfFontProgram? crateApiPdfCanvasPdfDocumentFontProgram({
+    required int id,
+    required String fontKey,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_u_32(id, serializer);
+          sse_encode_String(fontKey, serializer);
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 100,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_box_autoadd_titan_pdf_font_program,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiPdfCanvasPdfDocumentFontProgramConstMeta,
+        argValues: [id, fontKey],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiPdfCanvasPdfDocumentFontProgramConstMeta =>
+      const TaskConstMeta(
+        debugName: "pdf_document_font_program",
+        argNames: ["id", "fontKey"],
+      );
+
+  @override
+  Future<TitanPdfMetadata> crateApiDocumentPdfDocumentMetadata({
+    required List<int> bytes,
+    String? password,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_list_prim_u_8_loose(bytes, serializer);
+          sse_encode_opt_String(password, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 101,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_titan_pdf_metadata,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiDocumentPdfDocumentMetadataConstMeta,
+        argValues: [bytes, password],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiDocumentPdfDocumentMetadataConstMeta =>
+      const TaskConstMeta(
+        debugName: "pdf_document_metadata",
+        argNames: ["bytes", "password"],
+      );
+
+  @override
+  List<TitanPdfLibraryFace> crateApiPdfCanvasPdfFontsWanted({
+    required int id,
+    required List<int> elementIds,
+    required String text,
+    required List<TitanPdfTextFormat> formats,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_u_32(id, serializer);
+          sse_encode_list_prim_u_32_loose(elementIds, serializer);
+          sse_encode_String(text, serializer);
+          sse_encode_list_titan_pdf_text_format(formats, serializer);
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 102,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_titan_pdf_library_face,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiPdfCanvasPdfFontsWantedConstMeta,
+        argValues: [id, elementIds, text, formats],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiPdfCanvasPdfFontsWantedConstMeta =>
+      const TaskConstMeta(
+        debugName: "pdf_fonts_wanted",
+        argNames: ["id", "elementIds", "text", "formats"],
+      );
+
+  @override
   List<TitanPdfFormField> crateApiPdfCanvasPdfFormFields({required int id}) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_u_32(id, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 94)!;
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 103,
+          )!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_titan_pdf_form_field,
@@ -4081,7 +4497,11 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_u_32(id, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 95)!;
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 104,
+          )!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_bool,
@@ -4106,7 +4526,11 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_u_32(id, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 96)!;
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 105,
+          )!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_titan_pdf_layer_membership,
@@ -4129,7 +4553,11 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_u_32(id, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 97)!;
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 106,
+          )!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_titan_pdf_layer,
@@ -4146,6 +4574,38 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "pdf_layers", argNames: ["id"]);
 
   @override
+  List<TitanPdfLibraryFace> crateApiPdfCanvasPdfLibraryFontFaces({
+    required String family,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(family, serializer);
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 107,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_titan_pdf_library_face,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiPdfCanvasPdfLibraryFontFacesConstMeta,
+        argValues: [family],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiPdfCanvasPdfLibraryFontFacesConstMeta =>
+      const TaskConstMeta(
+        debugName: "pdf_library_font_faces",
+        argNames: ["family"],
+      );
+
+  @override
   List<TitanPdfNamedDestination> crateApiPdfCanvasPdfNamedDestinations({
     required int id,
   }) {
@@ -4154,7 +4614,11 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_u_32(id, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 98)!;
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 108,
+          )!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_titan_pdf_named_destination,
@@ -4180,7 +4644,11 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_u_32(id, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 99)!;
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 109,
+          )!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_titan_pdf_ocr_plan,
@@ -4210,7 +4678,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 100,
+            funcId: 110,
             port: port_,
           );
         },
@@ -4232,6 +4700,43 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Future<List<Uint8List>> crateApiPdfCanvasPdfPagesToJpeg({
+    required List<int> bytes,
+    required double scale,
+    required int quality,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_list_prim_u_8_loose(bytes, serializer);
+          sse_encode_f_32(scale, serializer);
+          sse_encode_u_8(quality, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 111,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_list_prim_u_8_strict,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiPdfCanvasPdfPagesToJpegConstMeta,
+        argValues: [bytes, scale, quality],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiPdfCanvasPdfPagesToJpegConstMeta =>
+      const TaskConstMeta(
+        debugName: "pdf_pages_to_jpeg",
+        argNames: ["bytes", "scale", "quality"],
+      );
+
+  @override
   Future<TitanPdfSecurityInfo> crateApiDocumentPdfSecurityInfo({
     required List<int> bytes,
     String? password,
@@ -4245,7 +4750,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 101,
+            funcId: 112,
             port: port_,
           );
         },
@@ -4280,7 +4785,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 102,
+            funcId: 113,
             port: port_,
           );
         },
@@ -4313,7 +4818,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 103,
+            funcId: 114,
           )!;
         },
         codec: SseCodec(
@@ -4342,7 +4847,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 104,
+            funcId: 115,
           )!;
         },
         codec: SseCodec(
@@ -4376,7 +4881,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 105,
+            funcId: 116,
           )!;
         },
         codec: SseCodec(
@@ -4394,6 +4899,41 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(
         debugName: "persist_pdf_ocr_layer",
         argNames: ["id", "pageIndices"],
+      );
+
+  @override
+  Future<TitanCertificate> crateApiDocumentReadPdfSigningIdentity({
+    required List<int> pkcs12,
+    required String password,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_list_prim_u_8_loose(pkcs12, serializer);
+          sse_encode_String(password, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 117,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_titan_certificate,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiDocumentReadPdfSigningIdentityConstMeta,
+        argValues: [pkcs12, password],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiDocumentReadPdfSigningIdentityConstMeta =>
+      const TaskConstMeta(
+        debugName: "read_pdf_signing_identity",
+        argNames: ["pkcs12", "password"],
       );
 
   @override
@@ -4417,7 +4957,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 106,
+            funcId: 118,
             port: port_,
           );
         },
@@ -4448,7 +4988,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 107,
+            funcId: 119,
           )!;
         },
         codec: SseCodec(
@@ -4475,7 +5015,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 108,
+            funcId: 120,
           )!;
         },
         codec: SseCodec(
@@ -4502,7 +5042,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 109,
+            funcId: 121,
           )!;
         },
         codec: SseCodec(
@@ -4529,7 +5069,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 110,
+            funcId: 122,
           )!;
         },
         codec: SseCodec(
@@ -4560,7 +5100,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 111,
+            funcId: 123,
             port: port_,
           );
         },
@@ -4597,7 +5137,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 112,
+            funcId: 124,
           )!;
         },
         codec: SseCodec(
@@ -4633,7 +5173,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 113,
+            funcId: 125,
           )!;
         },
         codec: SseCodec(
@@ -4669,7 +5209,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 114,
+            funcId: 126,
           )!;
         },
         codec: SseCodec(
@@ -4705,7 +5245,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 115,
+            funcId: 127,
             port: port_,
           );
         },
@@ -4727,6 +5267,45 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Future<Uint8List> crateApiPdfCanvasRenderPdfPageJpeg({
+    required List<int> bytes,
+    required int pageIndex,
+    required double scale,
+    required int quality,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_list_prim_u_8_loose(bytes, serializer);
+          sse_encode_u_32(pageIndex, serializer);
+          sse_encode_f_32(scale, serializer);
+          sse_encode_u_8(quality, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 128,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_prim_u_8_strict,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiPdfCanvasRenderPdfPageJpegConstMeta,
+        argValues: [bytes, pageIndex, scale, quality],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiPdfCanvasRenderPdfPageJpegConstMeta =>
+      const TaskConstMeta(
+        debugName: "render_pdf_page_jpeg",
+        argNames: ["bytes", "pageIndex", "scale", "quality"],
+      );
+
+  @override
   Future<Uint8List> crateApiPdfCanvasRenderPdfPagePng({
     required List<int> bytes,
     required int pageIndex,
@@ -4742,7 +5321,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 116,
+            funcId: 129,
             port: port_,
           );
         },
@@ -4783,7 +5362,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 117,
+            funcId: 130,
             port: port_,
           );
         },
@@ -4805,6 +5384,45 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Future<TitanRenderedPage> crateApiPdfCanvasRenderPdfPageWithPassword({
+    required List<int> bytes,
+    String? password,
+    required int pageIndex,
+    required double scale,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_list_prim_u_8_loose(bytes, serializer);
+          sse_encode_opt_String(password, serializer);
+          sse_encode_u_32(pageIndex, serializer);
+          sse_encode_f_32(scale, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 131,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_titan_rendered_page,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiPdfCanvasRenderPdfPageWithPasswordConstMeta,
+        argValues: [bytes, password, pageIndex, scale],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiPdfCanvasRenderPdfPageWithPasswordConstMeta =>
+      const TaskConstMeta(
+        debugName: "render_pdf_page_with_password",
+        argNames: ["bytes", "password", "pageIndex", "scale"],
+      );
+
+  @override
   TitanPdfBookmark crateApiPdfCanvasReorderPdfBookmark({
     required int id,
     required int bookmarkId,
@@ -4822,7 +5440,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 118,
+            funcId: 132,
           )!;
         },
         codec: SseCodec(
@@ -4858,7 +5476,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 119,
+            funcId: 133,
           )!;
         },
         codec: SseCodec(
@@ -4896,7 +5514,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 120,
+            funcId: 134,
           )!;
         },
         codec: SseCodec(
@@ -4932,7 +5550,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 121,
+            funcId: 135,
             port: port_,
           );
         },
@@ -4968,7 +5586,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 122,
+            funcId: 136,
             port: port_,
           );
         },
@@ -5005,7 +5623,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 123,
+            funcId: 137,
           )!;
         },
         codec: SseCodec(
@@ -5041,7 +5659,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 124,
+            funcId: 138,
           )!;
         },
         codec: SseCodec(
@@ -5062,6 +5680,49 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  TitanPdfCanvasBatchEditOutcome
+  crateApiPdfCanvasReplacePdfCanvasTextBlockFormatted({
+    required int id,
+    required List<int> elementIds,
+    required String text,
+    required List<TitanPdfTextFormat> formats,
+    TitanPdfTextLayout? layout,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_u_32(id, serializer);
+          sse_encode_list_prim_u_32_loose(elementIds, serializer);
+          sse_encode_String(text, serializer);
+          sse_encode_list_titan_pdf_text_format(formats, serializer);
+          sse_encode_opt_box_autoadd_titan_pdf_text_layout(layout, serializer);
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 139,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_titan_pdf_canvas_batch_edit_outcome,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta:
+            kCrateApiPdfCanvasReplacePdfCanvasTextBlockFormattedConstMeta,
+        argValues: [id, elementIds, text, formats, layout],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta
+  get kCrateApiPdfCanvasReplacePdfCanvasTextBlockFormattedConstMeta =>
+      const TaskConstMeta(
+        debugName: "replace_pdf_canvas_text_block_formatted",
+        argNames: ["id", "elementIds", "text", "formats", "layout"],
+      );
+
+  @override
   TitanEdit crateApiDocumentReplaceRange({
     required int id,
     required int start,
@@ -5079,7 +5740,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 125,
+            funcId: 140,
           )!;
         },
         codec: SseCodec(
@@ -5117,7 +5778,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 126,
+            funcId: 141,
           )!;
         },
         codec: SseCodec(
@@ -5153,7 +5814,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 127,
+            funcId: 142,
           )!;
         },
         codec: SseCodec(
@@ -5191,7 +5852,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 128,
+            funcId: 143,
           )!;
         },
         codec: SseCodec(
@@ -5227,7 +5888,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 129,
+            funcId: 144,
           )!;
         },
         codec: SseCodec(
@@ -5262,7 +5923,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 130,
+            funcId: 145,
           )!;
         },
         codec: SseCodec(
@@ -5298,7 +5959,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 131,
+            funcId: 146,
           )!;
         },
         codec: SseCodec(
@@ -5334,7 +5995,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 132,
+            funcId: 147,
           )!;
         },
         codec: SseCodec(
@@ -5370,7 +6031,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 133,
+            funcId: 148,
           )!;
         },
         codec: SseCodec(
@@ -5406,7 +6067,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 134,
+            funcId: 149,
           )!;
         },
         codec: SseCodec(
@@ -5442,7 +6103,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 135,
+            funcId: 150,
           )!;
         },
         codec: SseCodec(
@@ -5486,7 +6147,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 136,
+            funcId: 151,
           )!;
         },
         codec: SseCodec(
@@ -5524,7 +6185,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 137,
+            funcId: 152,
           )!;
         },
         codec: SseCodec(
@@ -5560,7 +6221,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 138,
+            funcId: 153,
           )!;
         },
         codec: SseCodec(
@@ -5597,7 +6258,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 139,
+            funcId: 154,
           )!;
         },
         codec: SseCodec(
@@ -5633,7 +6294,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 140,
+            funcId: 155,
           )!;
         },
         codec: SseCodec(
@@ -5669,7 +6330,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 141,
+            funcId: 156,
           )!;
         },
         codec: SseCodec(
@@ -5690,6 +6351,40 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  void crateApiDocumentSetPdfCanvasMetadata({
+    required int id,
+    required TitanPdfMetadataEdit edit,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_u_32(id, serializer);
+          sse_encode_box_autoadd_titan_pdf_metadata_edit(edit, serializer);
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 157,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiDocumentSetPdfCanvasMetadataConstMeta,
+        argValues: [id, edit],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiDocumentSetPdfCanvasMetadataConstMeta =>
+      const TaskConstMeta(
+        debugName: "set_pdf_canvas_metadata",
+        argNames: ["id", "edit"],
+      );
+
+  @override
   TitanPdfCanvasEditOutcome crateApiPdfCanvasSetPdfCanvasZIndex({
     required int id,
     required int elementId,
@@ -5705,7 +6400,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 142,
+            funcId: 158,
           )!;
         },
         codec: SseCodec(
@@ -5741,7 +6436,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 143,
+            funcId: 159,
           )!;
         },
         codec: SseCodec(
@@ -5762,6 +6457,43 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Future<Uint8List> crateApiDocumentSetPdfDocumentMetadata({
+    required List<int> bytes,
+    String? password,
+    required TitanPdfMetadataEdit edit,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_list_prim_u_8_loose(bytes, serializer);
+          sse_encode_opt_String(password, serializer);
+          sse_encode_box_autoadd_titan_pdf_metadata_edit(edit, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 160,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_prim_u_8_strict,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiDocumentSetPdfDocumentMetadataConstMeta,
+        argValues: [bytes, password, edit],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiDocumentSetPdfDocumentMetadataConstMeta =>
+      const TaskConstMeta(
+        debugName: "set_pdf_document_metadata",
+        argNames: ["bytes", "password", "edit"],
+      );
+
+  @override
   TitanPdfFormField crateApiPdfCanvasSetPdfFormButtonValue({
     required int id,
     required int fieldId,
@@ -5777,7 +6509,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 144,
+            funcId: 161,
           )!;
         },
         codec: SseCodec(
@@ -5813,7 +6545,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 145,
+            funcId: 162,
           )!;
         },
         codec: SseCodec(
@@ -5849,7 +6581,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 146,
+            funcId: 163,
           )!;
         },
         codec: SseCodec(
@@ -5885,7 +6617,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 147,
+            funcId: 164,
           )!;
         },
         codec: SseCodec(
@@ -5921,7 +6653,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 148,
+            funcId: 165,
           )!;
         },
         codec: SseCodec(
@@ -5957,7 +6689,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 149,
+            funcId: 166,
           )!;
         },
         codec: SseCodec(
@@ -5993,7 +6725,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 150,
+            funcId: 167,
           )!;
         },
         codec: SseCodec(
@@ -6029,7 +6761,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 151,
+            funcId: 168,
           )!;
         },
         codec: SseCodec(
@@ -6068,7 +6800,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 152,
+            funcId: 169,
             port: port_,
           );
         },
@@ -6105,7 +6837,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 153,
+            funcId: 170,
           )!;
         },
         codec: SseCodec(
@@ -6147,7 +6879,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 154,
+            funcId: 171,
             port: port_,
           );
         },
@@ -6198,7 +6930,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 155,
+            funcId: 172,
           )!;
         },
         codec: SseCodec(
@@ -6216,6 +6948,47 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(
         debugName: "set_pdf_structure_node_alt_text",
         argNames: ["id", "nodeId", "altText"],
+      );
+
+  @override
+  Future<Uint8List> crateApiDocumentSignPdfDocument({
+    required List<int> bytes,
+    String? password,
+    required List<int> pkcs12,
+    required String pkcs12Password,
+    required TitanSignatureOptions options,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_list_prim_u_8_loose(bytes, serializer);
+          sse_encode_opt_String(password, serializer);
+          sse_encode_list_prim_u_8_loose(pkcs12, serializer);
+          sse_encode_String(pkcs12Password, serializer);
+          sse_encode_box_autoadd_titan_signature_options(options, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 173,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_prim_u_8_strict,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiDocumentSignPdfDocumentConstMeta,
+        argValues: [bytes, password, pkcs12, pkcs12Password, options],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiDocumentSignPdfDocumentConstMeta =>
+      const TaskConstMeta(
+        debugName: "sign_pdf_document",
+        argNames: ["bytes", "password", "pkcs12", "pkcs12Password", "options"],
       );
 
   @override
@@ -6240,7 +7013,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 156,
+            funcId: 174,
           )!;
         },
         codec: SseCodec(
@@ -6285,7 +7058,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 157,
+            funcId: 175,
           )!;
         },
         codec: SseCodec(
@@ -6316,7 +7089,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 158,
+            funcId: 176,
             port: port_,
           );
         },
@@ -6344,7 +7117,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 159,
+            funcId: 177,
           )!;
         },
         codec: SseCodec(
@@ -6377,7 +7150,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 160,
+            funcId: 178,
           )!;
         },
         codec: SseCodec(
@@ -6406,7 +7179,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 161,
+            funcId: 179,
             port: port_,
           );
         },
@@ -6428,6 +7201,126 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Future<TitanPdfMetadata> crateApiDocumentTitanPdfMetadataDefault() {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 180,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_titan_pdf_metadata,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiDocumentTitanPdfMetadataDefaultConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiDocumentTitanPdfMetadataDefaultConstMeta =>
+      const TaskConstMeta(
+        debugName: "titan_pdf_metadata_default",
+        argNames: [],
+      );
+
+  @override
+  Future<TitanPdfMetadataEdit> crateApiDocumentTitanPdfMetadataEditDefault() {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 181,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_titan_pdf_metadata_edit,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiDocumentTitanPdfMetadataEditDefaultConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiDocumentTitanPdfMetadataEditDefaultConstMeta =>
+      const TaskConstMeta(
+        debugName: "titan_pdf_metadata_edit_default",
+        argNames: [],
+      );
+
+  @override
+  Future<TitanSignatureOptions> crateApiDocumentTitanSignatureOptionsDefault() {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 182,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_titan_signature_options,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiDocumentTitanSignatureOptionsDefaultConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiDocumentTitanSignatureOptionsDefaultConstMeta =>
+      const TaskConstMeta(
+        debugName: "titan_signature_options_default",
+        argNames: [],
+      );
+
+  @override
+  Future<TitanSigningSubject> crateApiDocumentTitanSigningSubjectDefault() {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 183,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_titan_signing_subject,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiDocumentTitanSigningSubjectDefaultConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiDocumentTitanSigningSubjectDefaultConstMeta =>
+      const TaskConstMeta(
+        debugName: "titan_signing_subject_default",
+        argNames: [],
+      );
+
+  @override
   int crateApiTextOpsTransformCaseRange({
     required int id,
     required int start,
@@ -6445,7 +7338,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 162,
+            funcId: 184,
           )!;
         },
         codec: SseCodec(
@@ -6483,7 +7376,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 163,
+            funcId: 185,
           )!;
         },
         codec: SseCodec(
@@ -6519,7 +7412,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 164,
+            funcId: 186,
           )!;
         },
         codec: SseCodec(
@@ -6549,7 +7442,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 165,
+            funcId: 187,
           )!;
         },
         codec: SseCodec(
@@ -6579,7 +7472,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 166,
+            funcId: 188,
           )!;
         },
         codec: SseCodec(
@@ -6606,7 +7499,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 167,
+            funcId: 189,
           )!;
         },
         codec: SseCodec(
@@ -6633,7 +7526,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 168,
+            funcId: 190,
           )!;
         },
         codec: SseCodec(
@@ -6660,7 +7553,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 169,
+            funcId: 191,
           )!;
         },
         codec: SseCodec(
@@ -6691,7 +7584,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 170,
+            funcId: 192,
           )!;
         },
         codec: SseCodec(
@@ -6711,6 +7604,42 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         argNames: ["id", "elementId"],
       );
 
+  @override
+  Future<List<TitanSignatureCheck>>
+  crateApiDocumentVerifyPdfDocumentSignatures({
+    required List<int> bytes,
+    String? password,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_list_prim_u_8_loose(bytes, serializer);
+          sse_encode_opt_String(password, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 193,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_titan_signature_check,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiDocumentVerifyPdfDocumentSignaturesConstMeta,
+        argValues: [bytes, password],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiDocumentVerifyPdfDocumentSignaturesConstMeta =>
+      const TaskConstMeta(
+        debugName: "verify_pdf_document_signatures",
+        argNames: ["bytes", "password"],
+      );
+
   @protected
   String dco_decode_String(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
@@ -6724,15 +7653,35 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  bool dco_decode_box_autoadd_bool(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw as bool;
+  }
+
+  @protected
   double dco_decode_box_autoadd_f_64(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as double;
   }
 
   @protected
+  TitanCertificationLevel dco_decode_box_autoadd_titan_certification_level(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_titan_certification_level(raw);
+  }
+
+  @protected
   TitanMatch dco_decode_box_autoadd_titan_match(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_titan_match(raw);
+  }
+
+  @protected
+  TitanOfficeFormat dco_decode_box_autoadd_titan_office_format(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_titan_office_format(raw);
   }
 
   @protected
@@ -6823,6 +7772,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  TitanPdfFontProgram dco_decode_box_autoadd_titan_pdf_font_program(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_titan_pdf_font_program(raw);
+  }
+
+  @protected
   TitanPdfHeaderFooterOptions
   dco_decode_box_autoadd_titan_pdf_header_footer_options(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
@@ -6847,6 +7804,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TitanPdfLinkTarget dco_decode_box_autoadd_titan_pdf_link_target(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_titan_pdf_link_target(raw);
+  }
+
+  @protected
+  TitanPdfMetadataEdit dco_decode_box_autoadd_titan_pdf_metadata_edit(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_titan_pdf_metadata_edit(raw);
   }
 
   @protected
@@ -6889,6 +7854,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  TitanPdfTextAlignment dco_decode_box_autoadd_titan_pdf_text_alignment(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_titan_pdf_text_alignment(raw);
+  }
+
+  @protected
+  TitanPdfTextLayout dco_decode_box_autoadd_titan_pdf_text_layout(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_titan_pdf_text_layout(raw);
+  }
+
+  @protected
   TitanPdfTextWatermarkOptions
   dco_decode_box_autoadd_titan_pdf_text_watermark_options(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
@@ -6908,6 +7887,30 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  TitanSignatureAppearance dco_decode_box_autoadd_titan_signature_appearance(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_titan_signature_appearance(raw);
+  }
+
+  @protected
+  TitanSignatureOptions dco_decode_box_autoadd_titan_signature_options(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_titan_signature_options(raw);
+  }
+
+  @protected
+  TitanSigningSubject dco_decode_box_autoadd_titan_signing_subject(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_titan_signing_subject(raw);
+  }
+
+  @protected
   TitanSnapshot dco_decode_box_autoadd_titan_snapshot(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_titan_snapshot(raw);
@@ -6923,6 +7926,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   int dco_decode_box_autoadd_u_32(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as int;
+  }
+
+  @protected
+  BigInt dco_decode_box_autoadd_u_64(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_u_64(raw);
   }
 
   @protected
@@ -6990,6 +7999,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<TitanCertificate> dco_decode_list_titan_certificate(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_titan_certificate).toList();
+  }
+
+  @protected
   List<TitanMatch> dco_decode_list_titan_match(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_titan_match).toList();
@@ -7028,6 +8043,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>)
         .map(dco_decode_titan_pdf_canvas_point)
+        .toList();
+  }
+
+  @protected
+  List<TitanPdfFontChoice> dco_decode_list_titan_pdf_font_choice(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>)
+        .map(dco_decode_titan_pdf_font_choice)
         .toList();
   }
 
@@ -7072,6 +8095,26 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>)
         .map(dco_decode_titan_pdf_layer_membership)
+        .toList();
+  }
+
+  @protected
+  List<TitanPdfLibraryFace> dco_decode_list_titan_pdf_library_face(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>)
+        .map(dco_decode_titan_pdf_library_face)
+        .toList();
+  }
+
+  @protected
+  List<TitanPdfMetadataEntry> dco_decode_list_titan_pdf_metadata_entry(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>)
+        .map(dco_decode_titan_pdf_metadata_entry)
         .toList();
   }
 
@@ -7170,9 +8213,31 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<TitanPdfTextFormat> dco_decode_list_titan_pdf_text_format(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>)
+        .map(dco_decode_titan_pdf_text_format)
+        .toList();
+  }
+
+  @protected
+  List<TitanPdfTextSpan> dco_decode_list_titan_pdf_text_span(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_titan_pdf_text_span).toList();
+  }
+
+  @protected
   List<TitanRefusal> dco_decode_list_titan_refusal(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_titan_refusal).toList();
+  }
+
+  @protected
+  List<TitanSignatureCheck> dco_decode_list_titan_signature_check(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>)
+        .map(dco_decode_titan_signature_check)
+        .toList();
   }
 
   @protected
@@ -7182,15 +8247,39 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  bool? dco_decode_opt_box_autoadd_bool(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_bool(raw);
+  }
+
+  @protected
   double? dco_decode_opt_box_autoadd_f_64(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_f_64(raw);
   }
 
   @protected
+  TitanCertificationLevel? dco_decode_opt_box_autoadd_titan_certification_level(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null
+        ? null
+        : dco_decode_box_autoadd_titan_certification_level(raw);
+  }
+
+  @protected
   TitanMatch? dco_decode_opt_box_autoadd_titan_match(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_titan_match(raw);
+  }
+
+  @protected
+  TitanOfficeFormat? dco_decode_opt_box_autoadd_titan_office_format(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_titan_office_format(raw);
   }
 
   @protected
@@ -7288,6 +8377,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  TitanPdfFontProgram? dco_decode_opt_box_autoadd_titan_pdf_font_program(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null
+        ? null
+        : dco_decode_box_autoadd_titan_pdf_font_program(raw);
+  }
+
+  @protected
   TitanPdfLinkTarget? dco_decode_opt_box_autoadd_titan_pdf_link_target(
     dynamic raw,
   ) {
@@ -7298,9 +8397,38 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  TitanPdfTextAlignment? dco_decode_opt_box_autoadd_titan_pdf_text_alignment(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null
+        ? null
+        : dco_decode_box_autoadd_titan_pdf_text_alignment(raw);
+  }
+
+  @protected
+  TitanPdfTextLayout? dco_decode_opt_box_autoadd_titan_pdf_text_layout(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null
+        ? null
+        : dco_decode_box_autoadd_titan_pdf_text_layout(raw);
+  }
+
+  @protected
   TitanRefusal? dco_decode_opt_box_autoadd_titan_refusal(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_titan_refusal(raw);
+  }
+
+  @protected
+  TitanSignatureAppearance?
+  dco_decode_opt_box_autoadd_titan_signature_appearance(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null
+        ? null
+        : dco_decode_box_autoadd_titan_signature_appearance(raw);
   }
 
   @protected
@@ -7313,6 +8441,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   int? dco_decode_opt_box_autoadd_u_32(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_u_32(raw);
+  }
+
+  @protected
+  BigInt? dco_decode_opt_box_autoadd_u_64(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_u_64(raw);
   }
 
   @protected
@@ -7333,6 +8467,29 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TitanCase dco_decode_titan_case(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return TitanCase.values[raw as int];
+  }
+
+  @protected
+  TitanCertificate dco_decode_titan_certificate(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 7)
+      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
+    return TitanCertificate(
+      subject: dco_decode_String(arr[0]),
+      issuer: dco_decode_String(arr[1]),
+      serial: dco_decode_String(arr[2]),
+      notBefore: dco_decode_String(arr[3]),
+      notAfter: dco_decode_String(arr[4]),
+      selfSigned: dco_decode_bool(arr[5]),
+      fingerprint: dco_decode_String(arr[6]),
+    );
+  }
+
+  @protected
+  TitanCertificationLevel dco_decode_titan_certification_level(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return TitanCertificationLevel.values[raw as int];
   }
 
   @protected
@@ -7436,6 +8593,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       start: dco_decode_u_32(arr[0]),
       end: dco_decode_u_32(arr[1]),
     );
+  }
+
+  @protected
+  TitanOfficeFormat dco_decode_titan_office_format(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return TitanOfficeFormat.values[raw as int];
   }
 
   @protected
@@ -7765,6 +8928,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  TitanPdfExportFormat dco_decode_titan_pdf_export_format(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return TitanPdfExportFormat.values[raw as int];
+  }
+
+  @protected
   TitanPdfFlattenReport dco_decode_titan_pdf_flatten_report(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
@@ -7790,6 +8959,42 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       bytes: dco_decode_list_prim_u_8_strict(arr[0]),
       report: dco_decode_titan_pdf_flatten_report(arr[1]),
     );
+  }
+
+  @protected
+  TitanPdfFontChoice dco_decode_titan_pdf_font_choice(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 6)
+      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    return TitanPdfFontChoice(
+      family: dco_decode_String(arr[0]),
+      source: dco_decode_titan_pdf_font_source(arr[1]),
+      hasBold: dco_decode_bool(arr[2]),
+      hasItalic: dco_decode_bool(arr[3]),
+      category: dco_decode_opt_String(arr[4]),
+      needsDownload: dco_decode_bool(arr[5]),
+    );
+  }
+
+  @protected
+  TitanPdfFontProgram dco_decode_titan_pdf_font_program(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    return TitanPdfFontProgram(
+      bytes: dco_decode_list_prim_u_8_strict(arr[0]),
+      family: dco_decode_opt_String(arr[1]),
+      weight: dco_decode_u_32(arr[2]),
+      italic: dco_decode_bool(arr[3]),
+    );
+  }
+
+  @protected
+  TitanPdfFontSource dco_decode_titan_pdf_font_source(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return TitanPdfFontSource.values[raw as int];
   }
 
   @protected
@@ -7985,6 +9190,23 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  TitanPdfLibraryFace dco_decode_titan_pdf_library_face(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 7)
+      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
+    return TitanPdfLibraryFace(
+      id: dco_decode_String(arr[0]),
+      family: dco_decode_String(arr[1]),
+      weight: dco_decode_u_32(arr[2]),
+      italic: dco_decode_bool(arr[3]),
+      url: dco_decode_String(arr[4]),
+      sha256: dco_decode_String(arr[5]),
+      bytes: dco_decode_u_32(arr[6]),
+    );
+  }
+
+  @protected
   TitanPdfLinkTarget dco_decode_titan_pdf_link_target(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
@@ -8001,6 +9223,57 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TitanPdfMarkupKind dco_decode_titan_pdf_markup_kind(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return TitanPdfMarkupKind.values[raw as int];
+  }
+
+  @protected
+  TitanPdfMetadata dco_decode_titan_pdf_metadata(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 11)
+      throw Exception('unexpected arr length: expect 11 but see ${arr.length}');
+    return TitanPdfMetadata(
+      title: dco_decode_opt_String(arr[0]),
+      author: dco_decode_opt_String(arr[1]),
+      subject: dco_decode_opt_String(arr[2]),
+      keywords: dco_decode_opt_String(arr[3]),
+      creator: dco_decode_opt_String(arr[4]),
+      producer: dco_decode_opt_String(arr[5]),
+      created: dco_decode_opt_String(arr[6]),
+      modified: dco_decode_opt_String(arr[7]),
+      trapped: dco_decode_opt_String(arr[8]),
+      hasXmp: dco_decode_bool(arr[9]),
+      custom: dco_decode_list_titan_pdf_metadata_entry(arr[10]),
+    );
+  }
+
+  @protected
+  TitanPdfMetadataEdit dco_decode_titan_pdf_metadata_edit(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 8)
+      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
+    return TitanPdfMetadataEdit(
+      title: dco_decode_opt_String(arr[0]),
+      author: dco_decode_opt_String(arr[1]),
+      subject: dco_decode_opt_String(arr[2]),
+      keywords: dco_decode_opt_String(arr[3]),
+      creator: dco_decode_opt_String(arr[4]),
+      producer: dco_decode_opt_String(arr[5]),
+      custom: dco_decode_list_titan_pdf_metadata_entry(arr[6]),
+      touchModified: dco_decode_bool(arr[7]),
+    );
+  }
+
+  @protected
+  TitanPdfMetadataEntry dco_decode_titan_pdf_metadata_entry(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return TitanPdfMetadataEntry(
+      key: dco_decode_String(arr[0]),
+      value: dco_decode_String(arr[1]),
+    );
   }
 
   @protected
@@ -8395,27 +9668,33 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TitanPdfTextBlock dco_decode_titan_pdf_text_block(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 18)
-      throw Exception('unexpected arr length: expect 18 but see ${arr.length}');
+    if (arr.length != 24)
+      throw Exception('unexpected arr length: expect 24 but see ${arr.length}');
     return TitanPdfTextBlock(
       id: dco_decode_u_32(arr[0]),
       pageIndex: dco_decode_u_32(arr[1]),
       bounds: dco_decode_titan_pdf_canvas_bounds(arr[2]),
-      text: dco_decode_String(arr[3]),
-      elementIds: dco_decode_list_prim_u_32_strict(arr[4]),
-      lines: dco_decode_list_titan_pdf_text_block_line(arr[5]),
-      fontName: dco_decode_opt_String(arr[6]),
-      fontSize: dco_decode_f_64(arr[7]),
-      color: dco_decode_opt_box_autoadd_titan_pdf_canvas_color(arr[8]),
-      lineHeight: dco_decode_f_64(arr[9]),
-      alignment: dco_decode_titan_pdf_text_alignment(arr[10]),
-      firstLineIndent: dco_decode_f_64(arr[11]),
-      listMarker: dco_decode_bool(arr[12]),
-      bold: dco_decode_bool(arr[13]),
-      italic: dco_decode_bool(arr[14]),
-      serif: dco_decode_bool(arr[15]),
-      monospace: dco_decode_bool(arr[16]),
-      refusal: dco_decode_opt_String(arr[17]),
+      rotationDegrees: dco_decode_f_64(arr[3]),
+      frame: dco_decode_titan_pdf_canvas_bounds(arr[4]),
+      text: dco_decode_String(arr[5]),
+      elementIds: dco_decode_list_prim_u_32_strict(arr[6]),
+      lines: dco_decode_list_titan_pdf_text_block_line(arr[7]),
+      fontName: dco_decode_opt_String(arr[8]),
+      fontSize: dco_decode_f_64(arr[9]),
+      color: dco_decode_opt_box_autoadd_titan_pdf_canvas_color(arr[10]),
+      lineHeight: dco_decode_f_64(arr[11]),
+      alignment: dco_decode_titan_pdf_text_alignment(arr[12]),
+      firstLineIndent: dco_decode_f_64(arr[13]),
+      listMarker: dco_decode_bool(arr[14]),
+      bold: dco_decode_bool(arr[15]),
+      italic: dco_decode_bool(arr[16]),
+      serif: dco_decode_bool(arr[17]),
+      monospace: dco_decode_bool(arr[18]),
+      fontKey: dco_decode_opt_String(arr[19]),
+      fontFamily: dco_decode_opt_String(arr[20]),
+      fontWeight: dco_decode_u_32(arr[21]),
+      spans: dco_decode_list_titan_pdf_text_span(arr[22]),
+      refusal: dco_decode_opt_String(arr[23]),
     );
   }
 
@@ -8430,6 +9709,74 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       baseline: dco_decode_f_64(arr[1]),
       elementIds: dco_decode_list_prim_u_32_strict(arr[2]),
       text: dco_decode_String(arr[3]),
+    );
+  }
+
+  @protected
+  TitanPdfTextFormat dco_decode_titan_pdf_text_format(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 15)
+      throw Exception('unexpected arr length: expect 15 but see ${arr.length}');
+    return TitanPdfTextFormat(
+      start: dco_decode_u_32(arr[0]),
+      end: dco_decode_u_32(arr[1]),
+      bold: dco_decode_opt_box_autoadd_bool(arr[2]),
+      italic: dco_decode_opt_box_autoadd_bool(arr[3]),
+      underline: dco_decode_opt_box_autoadd_bool(arr[4]),
+      strikethrough: dco_decode_opt_box_autoadd_bool(arr[5]),
+      fontFamily: dco_decode_opt_String(arr[6]),
+      fontSize: dco_decode_opt_box_autoadd_f_64(arr[7]),
+      color: dco_decode_opt_box_autoadd_titan_pdf_canvas_color(arr[8]),
+      letterSpacing: dco_decode_opt_box_autoadd_f_64(arr[9]),
+      horizontalScale: dco_decode_opt_box_autoadd_f_64(arr[10]),
+      rise: dco_decode_opt_box_autoadd_f_64(arr[11]),
+      opacity: dco_decode_opt_box_autoadd_f_64(arr[12]),
+      outlineWidth: dco_decode_opt_box_autoadd_f_64(arr[13]),
+      outlineColor: dco_decode_opt_box_autoadd_titan_pdf_canvas_color(arr[14]),
+    );
+  }
+
+  @protected
+  TitanPdfTextLayout dco_decode_titan_pdf_text_layout(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return TitanPdfTextLayout(
+      alignment: dco_decode_opt_box_autoadd_titan_pdf_text_alignment(arr[0]),
+      lineHeight: dco_decode_opt_box_autoadd_f_64(arr[1]),
+      firstLineIndent: dco_decode_opt_box_autoadd_f_64(arr[2]),
+    );
+  }
+
+  @protected
+  TitanPdfTextSpan dco_decode_titan_pdf_text_span(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 20)
+      throw Exception('unexpected arr length: expect 20 but see ${arr.length}');
+    return TitanPdfTextSpan(
+      start: dco_decode_u_32(arr[0]),
+      end: dco_decode_u_32(arr[1]),
+      fontKey: dco_decode_opt_String(arr[2]),
+      fontFamily: dco_decode_opt_String(arr[3]),
+      fontWeight: dco_decode_u_32(arr[4]),
+      italic: dco_decode_bool(arr[5]),
+      serif: dco_decode_bool(arr[6]),
+      monospace: dco_decode_bool(arr[7]),
+      fontSize: dco_decode_f_64(arr[8]),
+      color: dco_decode_opt_box_autoadd_titan_pdf_canvas_color(arr[9]),
+      letterSpacing: dco_decode_f_64(arr[10]),
+      wordSpacing: dco_decode_f_64(arr[11]),
+      horizontalScale: dco_decode_f_64(arr[12]),
+      rise: dco_decode_f_64(arr[13]),
+      underline: dco_decode_bool(arr[14]),
+      strikethrough: dco_decode_bool(arr[15]),
+      filled: dco_decode_bool(arr[16]),
+      outlineColor: dco_decode_opt_box_autoadd_titan_pdf_canvas_color(arr[17]),
+      outlineWidth: dco_decode_f_64(arr[18]),
+      opacity: dco_decode_f_64(arr[19]),
     );
   }
 
@@ -8497,6 +9844,96 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       regex: dco_decode_bool(arr[1]),
       caseSensitive: dco_decode_bool(arr[2]),
       wholeWord: dco_decode_bool(arr[3]),
+    );
+  }
+
+  @protected
+  TitanSignatureAppearance dco_decode_titan_signature_appearance(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 6)
+      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    return TitanSignatureAppearance(
+      pageIndex: dco_decode_u_32(arr[0]),
+      left: dco_decode_f_64(arr[1]),
+      top: dco_decode_f_64(arr[2]),
+      width: dco_decode_f_64(arr[3]),
+      height: dco_decode_f_64(arr[4]),
+      text: dco_decode_opt_String(arr[5]),
+    );
+  }
+
+  @protected
+  TitanSignatureCheck dco_decode_titan_signature_check(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 15)
+      throw Exception('unexpected arr length: expect 15 but see ${arr.length}');
+    return TitanSignatureCheck(
+      fieldName: dco_decode_opt_String(arr[0]),
+      name: dco_decode_opt_String(arr[1]),
+      reason: dco_decode_opt_String(arr[2]),
+      location: dco_decode_opt_String(arr[3]),
+      contactInfo: dco_decode_opt_String(arr[4]),
+      claimedTime: dco_decode_opt_String(arr[5]),
+      signedTime: dco_decode_opt_String(arr[6]),
+      chain: dco_decode_list_titan_certificate(arr[7]),
+      digestMatches: dco_decode_bool(arr[8]),
+      signatureValid: dco_decode_bool(arr[9]),
+      coversWholeDocument: dco_decode_bool(arr[10]),
+      pageIndex: dco_decode_opt_box_autoadd_u_32(arr[11]),
+      certification: dco_decode_opt_box_autoadd_titan_certification_level(
+        arr[12],
+      ),
+      problem: dco_decode_opt_String(arr[13]),
+      summary: dco_decode_String(arr[14]),
+    );
+  }
+
+  @protected
+  TitanSignatureOptions dco_decode_titan_signature_options(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 8)
+      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
+    return TitanSignatureOptions(
+      reason: dco_decode_opt_String(arr[0]),
+      location: dco_decode_opt_String(arr[1]),
+      contactInfo: dco_decode_opt_String(arr[2]),
+      name: dco_decode_opt_String(arr[3]),
+      signingTime: dco_decode_opt_box_autoadd_u_64(arr[4]),
+      fieldName: dco_decode_opt_String(arr[5]),
+      appearance: dco_decode_opt_box_autoadd_titan_signature_appearance(arr[6]),
+      certification: dco_decode_opt_box_autoadd_titan_certification_level(
+        arr[7],
+      ),
+    );
+  }
+
+  @protected
+  TitanSigningIdentity dco_decode_titan_signing_identity(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return TitanSigningIdentity(
+      pkcs12: dco_decode_list_prim_u_8_strict(arr[0]),
+      certificate: dco_decode_titan_certificate(arr[1]),
+    );
+  }
+
+  @protected
+  TitanSigningSubject dco_decode_titan_signing_subject(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    return TitanSigningSubject(
+      commonName: dco_decode_String(arr[0]),
+      organization: dco_decode_opt_String(arr[1]),
+      organizationalUnit: dco_decode_opt_String(arr[2]),
+      country: dco_decode_opt_String(arr[3]),
+      email: dco_decode_opt_String(arr[4]),
     );
   }
 
@@ -8584,15 +10021,37 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  bool sse_decode_box_autoadd_bool(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_bool(deserializer));
+  }
+
+  @protected
   double sse_decode_box_autoadd_f_64(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_f_64(deserializer));
   }
 
   @protected
+  TitanCertificationLevel sse_decode_box_autoadd_titan_certification_level(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_titan_certification_level(deserializer));
+  }
+
+  @protected
   TitanMatch sse_decode_box_autoadd_titan_match(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_titan_match(deserializer));
+  }
+
+  @protected
+  TitanOfficeFormat sse_decode_box_autoadd_titan_office_format(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_titan_office_format(deserializer));
   }
 
   @protected
@@ -8685,6 +10144,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  TitanPdfFontProgram sse_decode_box_autoadd_titan_pdf_font_program(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_titan_pdf_font_program(deserializer));
+  }
+
+  @protected
   TitanPdfHeaderFooterOptions
   sse_decode_box_autoadd_titan_pdf_header_footer_options(
     SseDeserializer deserializer,
@@ -8717,6 +10184,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_titan_pdf_link_target(deserializer));
+  }
+
+  @protected
+  TitanPdfMetadataEdit sse_decode_box_autoadd_titan_pdf_metadata_edit(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_titan_pdf_metadata_edit(deserializer));
   }
 
   @protected
@@ -8761,6 +10236,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  TitanPdfTextAlignment sse_decode_box_autoadd_titan_pdf_text_alignment(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_titan_pdf_text_alignment(deserializer));
+  }
+
+  @protected
+  TitanPdfTextLayout sse_decode_box_autoadd_titan_pdf_text_layout(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_titan_pdf_text_layout(deserializer));
+  }
+
+  @protected
   TitanPdfTextWatermarkOptions
   sse_decode_box_autoadd_titan_pdf_text_watermark_options(
     SseDeserializer deserializer,
@@ -8786,6 +10277,30 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  TitanSignatureAppearance sse_decode_box_autoadd_titan_signature_appearance(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_titan_signature_appearance(deserializer));
+  }
+
+  @protected
+  TitanSignatureOptions sse_decode_box_autoadd_titan_signature_options(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_titan_signature_options(deserializer));
+  }
+
+  @protected
+  TitanSigningSubject sse_decode_box_autoadd_titan_signing_subject(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_titan_signing_subject(deserializer));
+  }
+
+  @protected
   TitanSnapshot sse_decode_box_autoadd_titan_snapshot(
     SseDeserializer deserializer,
   ) {
@@ -8805,6 +10320,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   int sse_decode_box_autoadd_u_32(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_u_32(deserializer));
+  }
+
+  @protected
+  BigInt sse_decode_box_autoadd_u_64(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_u_64(deserializer));
   }
 
   @protected
@@ -8894,6 +10415,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<TitanCertificate> sse_decode_list_titan_certificate(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <TitanCertificate>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_titan_certificate(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
   List<TitanMatch> sse_decode_list_titan_match(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
@@ -8957,6 +10492,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var ans_ = <TitanPdfCanvasPoint>[];
     for (var idx_ = 0; idx_ < len_; ++idx_) {
       ans_.add(sse_decode_titan_pdf_canvas_point(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<TitanPdfFontChoice> sse_decode_list_titan_pdf_font_choice(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <TitanPdfFontChoice>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_titan_pdf_font_choice(deserializer));
     }
     return ans_;
   }
@@ -9041,6 +10590,34 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var ans_ = <TitanPdfLayerMembership>[];
     for (var idx_ = 0; idx_ < len_; ++idx_) {
       ans_.add(sse_decode_titan_pdf_layer_membership(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<TitanPdfLibraryFace> sse_decode_list_titan_pdf_library_face(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <TitanPdfLibraryFace>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_titan_pdf_library_face(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<TitanPdfMetadataEntry> sse_decode_list_titan_pdf_metadata_entry(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <TitanPdfMetadataEntry>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_titan_pdf_metadata_entry(deserializer));
     }
     return ans_;
   }
@@ -9200,6 +10777,34 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<TitanPdfTextFormat> sse_decode_list_titan_pdf_text_format(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <TitanPdfTextFormat>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_titan_pdf_text_format(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<TitanPdfTextSpan> sse_decode_list_titan_pdf_text_span(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <TitanPdfTextSpan>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_titan_pdf_text_span(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
   List<TitanRefusal> sse_decode_list_titan_refusal(
     SseDeserializer deserializer,
   ) {
@@ -9214,11 +10819,36 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<TitanSignatureCheck> sse_decode_list_titan_signature_check(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <TitanSignatureCheck>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_titan_signature_check(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
   String? sse_decode_opt_String(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
     if (sse_decode_bool(deserializer)) {
       return (sse_decode_String(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  bool? sse_decode_opt_box_autoadd_bool(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_bool(deserializer));
     } else {
       return null;
     }
@@ -9236,6 +10866,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  TitanCertificationLevel? sse_decode_opt_box_autoadd_titan_certification_level(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_titan_certification_level(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
   TitanMatch? sse_decode_opt_box_autoadd_titan_match(
     SseDeserializer deserializer,
   ) {
@@ -9243,6 +10886,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
     if (sse_decode_bool(deserializer)) {
       return (sse_decode_box_autoadd_titan_match(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  TitanOfficeFormat? sse_decode_opt_box_autoadd_titan_office_format(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_titan_office_format(deserializer));
     } else {
       return null;
     }
@@ -9387,6 +11043,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  TitanPdfFontProgram? sse_decode_opt_box_autoadd_titan_pdf_font_program(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_titan_pdf_font_program(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
   TitanPdfLinkTarget? sse_decode_opt_box_autoadd_titan_pdf_link_target(
     SseDeserializer deserializer,
   ) {
@@ -9400,6 +11069,32 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  TitanPdfTextAlignment? sse_decode_opt_box_autoadd_titan_pdf_text_alignment(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_titan_pdf_text_alignment(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  TitanPdfTextLayout? sse_decode_opt_box_autoadd_titan_pdf_text_layout(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_titan_pdf_text_layout(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
   TitanRefusal? sse_decode_opt_box_autoadd_titan_refusal(
     SseDeserializer deserializer,
   ) {
@@ -9407,6 +11102,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
     if (sse_decode_bool(deserializer)) {
       return (sse_decode_box_autoadd_titan_refusal(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  TitanSignatureAppearance?
+  sse_decode_opt_box_autoadd_titan_signature_appearance(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_titan_signature_appearance(deserializer));
     } else {
       return null;
     }
@@ -9431,6 +11140,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
     if (sse_decode_bool(deserializer)) {
       return (sse_decode_box_autoadd_u_32(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  BigInt? sse_decode_opt_box_autoadd_u_64(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_u_64(deserializer));
     } else {
       return null;
     }
@@ -9465,6 +11185,36 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var inner = sse_decode_i_32(deserializer);
     return TitanCase.values[inner];
+  }
+
+  @protected
+  TitanCertificate sse_decode_titan_certificate(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_subject = sse_decode_String(deserializer);
+    var var_issuer = sse_decode_String(deserializer);
+    var var_serial = sse_decode_String(deserializer);
+    var var_notBefore = sse_decode_String(deserializer);
+    var var_notAfter = sse_decode_String(deserializer);
+    var var_selfSigned = sse_decode_bool(deserializer);
+    var var_fingerprint = sse_decode_String(deserializer);
+    return TitanCertificate(
+      subject: var_subject,
+      issuer: var_issuer,
+      serial: var_serial,
+      notBefore: var_notBefore,
+      notAfter: var_notAfter,
+      selfSigned: var_selfSigned,
+      fingerprint: var_fingerprint,
+    );
+  }
+
+  @protected
+  TitanCertificationLevel sse_decode_titan_certification_level(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return TitanCertificationLevel.values[inner];
   }
 
   @protected
@@ -9572,6 +11322,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_start = sse_decode_u_32(deserializer);
     var var_end = sse_decode_u_32(deserializer);
     return TitanMatch(start: var_start, end: var_end);
+  }
+
+  @protected
+  TitanOfficeFormat sse_decode_titan_office_format(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return TitanOfficeFormat.values[inner];
   }
 
   @protected
@@ -10017,6 +11776,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  TitanPdfExportFormat sse_decode_titan_pdf_export_format(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return TitanPdfExportFormat.values[inner];
+  }
+
+  @protected
   TitanPdfFlattenReport sse_decode_titan_pdf_flatten_report(
     SseDeserializer deserializer,
   ) {
@@ -10045,6 +11813,53 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_bytes = sse_decode_list_prim_u_8_strict(deserializer);
     var var_report = sse_decode_titan_pdf_flatten_report(deserializer);
     return TitanPdfFlattenResult(bytes: var_bytes, report: var_report);
+  }
+
+  @protected
+  TitanPdfFontChoice sse_decode_titan_pdf_font_choice(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_family = sse_decode_String(deserializer);
+    var var_source = sse_decode_titan_pdf_font_source(deserializer);
+    var var_hasBold = sse_decode_bool(deserializer);
+    var var_hasItalic = sse_decode_bool(deserializer);
+    var var_category = sse_decode_opt_String(deserializer);
+    var var_needsDownload = sse_decode_bool(deserializer);
+    return TitanPdfFontChoice(
+      family: var_family,
+      source: var_source,
+      hasBold: var_hasBold,
+      hasItalic: var_hasItalic,
+      category: var_category,
+      needsDownload: var_needsDownload,
+    );
+  }
+
+  @protected
+  TitanPdfFontProgram sse_decode_titan_pdf_font_program(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_bytes = sse_decode_list_prim_u_8_strict(deserializer);
+    var var_family = sse_decode_opt_String(deserializer);
+    var var_weight = sse_decode_u_32(deserializer);
+    var var_italic = sse_decode_bool(deserializer);
+    return TitanPdfFontProgram(
+      bytes: var_bytes,
+      family: var_family,
+      weight: var_weight,
+      italic: var_italic,
+    );
+  }
+
+  @protected
+  TitanPdfFontSource sse_decode_titan_pdf_font_source(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return TitanPdfFontSource.values[inner];
   }
 
   @protected
@@ -10265,6 +12080,29 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  TitanPdfLibraryFace sse_decode_titan_pdf_library_face(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_id = sse_decode_String(deserializer);
+    var var_family = sse_decode_String(deserializer);
+    var var_weight = sse_decode_u_32(deserializer);
+    var var_italic = sse_decode_bool(deserializer);
+    var var_url = sse_decode_String(deserializer);
+    var var_sha256 = sse_decode_String(deserializer);
+    var var_bytes = sse_decode_u_32(deserializer);
+    return TitanPdfLibraryFace(
+      id: var_id,
+      family: var_family,
+      weight: var_weight,
+      italic: var_italic,
+      url: var_url,
+      sha256: var_sha256,
+      bytes: var_bytes,
+    );
+  }
+
+  @protected
   TitanPdfLinkTarget sse_decode_titan_pdf_link_target(
     SseDeserializer deserializer,
   ) {
@@ -10286,6 +12124,70 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var inner = sse_decode_i_32(deserializer);
     return TitanPdfMarkupKind.values[inner];
+  }
+
+  @protected
+  TitanPdfMetadata sse_decode_titan_pdf_metadata(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_title = sse_decode_opt_String(deserializer);
+    var var_author = sse_decode_opt_String(deserializer);
+    var var_subject = sse_decode_opt_String(deserializer);
+    var var_keywords = sse_decode_opt_String(deserializer);
+    var var_creator = sse_decode_opt_String(deserializer);
+    var var_producer = sse_decode_opt_String(deserializer);
+    var var_created = sse_decode_opt_String(deserializer);
+    var var_modified = sse_decode_opt_String(deserializer);
+    var var_trapped = sse_decode_opt_String(deserializer);
+    var var_hasXmp = sse_decode_bool(deserializer);
+    var var_custom = sse_decode_list_titan_pdf_metadata_entry(deserializer);
+    return TitanPdfMetadata(
+      title: var_title,
+      author: var_author,
+      subject: var_subject,
+      keywords: var_keywords,
+      creator: var_creator,
+      producer: var_producer,
+      created: var_created,
+      modified: var_modified,
+      trapped: var_trapped,
+      hasXmp: var_hasXmp,
+      custom: var_custom,
+    );
+  }
+
+  @protected
+  TitanPdfMetadataEdit sse_decode_titan_pdf_metadata_edit(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_title = sse_decode_opt_String(deserializer);
+    var var_author = sse_decode_opt_String(deserializer);
+    var var_subject = sse_decode_opt_String(deserializer);
+    var var_keywords = sse_decode_opt_String(deserializer);
+    var var_creator = sse_decode_opt_String(deserializer);
+    var var_producer = sse_decode_opt_String(deserializer);
+    var var_custom = sse_decode_list_titan_pdf_metadata_entry(deserializer);
+    var var_touchModified = sse_decode_bool(deserializer);
+    return TitanPdfMetadataEdit(
+      title: var_title,
+      author: var_author,
+      subject: var_subject,
+      keywords: var_keywords,
+      creator: var_creator,
+      producer: var_producer,
+      custom: var_custom,
+      touchModified: var_touchModified,
+    );
+  }
+
+  @protected
+  TitanPdfMetadataEntry sse_decode_titan_pdf_metadata_entry(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_key = sse_decode_String(deserializer);
+    var var_value = sse_decode_String(deserializer);
+    return TitanPdfMetadataEntry(key: var_key, value: var_value);
   }
 
   @protected
@@ -10768,6 +12670,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_id = sse_decode_u_32(deserializer);
     var var_pageIndex = sse_decode_u_32(deserializer);
     var var_bounds = sse_decode_titan_pdf_canvas_bounds(deserializer);
+    var var_rotationDegrees = sse_decode_f_64(deserializer);
+    var var_frame = sse_decode_titan_pdf_canvas_bounds(deserializer);
     var var_text = sse_decode_String(deserializer);
     var var_elementIds = sse_decode_list_prim_u_32_strict(deserializer);
     var var_lines = sse_decode_list_titan_pdf_text_block_line(deserializer);
@@ -10784,11 +12688,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_italic = sse_decode_bool(deserializer);
     var var_serif = sse_decode_bool(deserializer);
     var var_monospace = sse_decode_bool(deserializer);
+    var var_fontKey = sse_decode_opt_String(deserializer);
+    var var_fontFamily = sse_decode_opt_String(deserializer);
+    var var_fontWeight = sse_decode_u_32(deserializer);
+    var var_spans = sse_decode_list_titan_pdf_text_span(deserializer);
     var var_refusal = sse_decode_opt_String(deserializer);
     return TitanPdfTextBlock(
       id: var_id,
       pageIndex: var_pageIndex,
       bounds: var_bounds,
+      rotationDegrees: var_rotationDegrees,
+      frame: var_frame,
       text: var_text,
       elementIds: var_elementIds,
       lines: var_lines,
@@ -10803,6 +12713,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       italic: var_italic,
       serif: var_serif,
       monospace: var_monospace,
+      fontKey: var_fontKey,
+      fontFamily: var_fontFamily,
+      fontWeight: var_fontWeight,
+      spans: var_spans,
       refusal: var_refusal,
     );
   }
@@ -10821,6 +12735,119 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       baseline: var_baseline,
       elementIds: var_elementIds,
       text: var_text,
+    );
+  }
+
+  @protected
+  TitanPdfTextFormat sse_decode_titan_pdf_text_format(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_start = sse_decode_u_32(deserializer);
+    var var_end = sse_decode_u_32(deserializer);
+    var var_bold = sse_decode_opt_box_autoadd_bool(deserializer);
+    var var_italic = sse_decode_opt_box_autoadd_bool(deserializer);
+    var var_underline = sse_decode_opt_box_autoadd_bool(deserializer);
+    var var_strikethrough = sse_decode_opt_box_autoadd_bool(deserializer);
+    var var_fontFamily = sse_decode_opt_String(deserializer);
+    var var_fontSize = sse_decode_opt_box_autoadd_f_64(deserializer);
+    var var_color = sse_decode_opt_box_autoadd_titan_pdf_canvas_color(
+      deserializer,
+    );
+    var var_letterSpacing = sse_decode_opt_box_autoadd_f_64(deserializer);
+    var var_horizontalScale = sse_decode_opt_box_autoadd_f_64(deserializer);
+    var var_rise = sse_decode_opt_box_autoadd_f_64(deserializer);
+    var var_opacity = sse_decode_opt_box_autoadd_f_64(deserializer);
+    var var_outlineWidth = sse_decode_opt_box_autoadd_f_64(deserializer);
+    var var_outlineColor = sse_decode_opt_box_autoadd_titan_pdf_canvas_color(
+      deserializer,
+    );
+    return TitanPdfTextFormat(
+      start: var_start,
+      end: var_end,
+      bold: var_bold,
+      italic: var_italic,
+      underline: var_underline,
+      strikethrough: var_strikethrough,
+      fontFamily: var_fontFamily,
+      fontSize: var_fontSize,
+      color: var_color,
+      letterSpacing: var_letterSpacing,
+      horizontalScale: var_horizontalScale,
+      rise: var_rise,
+      opacity: var_opacity,
+      outlineWidth: var_outlineWidth,
+      outlineColor: var_outlineColor,
+    );
+  }
+
+  @protected
+  TitanPdfTextLayout sse_decode_titan_pdf_text_layout(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_alignment = sse_decode_opt_box_autoadd_titan_pdf_text_alignment(
+      deserializer,
+    );
+    var var_lineHeight = sse_decode_opt_box_autoadd_f_64(deserializer);
+    var var_firstLineIndent = sse_decode_opt_box_autoadd_f_64(deserializer);
+    return TitanPdfTextLayout(
+      alignment: var_alignment,
+      lineHeight: var_lineHeight,
+      firstLineIndent: var_firstLineIndent,
+    );
+  }
+
+  @protected
+  TitanPdfTextSpan sse_decode_titan_pdf_text_span(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_start = sse_decode_u_32(deserializer);
+    var var_end = sse_decode_u_32(deserializer);
+    var var_fontKey = sse_decode_opt_String(deserializer);
+    var var_fontFamily = sse_decode_opt_String(deserializer);
+    var var_fontWeight = sse_decode_u_32(deserializer);
+    var var_italic = sse_decode_bool(deserializer);
+    var var_serif = sse_decode_bool(deserializer);
+    var var_monospace = sse_decode_bool(deserializer);
+    var var_fontSize = sse_decode_f_64(deserializer);
+    var var_color = sse_decode_opt_box_autoadd_titan_pdf_canvas_color(
+      deserializer,
+    );
+    var var_letterSpacing = sse_decode_f_64(deserializer);
+    var var_wordSpacing = sse_decode_f_64(deserializer);
+    var var_horizontalScale = sse_decode_f_64(deserializer);
+    var var_rise = sse_decode_f_64(deserializer);
+    var var_underline = sse_decode_bool(deserializer);
+    var var_strikethrough = sse_decode_bool(deserializer);
+    var var_filled = sse_decode_bool(deserializer);
+    var var_outlineColor = sse_decode_opt_box_autoadd_titan_pdf_canvas_color(
+      deserializer,
+    );
+    var var_outlineWidth = sse_decode_f_64(deserializer);
+    var var_opacity = sse_decode_f_64(deserializer);
+    return TitanPdfTextSpan(
+      start: var_start,
+      end: var_end,
+      fontKey: var_fontKey,
+      fontFamily: var_fontFamily,
+      fontWeight: var_fontWeight,
+      italic: var_italic,
+      serif: var_serif,
+      monospace: var_monospace,
+      fontSize: var_fontSize,
+      color: var_color,
+      letterSpacing: var_letterSpacing,
+      wordSpacing: var_wordSpacing,
+      horizontalScale: var_horizontalScale,
+      rise: var_rise,
+      underline: var_underline,
+      strikethrough: var_strikethrough,
+      filled: var_filled,
+      outlineColor: var_outlineColor,
+      outlineWidth: var_outlineWidth,
+      opacity: var_opacity,
     );
   }
 
@@ -10898,6 +12925,127 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       regex: var_regex,
       caseSensitive: var_caseSensitive,
       wholeWord: var_wholeWord,
+    );
+  }
+
+  @protected
+  TitanSignatureAppearance sse_decode_titan_signature_appearance(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_pageIndex = sse_decode_u_32(deserializer);
+    var var_left = sse_decode_f_64(deserializer);
+    var var_top = sse_decode_f_64(deserializer);
+    var var_width = sse_decode_f_64(deserializer);
+    var var_height = sse_decode_f_64(deserializer);
+    var var_text = sse_decode_opt_String(deserializer);
+    return TitanSignatureAppearance(
+      pageIndex: var_pageIndex,
+      left: var_left,
+      top: var_top,
+      width: var_width,
+      height: var_height,
+      text: var_text,
+    );
+  }
+
+  @protected
+  TitanSignatureCheck sse_decode_titan_signature_check(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_fieldName = sse_decode_opt_String(deserializer);
+    var var_name = sse_decode_opt_String(deserializer);
+    var var_reason = sse_decode_opt_String(deserializer);
+    var var_location = sse_decode_opt_String(deserializer);
+    var var_contactInfo = sse_decode_opt_String(deserializer);
+    var var_claimedTime = sse_decode_opt_String(deserializer);
+    var var_signedTime = sse_decode_opt_String(deserializer);
+    var var_chain = sse_decode_list_titan_certificate(deserializer);
+    var var_digestMatches = sse_decode_bool(deserializer);
+    var var_signatureValid = sse_decode_bool(deserializer);
+    var var_coversWholeDocument = sse_decode_bool(deserializer);
+    var var_pageIndex = sse_decode_opt_box_autoadd_u_32(deserializer);
+    var var_certification =
+        sse_decode_opt_box_autoadd_titan_certification_level(deserializer);
+    var var_problem = sse_decode_opt_String(deserializer);
+    var var_summary = sse_decode_String(deserializer);
+    return TitanSignatureCheck(
+      fieldName: var_fieldName,
+      name: var_name,
+      reason: var_reason,
+      location: var_location,
+      contactInfo: var_contactInfo,
+      claimedTime: var_claimedTime,
+      signedTime: var_signedTime,
+      chain: var_chain,
+      digestMatches: var_digestMatches,
+      signatureValid: var_signatureValid,
+      coversWholeDocument: var_coversWholeDocument,
+      pageIndex: var_pageIndex,
+      certification: var_certification,
+      problem: var_problem,
+      summary: var_summary,
+    );
+  }
+
+  @protected
+  TitanSignatureOptions sse_decode_titan_signature_options(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_reason = sse_decode_opt_String(deserializer);
+    var var_location = sse_decode_opt_String(deserializer);
+    var var_contactInfo = sse_decode_opt_String(deserializer);
+    var var_name = sse_decode_opt_String(deserializer);
+    var var_signingTime = sse_decode_opt_box_autoadd_u_64(deserializer);
+    var var_fieldName = sse_decode_opt_String(deserializer);
+    var var_appearance = sse_decode_opt_box_autoadd_titan_signature_appearance(
+      deserializer,
+    );
+    var var_certification =
+        sse_decode_opt_box_autoadd_titan_certification_level(deserializer);
+    return TitanSignatureOptions(
+      reason: var_reason,
+      location: var_location,
+      contactInfo: var_contactInfo,
+      name: var_name,
+      signingTime: var_signingTime,
+      fieldName: var_fieldName,
+      appearance: var_appearance,
+      certification: var_certification,
+    );
+  }
+
+  @protected
+  TitanSigningIdentity sse_decode_titan_signing_identity(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_pkcs12 = sse_decode_list_prim_u_8_strict(deserializer);
+    var var_certificate = sse_decode_titan_certificate(deserializer);
+    return TitanSigningIdentity(
+      pkcs12: var_pkcs12,
+      certificate: var_certificate,
+    );
+  }
+
+  @protected
+  TitanSigningSubject sse_decode_titan_signing_subject(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_commonName = sse_decode_String(deserializer);
+    var var_organization = sse_decode_opt_String(deserializer);
+    var var_organizationalUnit = sse_decode_opt_String(deserializer);
+    var var_country = sse_decode_opt_String(deserializer);
+    var var_email = sse_decode_opt_String(deserializer);
+    return TitanSigningSubject(
+      commonName: var_commonName,
+      organization: var_organization,
+      organizationalUnit: var_organizationalUnit,
+      country: var_country,
+      email: var_email,
     );
   }
 
@@ -10990,9 +13138,24 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_box_autoadd_bool(bool self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_bool(self, serializer);
+  }
+
+  @protected
   void sse_encode_box_autoadd_f_64(double self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_f_64(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_titan_certification_level(
+    TitanCertificationLevel self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_titan_certification_level(self, serializer);
   }
 
   @protected
@@ -11002,6 +13165,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_titan_match(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_titan_office_format(
+    TitanOfficeFormat self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_titan_office_format(self, serializer);
   }
 
   @protected
@@ -11104,6 +13276,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_box_autoadd_titan_pdf_font_program(
+    TitanPdfFontProgram self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_titan_pdf_font_program(self, serializer);
+  }
+
+  @protected
   void sse_encode_box_autoadd_titan_pdf_header_footer_options(
     TitanPdfHeaderFooterOptions self,
     SseSerializer serializer,
@@ -11137,6 +13318,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_titan_pdf_link_target(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_titan_pdf_metadata_edit(
+    TitanPdfMetadataEdit self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_titan_pdf_metadata_edit(self, serializer);
   }
 
   @protected
@@ -11185,6 +13375,24 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_box_autoadd_titan_pdf_text_alignment(
+    TitanPdfTextAlignment self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_titan_pdf_text_alignment(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_titan_pdf_text_layout(
+    TitanPdfTextLayout self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_titan_pdf_text_layout(self, serializer);
+  }
+
+  @protected
   void sse_encode_box_autoadd_titan_pdf_text_watermark_options(
     TitanPdfTextWatermarkOptions self,
     SseSerializer serializer,
@@ -11212,6 +13420,33 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_box_autoadd_titan_signature_appearance(
+    TitanSignatureAppearance self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_titan_signature_appearance(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_titan_signature_options(
+    TitanSignatureOptions self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_titan_signature_options(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_titan_signing_subject(
+    TitanSigningSubject self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_titan_signing_subject(self, serializer);
+  }
+
+  @protected
   void sse_encode_box_autoadd_titan_snapshot(
     TitanSnapshot self,
     SseSerializer serializer,
@@ -11233,6 +13468,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   void sse_encode_box_autoadd_u_32(int self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_u_32(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_u_64(BigInt self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_u_64(self, serializer);
   }
 
   @protected
@@ -11331,6 +13572,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_list_titan_certificate(
+    List<TitanCertificate> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_titan_certificate(item, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_list_titan_match(
     List<TitanMatch> self,
     SseSerializer serializer,
@@ -11387,6 +13640,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_i_32(self.length, serializer);
     for (final item in self) {
       sse_encode_titan_pdf_canvas_point(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_titan_pdf_font_choice(
+    List<TitanPdfFontChoice> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_titan_pdf_font_choice(item, serializer);
     }
   }
 
@@ -11459,6 +13724,30 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_i_32(self.length, serializer);
     for (final item in self) {
       sse_encode_titan_pdf_layer_membership(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_titan_pdf_library_face(
+    List<TitanPdfLibraryFace> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_titan_pdf_library_face(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_titan_pdf_metadata_entry(
+    List<TitanPdfMetadataEntry> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_titan_pdf_metadata_entry(item, serializer);
     }
   }
 
@@ -11595,6 +13884,30 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_list_titan_pdf_text_format(
+    List<TitanPdfTextFormat> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_titan_pdf_text_format(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_titan_pdf_text_span(
+    List<TitanPdfTextSpan> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_titan_pdf_text_span(item, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_list_titan_refusal(
     List<TitanRefusal> self,
     SseSerializer serializer,
@@ -11603,6 +13916,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_i_32(self.length, serializer);
     for (final item in self) {
       sse_encode_titan_refusal(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_titan_signature_check(
+    List<TitanSignatureCheck> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_titan_signature_check(item, serializer);
     }
   }
 
@@ -11617,12 +13942,35 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_opt_box_autoadd_bool(bool? self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_bool(self, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_opt_box_autoadd_f_64(double? self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
     sse_encode_bool(self != null, serializer);
     if (self != null) {
       sse_encode_box_autoadd_f_64(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_titan_certification_level(
+    TitanCertificationLevel? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_titan_certification_level(self, serializer);
     }
   }
 
@@ -11636,6 +13984,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self != null, serializer);
     if (self != null) {
       sse_encode_box_autoadd_titan_match(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_titan_office_format(
+    TitanOfficeFormat? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_titan_office_format(self, serializer);
     }
   }
 
@@ -11773,6 +14134,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_opt_box_autoadd_titan_pdf_font_program(
+    TitanPdfFontProgram? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_titan_pdf_font_program(self, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_opt_box_autoadd_titan_pdf_link_target(
     TitanPdfLinkTarget? self,
     SseSerializer serializer,
@@ -11786,6 +14160,32 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_opt_box_autoadd_titan_pdf_text_alignment(
+    TitanPdfTextAlignment? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_titan_pdf_text_alignment(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_titan_pdf_text_layout(
+    TitanPdfTextLayout? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_titan_pdf_text_layout(self, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_opt_box_autoadd_titan_refusal(
     TitanRefusal? self,
     SseSerializer serializer,
@@ -11795,6 +14195,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self != null, serializer);
     if (self != null) {
       sse_encode_box_autoadd_titan_refusal(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_titan_signature_appearance(
+    TitanSignatureAppearance? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_titan_signature_appearance(self, serializer);
     }
   }
 
@@ -11818,6 +14231,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self != null, serializer);
     if (self != null) {
       sse_encode_box_autoadd_u_32(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_u_64(BigInt? self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_u_64(self, serializer);
     }
   }
 
@@ -11849,6 +14272,30 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   void sse_encode_titan_case(TitanCase self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
+  void sse_encode_titan_certificate(
+    TitanCertificate self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.subject, serializer);
+    sse_encode_String(self.issuer, serializer);
+    sse_encode_String(self.serial, serializer);
+    sse_encode_String(self.notBefore, serializer);
+    sse_encode_String(self.notAfter, serializer);
+    sse_encode_bool(self.selfSigned, serializer);
+    sse_encode_String(self.fingerprint, serializer);
+  }
+
+  @protected
+  void sse_encode_titan_certification_level(
+    TitanCertificationLevel self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.index, serializer);
   }
@@ -11939,6 +14386,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_u_32(self.start, serializer);
     sse_encode_u_32(self.end, serializer);
+  }
+
+  @protected
+  void sse_encode_titan_office_format(
+    TitanOfficeFormat self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
   }
 
   @protected
@@ -12273,6 +14729,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_titan_pdf_export_format(
+    TitanPdfExportFormat self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
   void sse_encode_titan_pdf_flatten_report(
     TitanPdfFlattenReport self,
     SseSerializer serializer,
@@ -12294,6 +14759,41 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_list_prim_u_8_strict(self.bytes, serializer);
     sse_encode_titan_pdf_flatten_report(self.report, serializer);
+  }
+
+  @protected
+  void sse_encode_titan_pdf_font_choice(
+    TitanPdfFontChoice self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.family, serializer);
+    sse_encode_titan_pdf_font_source(self.source, serializer);
+    sse_encode_bool(self.hasBold, serializer);
+    sse_encode_bool(self.hasItalic, serializer);
+    sse_encode_opt_String(self.category, serializer);
+    sse_encode_bool(self.needsDownload, serializer);
+  }
+
+  @protected
+  void sse_encode_titan_pdf_font_program(
+    TitanPdfFontProgram self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_list_prim_u_8_strict(self.bytes, serializer);
+    sse_encode_opt_String(self.family, serializer);
+    sse_encode_u_32(self.weight, serializer);
+    sse_encode_bool(self.italic, serializer);
+  }
+
+  @protected
+  void sse_encode_titan_pdf_font_source(
+    TitanPdfFontSource self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
   }
 
   @protected
@@ -12463,6 +14963,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_titan_pdf_library_face(
+    TitanPdfLibraryFace self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.id, serializer);
+    sse_encode_String(self.family, serializer);
+    sse_encode_u_32(self.weight, serializer);
+    sse_encode_bool(self.italic, serializer);
+    sse_encode_String(self.url, serializer);
+    sse_encode_String(self.sha256, serializer);
+    sse_encode_u_32(self.bytes, serializer);
+  }
+
+  @protected
   void sse_encode_titan_pdf_link_target(
     TitanPdfLinkTarget self,
     SseSerializer serializer,
@@ -12480,6 +14995,51 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
+  void sse_encode_titan_pdf_metadata(
+    TitanPdfMetadata self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_opt_String(self.title, serializer);
+    sse_encode_opt_String(self.author, serializer);
+    sse_encode_opt_String(self.subject, serializer);
+    sse_encode_opt_String(self.keywords, serializer);
+    sse_encode_opt_String(self.creator, serializer);
+    sse_encode_opt_String(self.producer, serializer);
+    sse_encode_opt_String(self.created, serializer);
+    sse_encode_opt_String(self.modified, serializer);
+    sse_encode_opt_String(self.trapped, serializer);
+    sse_encode_bool(self.hasXmp, serializer);
+    sse_encode_list_titan_pdf_metadata_entry(self.custom, serializer);
+  }
+
+  @protected
+  void sse_encode_titan_pdf_metadata_edit(
+    TitanPdfMetadataEdit self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_opt_String(self.title, serializer);
+    sse_encode_opt_String(self.author, serializer);
+    sse_encode_opt_String(self.subject, serializer);
+    sse_encode_opt_String(self.keywords, serializer);
+    sse_encode_opt_String(self.creator, serializer);
+    sse_encode_opt_String(self.producer, serializer);
+    sse_encode_list_titan_pdf_metadata_entry(self.custom, serializer);
+    sse_encode_bool(self.touchModified, serializer);
+  }
+
+  @protected
+  void sse_encode_titan_pdf_metadata_entry(
+    TitanPdfMetadataEntry self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.key, serializer);
+    sse_encode_String(self.value, serializer);
   }
 
   @protected
@@ -12838,6 +15398,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_u_32(self.id, serializer);
     sse_encode_u_32(self.pageIndex, serializer);
     sse_encode_titan_pdf_canvas_bounds(self.bounds, serializer);
+    sse_encode_f_64(self.rotationDegrees, serializer);
+    sse_encode_titan_pdf_canvas_bounds(self.frame, serializer);
     sse_encode_String(self.text, serializer);
     sse_encode_list_prim_u_32_strict(self.elementIds, serializer);
     sse_encode_list_titan_pdf_text_block_line(self.lines, serializer);
@@ -12852,6 +15414,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self.italic, serializer);
     sse_encode_bool(self.serif, serializer);
     sse_encode_bool(self.monospace, serializer);
+    sse_encode_opt_String(self.fontKey, serializer);
+    sse_encode_opt_String(self.fontFamily, serializer);
+    sse_encode_u_32(self.fontWeight, serializer);
+    sse_encode_list_titan_pdf_text_span(self.spans, serializer);
     sse_encode_opt_String(self.refusal, serializer);
   }
 
@@ -12865,6 +15431,77 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_f_64(self.baseline, serializer);
     sse_encode_list_prim_u_32_strict(self.elementIds, serializer);
     sse_encode_String(self.text, serializer);
+  }
+
+  @protected
+  void sse_encode_titan_pdf_text_format(
+    TitanPdfTextFormat self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_u_32(self.start, serializer);
+    sse_encode_u_32(self.end, serializer);
+    sse_encode_opt_box_autoadd_bool(self.bold, serializer);
+    sse_encode_opt_box_autoadd_bool(self.italic, serializer);
+    sse_encode_opt_box_autoadd_bool(self.underline, serializer);
+    sse_encode_opt_box_autoadd_bool(self.strikethrough, serializer);
+    sse_encode_opt_String(self.fontFamily, serializer);
+    sse_encode_opt_box_autoadd_f_64(self.fontSize, serializer);
+    sse_encode_opt_box_autoadd_titan_pdf_canvas_color(self.color, serializer);
+    sse_encode_opt_box_autoadd_f_64(self.letterSpacing, serializer);
+    sse_encode_opt_box_autoadd_f_64(self.horizontalScale, serializer);
+    sse_encode_opt_box_autoadd_f_64(self.rise, serializer);
+    sse_encode_opt_box_autoadd_f_64(self.opacity, serializer);
+    sse_encode_opt_box_autoadd_f_64(self.outlineWidth, serializer);
+    sse_encode_opt_box_autoadd_titan_pdf_canvas_color(
+      self.outlineColor,
+      serializer,
+    );
+  }
+
+  @protected
+  void sse_encode_titan_pdf_text_layout(
+    TitanPdfTextLayout self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_opt_box_autoadd_titan_pdf_text_alignment(
+      self.alignment,
+      serializer,
+    );
+    sse_encode_opt_box_autoadd_f_64(self.lineHeight, serializer);
+    sse_encode_opt_box_autoadd_f_64(self.firstLineIndent, serializer);
+  }
+
+  @protected
+  void sse_encode_titan_pdf_text_span(
+    TitanPdfTextSpan self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_u_32(self.start, serializer);
+    sse_encode_u_32(self.end, serializer);
+    sse_encode_opt_String(self.fontKey, serializer);
+    sse_encode_opt_String(self.fontFamily, serializer);
+    sse_encode_u_32(self.fontWeight, serializer);
+    sse_encode_bool(self.italic, serializer);
+    sse_encode_bool(self.serif, serializer);
+    sse_encode_bool(self.monospace, serializer);
+    sse_encode_f_64(self.fontSize, serializer);
+    sse_encode_opt_box_autoadd_titan_pdf_canvas_color(self.color, serializer);
+    sse_encode_f_64(self.letterSpacing, serializer);
+    sse_encode_f_64(self.wordSpacing, serializer);
+    sse_encode_f_64(self.horizontalScale, serializer);
+    sse_encode_f_64(self.rise, serializer);
+    sse_encode_bool(self.underline, serializer);
+    sse_encode_bool(self.strikethrough, serializer);
+    sse_encode_bool(self.filled, serializer);
+    sse_encode_opt_box_autoadd_titan_pdf_canvas_color(
+      self.outlineColor,
+      serializer,
+    );
+    sse_encode_f_64(self.outlineWidth, serializer);
+    sse_encode_f_64(self.opacity, serializer);
   }
 
   @protected
@@ -12922,6 +15559,91 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self.regex, serializer);
     sse_encode_bool(self.caseSensitive, serializer);
     sse_encode_bool(self.wholeWord, serializer);
+  }
+
+  @protected
+  void sse_encode_titan_signature_appearance(
+    TitanSignatureAppearance self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_u_32(self.pageIndex, serializer);
+    sse_encode_f_64(self.left, serializer);
+    sse_encode_f_64(self.top, serializer);
+    sse_encode_f_64(self.width, serializer);
+    sse_encode_f_64(self.height, serializer);
+    sse_encode_opt_String(self.text, serializer);
+  }
+
+  @protected
+  void sse_encode_titan_signature_check(
+    TitanSignatureCheck self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_opt_String(self.fieldName, serializer);
+    sse_encode_opt_String(self.name, serializer);
+    sse_encode_opt_String(self.reason, serializer);
+    sse_encode_opt_String(self.location, serializer);
+    sse_encode_opt_String(self.contactInfo, serializer);
+    sse_encode_opt_String(self.claimedTime, serializer);
+    sse_encode_opt_String(self.signedTime, serializer);
+    sse_encode_list_titan_certificate(self.chain, serializer);
+    sse_encode_bool(self.digestMatches, serializer);
+    sse_encode_bool(self.signatureValid, serializer);
+    sse_encode_bool(self.coversWholeDocument, serializer);
+    sse_encode_opt_box_autoadd_u_32(self.pageIndex, serializer);
+    sse_encode_opt_box_autoadd_titan_certification_level(
+      self.certification,
+      serializer,
+    );
+    sse_encode_opt_String(self.problem, serializer);
+    sse_encode_String(self.summary, serializer);
+  }
+
+  @protected
+  void sse_encode_titan_signature_options(
+    TitanSignatureOptions self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_opt_String(self.reason, serializer);
+    sse_encode_opt_String(self.location, serializer);
+    sse_encode_opt_String(self.contactInfo, serializer);
+    sse_encode_opt_String(self.name, serializer);
+    sse_encode_opt_box_autoadd_u_64(self.signingTime, serializer);
+    sse_encode_opt_String(self.fieldName, serializer);
+    sse_encode_opt_box_autoadd_titan_signature_appearance(
+      self.appearance,
+      serializer,
+    );
+    sse_encode_opt_box_autoadd_titan_certification_level(
+      self.certification,
+      serializer,
+    );
+  }
+
+  @protected
+  void sse_encode_titan_signing_identity(
+    TitanSigningIdentity self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_list_prim_u_8_strict(self.pkcs12, serializer);
+    sse_encode_titan_certificate(self.certificate, serializer);
+  }
+
+  @protected
+  void sse_encode_titan_signing_subject(
+    TitanSigningSubject self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.commonName, serializer);
+    sse_encode_opt_String(self.organization, serializer);
+    sse_encode_opt_String(self.organizationalUnit, serializer);
+    sse_encode_opt_String(self.country, serializer);
+    sse_encode_opt_String(self.email, serializer);
   }
 
   @protected

@@ -175,7 +175,38 @@ fn protected_output_stays_protected_and_opens_for_an_outside_renderer() {
 }
 
 #[test]
-fn partial_objects_shared_forms_clips_and_piece_info_refuse_before_output() {
+fn a_page_framed_by_a_clip_is_redacted_as_any_other() {
+    // Word processors clip every page to its own box (`re W n`). A clip that
+    // only clips is no object and nothing removes it; what is inside the
+    // region goes, and the cover is drawn beyond the clip's reach.
+    let framed = single_page_pdf(
+        b"q 0 0 200 200 re W n BT /F1 12 Tf 20 100 Td (secret) Tj ET 120 20 40 30 re f Q\n",
+        "secret",
+        false,
+    );
+    let canvas = PdfCanvas::from_bytes(&framed).expect("canvas");
+    let secret = canvas.pages()[0]
+        .elements
+        .iter()
+        .find(|element| element.text.as_deref() == Some("secret"))
+        .expect("the word");
+    let result = redact_pdf(&framed, &[region(0, secret.bounds)], PdfRedactionOptions::default())
+        .expect("a clip that only clips does not block redaction");
+    assert_eq!(result.report.content_objects_removed, 1, "only the word");
+    black_at(&result.bytes, "", 0, secret.bounds);
+    let after = PdfCanvas::from_bytes(&result.bytes).expect("reopen");
+    assert!(
+        after.pages()[0].elements.iter().all(|element| element.text.as_deref() != Some("secret")),
+        "the word is gone from the file, not only covered"
+    );
+    assert!(
+        after.pages()[0].elements.iter().any(|element| element.kind == PdfCanvasElementKind::VectorPath),
+        "the box outside the region is untouched"
+    );
+}
+
+#[test]
+fn partial_objects_shared_forms_painted_clips_and_piece_info_refuse_before_output() {
     let source = fixture("titan-sample.pdf");
     let canvas = PdfCanvas::from_bytes(&source).expect("canvas");
     let title = canvas.pages()[0]
@@ -210,9 +241,11 @@ fn partial_objects_shared_forms_clips_and_piece_info_refuse_before_output() {
         .expect_err("partial shared form refuses");
     assert!(error.to_string().contains("shared Form XObject"), "{error}");
 
-    let clipped = single_page_pdf(b"q 0 0 100 100 re W n 10 10 50 40 re f Q\n", "", false);
+    // A path that is painted *and* clips is an object whose removal would lift
+    // its clip from everything drawn after it.
+    let painted_clip = single_page_pdf(b"q 0 0 100 100 re W f 10 10 50 40 re f Q\n", "", false);
     let error = redact_pdf(
-        &clipped,
+        &painted_clip,
         &[region(
             0,
             PdfCanvasBounds {
@@ -224,7 +257,7 @@ fn partial_objects_shared_forms_clips_and_piece_info_refuse_before_output() {
         )],
         PdfRedactionOptions::default(),
     )
-    .expect_err("clipping is not guessed");
+    .expect_err("a painted clipping path is not removed");
     assert!(error.to_string().contains("clipping path"), "{error}");
 
     let piece = fixture("titan-pieceinfo.pdf");

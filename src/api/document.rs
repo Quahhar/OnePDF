@@ -8,7 +8,7 @@
 //! # Sync vs async
 //!
 //! Edit operations are `#[frb(sync)]`. A user typing feels an async bridge hop
-//! on every keystroke, and these calls are a rope splice — nanoseconds. File
+//! on every keystroke, and these calls are a rope splice: nanoseconds. File
 //! decode/encode stay async because they are genuinely slow on large documents
 //! and must not block the UI isolate.
 //!
@@ -18,17 +18,23 @@
 //! indexing exactly, so `TextEditingValue` offsets can be passed through
 //! unmodified. See [`crate::core::buffer`].
 
-use flutter_rust_bridge::frb;
+use flutter_rust_bridge_macros::frb;
 
 use crate::api::pdf_canvas::{TitanPdfCanvasBounds, TitanPdfCanvasColor};
 use crate::codec::pdf::crypt::{PdfAuthentication, PdfPermissions};
 use crate::codec::pdf::flatten::{PdfFlattenReport, PdfFlattenResult};
+use crate::codec::pdf::identity::{CertificateDescription, SigningIdentity, SubjectIdentity};
 use crate::codec::pdf::image_document::{PdfImageDocumentOptions, PdfImageDocumentResult};
+use crate::codec::pdf::metadata::{PdfDocumentInfo, PdfInfoEdit};
 use crate::codec::pdf::optimize::{PdfOptimizeOptions, PdfOptimizeReport, PdfOptimizeResult};
 use crate::codec::pdf::redact::{
     PdfRedactionOptions, PdfRedactionRegion, PdfRedactionReport, PdfRedactionResult,
 };
 use crate::codec::pdf::security::{PdfSecurityInfo, PdfSecurityOptions, PdfSignatureInfo};
+use crate::codec::pdf::sign::{
+    sign_pdf, verify_pdf_signatures, CertificationLevel, SignatureAppearance, SignatureOptions,
+    SignatureVerification,
+};
 use crate::codec::FormatId as CoreFormatId;
 use crate::core::document::{self, Document};
 use crate::core::encoding::LineEnding as CoreLineEnding;
@@ -38,11 +44,11 @@ use crate::core::refusal::{Refusal as CoreRefusal, RefusalKind as CoreRefusalKin
 // Bridge-facing types
 // ---------------------------------------------------------------------------
 
-/// Why a save did less than the user asked — the host's copy of
+/// Why a save did less than the user asked: the host's copy of
 /// [`crate::core::refusal::RefusalKind`].
 ///
 /// A closed set on purpose: a host branches on the kind and shows its own
-/// wording, rather than matching on an English sentence. `AGENTS.md` §2.7 —
+/// wording, rather than matching on an English sentence. `AGENTS.md` §2.7:
 /// an absent capability is *visibly* absent.
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -150,7 +156,7 @@ impl From<CoreLineEnding> for TitanLineEnding {
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct TitanDocumentStats {
-    /// Length in UTF-16 code units — directly comparable to Dart's
+    /// Length in UTF-16 code units: directly comparable to Dart's
     /// `String.length`.
     pub len_utf16: u32,
     pub len_chars: u32,
@@ -185,6 +191,7 @@ pub struct TitanEdit {
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct TitanEncodedDocument {
+    #[serde(with = "serde_bytes")]
     pub bytes: Vec<u8>,
     pub revision: u64,
 }
@@ -193,6 +200,7 @@ pub struct TitanEncodedDocument {
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct TitanConvertedDocument {
+    #[serde(with = "serde_bytes")]
     pub bytes: Vec<u8>,
     /// What the target format could not hold, in words worth showing the user.
     ///
@@ -207,6 +215,7 @@ pub struct TitanConvertedDocument {
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct TitanPdfInput {
+    #[serde(with = "serde_bytes")]
     pub bytes: Vec<u8>,
     pub password: Option<String>,
 }
@@ -280,6 +289,7 @@ impl From<PdfOptimizeReport> for TitanPdfOptimizeReport {
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct TitanPdfOptimizeResult {
+    #[serde(with = "serde_bytes")]
     pub bytes: Vec<u8>,
     pub report: TitanPdfOptimizeReport,
 }
@@ -323,6 +333,7 @@ impl From<PdfFlattenReport> for TitanPdfFlattenReport {
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct TitanPdfFlattenResult {
+    #[serde(with = "serde_bytes")]
     pub bytes: Vec<u8>,
     pub report: TitanPdfFlattenReport,
 }
@@ -359,6 +370,7 @@ impl From<TitanPdfImageDocumentOptions> for PdfImageDocumentOptions {
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct TitanPdfImageDocumentResult {
+    #[serde(with = "serde_bytes")]
     pub bytes: Vec<u8>,
     pub page_count: u32,
 }
@@ -442,7 +454,7 @@ impl From<PdfSecurityInfo> for TitanPdfSecurityInfo {
 
 /// What a PDF's signatures are, without any claim to have verified them.
 ///
-/// Titan does not verify or create cryptographic signatures — `AGENTS.md` §5
+/// Titan does not verify or create cryptographic signatures: `AGENTS.md` §5
 /// records why. This is the part that needs no cryptography and closes the real
 /// gap: **a UI can warn before the first edit** that saving will make viewers
 /// report the document as changed since it was signed.
@@ -457,7 +469,7 @@ pub struct TitanPdfSignatureInfo {
     pub unsigned_fields: bool,
     /// An ordinary append-only save will make viewers report a change.
     ///
-    /// Not that the signature *breaks* — the signed bytes are still there and
+    /// Not that the signature *breaks*: the signed bytes are still there and
     /// still verify for the revision they cover. What changes is that a later
     /// revision now exists, and every viewer says so.
     pub save_will_report_a_change: bool,
@@ -556,6 +568,7 @@ impl From<PdfRedactionReport> for TitanPdfRedactionReport {
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct TitanPdfRedactionResult {
+    #[serde(with = "serde_bytes")]
     pub bytes: Vec<u8>,
     pub report: TitanPdfRedactionReport,
 }
@@ -606,6 +619,97 @@ pub async fn convert_document_to_pdf(
         notes: converted.notes,
     })
     .map_err(|error| error.to_string())
+}
+
+/// What an open PDF can be turned into, besides pictures of its pages.
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum TitanPdfExportFormat {
+    /// `.docx`: paragraphs in their fonts, sizes and colours, a section per
+    /// page, text that sat side by side in borderless tables.
+    Word,
+    /// `.xlsx`: a sheet per page, words in rows and columns by where they sit,
+    /// numbers stored as numbers.
+    Excel,
+    /// `.pptx`: a slide per page, paragraphs as text boxes where they were.
+    PowerPoint,
+    /// `.txt`: the words in reading order.
+    PlainText,
+    /// `.md`: headings, emphasis, lists and simple tables.
+    Markdown,
+}
+
+impl From<TitanPdfExportFormat> for crate::office::PdfExport {
+    fn from(value: TitanPdfExportFormat) -> Self {
+        match value {
+            TitanPdfExportFormat::Word => Self::Word,
+            TitanPdfExportFormat::Excel => Self::Excel,
+            TitanPdfExportFormat::PowerPoint => Self::PowerPoint,
+            TitanPdfExportFormat::PlainText => Self::PlainText,
+            TitanPdfExportFormat::Markdown => Self::Markdown,
+        }
+    }
+}
+
+/// A document a PDF can be made from: Word, a spreadsheet (Excel's formats
+/// and OpenDocument's), or PowerPoint.
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum TitanOfficeFormat {
+    Word,
+    Excel,
+    PowerPoint,
+}
+
+impl From<crate::office::OfficeFormat> for TitanOfficeFormat {
+    fn from(value: crate::office::OfficeFormat) -> Self {
+        match value {
+            crate::office::OfficeFormat::Word => Self::Word,
+            crate::office::OfficeFormat::Excel => Self::Excel,
+            crate::office::OfficeFormat::PowerPoint => Self::PowerPoint,
+        }
+    }
+}
+
+/// Turn the open PDF into Word, Excel, PowerPoint, plain text or Markdown.
+///
+/// Reads the document as it is now: unsaved edits included, and the words
+/// recognised on scanned pages this session, so a scan recognised a moment
+/// ago converts to editable text. `notes` says what the target could not hold.
+pub async fn export_pdf_document(
+    id: u32,
+    format: TitanPdfExportFormat,
+) -> Result<TitanConvertedDocument, String> {
+    document::with_document(id, |document| crate::office::from_pdf(document, format.into()))
+        .map_err(|error| error.to_string())?
+        .map(|converted| TitanConvertedDocument {
+            bytes: converted.bytes,
+            notes: converted.notes,
+        })
+        .map_err(|error| error.to_string())
+}
+
+/// Which of the formats a PDF can be made from these bytes are, read from
+/// what the file says about itself rather than from its name. `None` for
+/// anything else, including Word and PowerPoint files from Office 97–2003,
+/// which [`office_to_pdf_document`] explains how to convert.
+#[frb(sync)]
+pub fn office_document_format(bytes: Vec<u8>) -> Option<TitanOfficeFormat> {
+    crate::office::detect(&bytes).map(Into::into)
+}
+
+/// Turn a Word document, a spreadsheet or a presentation into a PDF.
+///
+/// Text is set in the fonts this device has: the phone's own, or the ones
+/// the site serves: matched to the kind of face the document asks for, and
+/// any script is drawn. `notes` says what was left out or substituted.
+pub async fn office_to_pdf_document(bytes: Vec<u8>) -> Result<TitanConvertedDocument, String> {
+    crate::office::to_pdf(&bytes, crate::codec::pdf::fontset::FontSet::new())
+        .map(|converted| TitanConvertedDocument {
+            bytes: converted.bytes,
+            notes: converted.notes,
+        })
+        .map_err(|error| error.to_string())
 }
 
 /// Keep the selected PDF pages in source order.
@@ -722,7 +826,7 @@ pub async fn flatten_pdf_document(
 ///
 /// Destructive by design: the drawing objects are deleted from the page
 /// program, so the text underneath cannot be selected, copied or searched
-/// afterwards. A region must cover an object completely — partial coverage,
+/// afterwards. A region must cover an object completely: partial coverage,
 /// shared Form XObjects, clipping paths and foreign `/PieceInfo` refuse rather
 /// than discarding data outside the selection.
 ///
@@ -779,6 +883,510 @@ pub async fn pdf_signature_info(
         .map_err(|error| error.to_string())
 }
 
+// ---------------------------------------------------------------------------
+// Document metadata
+// ---------------------------------------------------------------------------
+
+/// One key a document carries that is not one of the standard fields.
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct TitanPdfMetadataEntry {
+    pub key: String,
+    pub value: String,
+}
+
+/// What a document says about itself.
+///
+/// Dates are ISO-8601 in UTC, converted from whatever the file spells them as.
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Default, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct TitanPdfMetadata {
+    pub title: Option<String>,
+    pub author: Option<String>,
+    pub subject: Option<String>,
+    pub keywords: Option<String>,
+    /// The application the document was authored in.
+    pub creator: Option<String>,
+    /// The library that wrote the PDF.
+    pub producer: Option<String>,
+    pub created: Option<String>,
+    pub modified: Option<String>,
+    pub trapped: Option<String>,
+    /// The document carries an XMP packet, which readers prefer to `/Info`.
+    ///
+    /// Shown to a host so it can say so; the fields above already take XMP's
+    /// answer where it has one, so a host does not have to do anything with
+    /// this beyond telling the user.
+    pub has_xmp: bool,
+    pub custom: Vec<TitanPdfMetadataEntry>,
+}
+
+impl From<PdfDocumentInfo> for TitanPdfMetadata {
+    fn from(value: PdfDocumentInfo) -> Self {
+        TitanPdfMetadata {
+            title: value.title,
+            author: value.author,
+            subject: value.subject,
+            keywords: value.keywords,
+            creator: value.creator,
+            producer: value.producer,
+            created: value.created,
+            modified: value.modified,
+            trapped: value.trapped,
+            has_xmp: value.has_xmp,
+            custom: value
+                .custom
+                .into_iter()
+                .map(|(key, value)| TitanPdfMetadataEntry { key, value })
+                .collect(),
+        }
+    }
+}
+
+/// A change to a document's metadata.
+///
+/// Every field is three-valued, and the distinction matters: absent leaves the
+/// field exactly as it is, an empty string clears it, and anything else sets
+/// it. A type that could not tell "untouched" from "cleared" would wipe fields
+/// nobody asked about every time one was edited.
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Default, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct TitanPdfMetadataEdit {
+    pub title: Option<String>,
+    pub author: Option<String>,
+    pub subject: Option<String>,
+    pub keywords: Option<String>,
+    pub creator: Option<String>,
+    pub producer: Option<String>,
+    /// Custom keys to set, or to remove by giving an empty value.
+    pub custom: Vec<TitanPdfMetadataEntry>,
+    /// Stamp the modification date with the current time.
+    pub touch_modified: bool,
+}
+
+/// Read what a document says about itself.
+pub async fn pdf_document_metadata(
+    bytes: Vec<u8>,
+    password: Option<String>,
+) -> Result<TitanPdfMetadata, String> {
+    crate::codec::pdf::metadata::read_pdf_info(&bytes, password.as_deref().unwrap_or(""))
+        .map(Into::into)
+        .map_err(|error| error.to_string())
+}
+
+/// Change a document's metadata, returning the new bytes.
+///
+/// Written as an incremental update, so nothing already in the file moves. Any
+/// XMP packet the document carries has its matching properties rewritten too:
+/// setting only `/Info` would leave a reader that prefers XMP: Acrobat, among
+/// others: still showing the old title.
+pub async fn set_pdf_document_metadata(
+    bytes: Vec<u8>,
+    password: Option<String>,
+    edit: TitanPdfMetadataEdit,
+) -> Result<Vec<u8>, String> {
+    crate::codec::pdf::metadata::write_pdf_info(
+        &bytes,
+        password.as_deref().unwrap_or(""),
+        &edit.into(),
+    )
+    .map_err(|error| error.to_string())
+}
+
+/// Change what the open document says about itself, as an edit like any
+/// other: it can be undone, it marks the document changed, and it is written
+/// with the next save.
+///
+/// [`set_pdf_document_metadata`] rewrites a file's bytes, which is right for
+/// a file on its own and wrong for one open in an editor: an app that adopted
+/// the new bytes had to reopen them, and so lost everything that could be
+/// undone, the mark that the document was unsaved, and which of the page's
+/// objects the person had drawn.
+#[frb(sync)]
+pub fn set_pdf_canvas_metadata(id: u32, edit: TitanPdfMetadataEdit) -> Result<(), String> {
+    document::with_document_mut(id, |document| document.set_pdf_metadata(edit.into()))
+        .map_err(|error| error.to_string())?
+        .map_err(|error| error.to_string())
+}
+
+impl From<TitanPdfMetadataEdit> for PdfInfoEdit {
+    fn from(edit: TitanPdfMetadataEdit) -> Self {
+        PdfInfoEdit {
+            title: edit.title,
+            author: edit.author,
+            subject: edit.subject,
+            keywords: edit.keywords,
+            creator: edit.creator,
+            producer: edit.producer,
+            custom: edit
+                .custom
+                .into_iter()
+                .map(|entry| (entry.key, entry.value))
+                .collect(),
+            touch_modified: edit.touch_modified,
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Cryptographic signatures
+// ---------------------------------------------------------------------------
+
+/// The name to put on a certificate this app generates.
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Default, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct TitanSigningSubject {
+    pub common_name: String,
+    pub organization: Option<String>,
+    pub organizational_unit: Option<String>,
+    /// A two-letter ISO country code, or nothing.
+    pub country: Option<String>,
+    pub email: Option<String>,
+}
+
+impl From<TitanSigningSubject> for SubjectIdentity {
+    fn from(value: TitanSigningSubject) -> Self {
+        SubjectIdentity {
+            common_name: value.common_name,
+            organization: value.organization,
+            organizational_unit: value.organizational_unit,
+            country: value.country,
+            email: value.email,
+        }
+    }
+}
+
+/// What a certificate says about itself. Claims, not findings.
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct TitanCertificate {
+    pub subject: String,
+    pub issuer: String,
+    pub serial: String,
+    pub not_before: String,
+    pub not_after: String,
+    /// Subject and issuer are the same: nobody else vouched for this.
+    ///
+    /// A reader will report a signature made with such a certificate as
+    /// "validity unknown" rather than valid, however sound the mathematics.
+    pub self_signed: bool,
+    /// SHA-256 of the certificate, uppercase hex: what a person compares
+    /// against a fingerprint they were given some other way.
+    pub fingerprint: String,
+}
+
+impl From<CertificateDescription> for TitanCertificate {
+    fn from(value: CertificateDescription) -> Self {
+        TitanCertificate {
+            subject: value.subject,
+            issuer: value.issuer,
+            serial: value.serial,
+            not_before: value.not_before,
+            not_after: value.not_after,
+            self_signed: value.self_signed,
+            fingerprint: value.fingerprint,
+        }
+    }
+}
+
+/// A newly generated identity: the file to keep, and what is in it.
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct TitanSigningIdentity {
+    /// The PKCS#12 file, protected by the password that was passed in.
+    ///
+    /// **This is the only copy.** The private key exists nowhere else, and
+    /// nothing regenerates it; a host that does not store these bytes has
+    /// thrown the identity away.
+    #[serde(with = "serde_bytes")]
+    pub pkcs12: Vec<u8>,
+    pub certificate: TitanCertificate,
+}
+
+/// How much a certifying signature still permits.
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum TitanCertificationLevel {
+    NoChangesAllowed,
+    FormFillingAndSignatures,
+    FormFillingSignaturesAndAnnotations,
+}
+
+impl From<TitanCertificationLevel> for CertificationLevel {
+    fn from(value: TitanCertificationLevel) -> Self {
+        match value {
+            TitanCertificationLevel::NoChangesAllowed => CertificationLevel::NoChangesAllowed,
+            TitanCertificationLevel::FormFillingAndSignatures => {
+                CertificationLevel::FormFillingAndSignatures
+            }
+            TitanCertificationLevel::FormFillingSignaturesAndAnnotations => {
+                CertificationLevel::FormFillingSignaturesAndAnnotations
+            }
+        }
+    }
+}
+
+impl From<CertificationLevel> for TitanCertificationLevel {
+    fn from(value: CertificationLevel) -> Self {
+        match value {
+            CertificationLevel::NoChangesAllowed => TitanCertificationLevel::NoChangesAllowed,
+            CertificationLevel::FormFillingAndSignatures => {
+                TitanCertificationLevel::FormFillingAndSignatures
+            }
+            CertificationLevel::FormFillingSignaturesAndAnnotations => {
+                TitanCertificationLevel::FormFillingSignaturesAndAnnotations
+            }
+        }
+    }
+}
+
+/// Where a signature shows on the page.
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct TitanSignatureAppearance {
+    pub page_index: u32,
+    /// Page coordinates, y measured from the top: the same space every other
+    /// canvas call uses, converted for the PDF at the boundary.
+    pub left: f64,
+    pub top: f64,
+    pub width: f64,
+    pub height: f64,
+    /// What to draw. Empty writes the signer's name, the reason and the date.
+    pub text: Option<String>,
+}
+
+/// Everything about a signature except the key that makes it.
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Default, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct TitanSignatureOptions {
+    pub reason: Option<String>,
+    pub location: Option<String>,
+    pub contact_info: Option<String>,
+    /// The signer's name. Empty takes the certificate's own.
+    pub name: Option<String>,
+    /// Whole seconds since the Unix epoch. Empty reads the device's clock.
+    pub signing_time: Option<u64>,
+    pub field_name: Option<String>,
+    pub appearance: Option<TitanSignatureAppearance>,
+    pub certification: Option<TitanCertificationLevel>,
+}
+
+/// What could be established about one signature.
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct TitanSignatureCheck {
+    pub field_name: Option<String>,
+    pub name: Option<String>,
+    pub reason: Option<String>,
+    pub location: Option<String>,
+    pub contact_info: Option<String>,
+    /// The date written beside the signature, which the signature does not
+    /// cover: a signer can put anything here.
+    pub claimed_time: Option<String>,
+    /// The date inside the signed data, which it does cover.
+    pub signed_time: Option<String>,
+    pub chain: Vec<TitanCertificate>,
+    /// The bytes the signature covers are unchanged.
+    pub digest_matches: bool,
+    /// The signature matches the certificate's public key.
+    pub signature_valid: bool,
+    /// Nothing was appended after it. `false` is normal for any but the last
+    /// signature in a countersigned document.
+    pub covers_whole_document: bool,
+    pub page_index: Option<u32>,
+    pub certification: Option<TitanCertificationLevel>,
+    /// Why the check could not be completed, if it could not.
+    pub problem: Option<String>,
+    /// The strongest honest one-line summary, for showing to a person.
+    ///
+    /// Computed here rather than in each front-end so the phone and the
+    /// browser cannot drift into claiming different things about the same
+    /// file.
+    pub summary: String,
+}
+
+impl From<SignatureVerification> for TitanSignatureCheck {
+    fn from(value: SignatureVerification) -> Self {
+        let summary = value.summary();
+        TitanSignatureCheck {
+            field_name: value.field_name,
+            name: value.name,
+            reason: value.reason,
+            location: value.location,
+            contact_info: value.contact_info,
+            claimed_time: value.claimed_time,
+            signed_time: value.signed_time,
+            chain: value.chain.into_iter().map(Into::into).collect(),
+            digest_matches: value.digest_matches,
+            signature_valid: value.signature_valid,
+            covers_whole_document: value.covers_whole_document,
+            page_index: value.page_index,
+            certification: value.certification.map(Into::into),
+            problem: value.problem,
+            summary,
+        }
+    }
+}
+
+/// Generate a signing identity and hand back the PKCS#12 file holding it.
+///
+/// # When this is the right thing to use
+///
+/// When the user has no certificate from an authority. The signature it makes
+/// is cryptographically sound: the document is sealed and any later change is
+/// detected, but no reader has heard of the issuer, so every reader reports
+/// it as "validity unknown" rather than valid. A front-end offering this must
+/// say so; the returned certificate's `self_signed` is how it knows.
+///
+/// A certificate from an authority on Adobe's Approved Trust List is what
+/// removes that caveat, and [`sign_pdf_document`] takes one with no change.
+///
+/// Async because generating an RSA key takes seconds and a UI thread that
+/// waits for it has stopped drawing.
+pub async fn generate_pdf_signing_identity(
+    subject: TitanSigningSubject,
+    valid_days: u32,
+    password: String,
+) -> Result<TitanSigningIdentity, String> {
+    let now = crate::core::time::Utc::now()
+        .map(|_| unix_seconds())
+        .ok_or_else(|| {
+            "this device's clock is not set, so a certificate cannot be dated".to_string()
+        })?;
+    let identity = SigningIdentity::self_signed(&subject.into(), valid_days, now)
+        .map_err(|error| error.to_string())?;
+    let certificate = identity.describe().map_err(|error| error.to_string())?;
+    let pkcs12 = identity
+        .to_pkcs12(&password)
+        .map_err(|error| error.to_string())?;
+    Ok(TitanSigningIdentity {
+        pkcs12,
+        certificate: certificate.into(),
+    })
+}
+
+/// Read a PKCS#12 file and say whose identity it holds.
+///
+/// Used to check a password and show the user what they are about to sign as,
+/// before anything is written.
+pub async fn read_pdf_signing_identity(
+    pkcs12: Vec<u8>,
+    password: String,
+) -> Result<TitanCertificate, String> {
+    SigningIdentity::from_pkcs12(&pkcs12, &password)
+        .and_then(|identity| identity.describe())
+        .map(Into::into)
+        .map_err(|error| error.to_string())
+}
+
+/// Sign a PDF, returning the signed file.
+///
+/// Bytes to bytes, like every other document-wide operation, and for a reason
+/// particular to this one: a signature covers an exact sequence of bytes, so
+/// the thing signed has to be a file that already exists rather than a session
+/// with edits outstanding. A host signs what it would have saved.
+///
+/// The original bytes come back unchanged at the front of the result.
+pub async fn sign_pdf_document(
+    bytes: Vec<u8>,
+    password: Option<String>,
+    pkcs12: Vec<u8>,
+    pkcs12_password: String,
+    options: TitanSignatureOptions,
+) -> Result<Vec<u8>, String> {
+    let identity = SigningIdentity::from_pkcs12(&pkcs12, &pkcs12_password)
+        .map_err(|error| error.to_string())?;
+    let page_height = options.appearance.as_ref().map(|appearance| {
+        page_height_of(
+            &bytes,
+            password.as_deref().unwrap_or(""),
+            appearance.page_index,
+        )
+    });
+    let appearance = match (options.appearance, page_height) {
+        (Some(appearance), Some(height)) => Some(SignatureAppearance {
+            page_index: appearance.page_index,
+            // Canvas space measures y downwards from the top of the page; PDF
+            // user space measures it upwards from the bottom. Every other
+            // canvas call converts at this boundary, and so does this one.
+            rect: [
+                appearance.left,
+                height - appearance.top - appearance.height,
+                appearance.left + appearance.width,
+                height - appearance.top,
+            ],
+            text: appearance.text.filter(|text| !text.trim().is_empty()),
+        }),
+        _ => None,
+    };
+    let options = SignatureOptions {
+        reason: options.reason.filter(|value| !value.trim().is_empty()),
+        location: options.location.filter(|value| !value.trim().is_empty()),
+        contact_info: options
+            .contact_info
+            .filter(|value| !value.trim().is_empty()),
+        name: options.name.filter(|value| !value.trim().is_empty()),
+        signing_time: options.signing_time,
+        field_name: options.field_name.filter(|value| !value.trim().is_empty()),
+        appearance,
+        certification: options.certification.map(Into::into),
+    };
+    sign_pdf(
+        &bytes,
+        password.as_deref().unwrap_or(""),
+        &identity,
+        &options,
+    )
+    .map_err(|error| error.to_string())
+}
+
+/// Check every signature a PDF carries.
+///
+/// Reports the mathematics and nothing else: whether the covered bytes are
+/// unchanged, and whether the signature matches its certificate. Whether the
+/// certificate's issuer is *trustworthy* is a separate question that needs a
+/// trust store this engine does not ship, and each result says plainly which
+/// of the two it answered.
+pub async fn verify_pdf_document_signatures(
+    bytes: Vec<u8>,
+    password: Option<String>,
+) -> Result<Vec<TitanSignatureCheck>, String> {
+    verify_pdf_signatures(&bytes, password.as_deref().unwrap_or(""))
+        .map(|checks| checks.into_iter().map(Into::into).collect())
+        .map_err(|error| error.to_string())
+}
+
+/// The displayed height of one page, for turning canvas coordinates into PDF
+/// ones. Falls back to A4 when the page cannot be read, which only affects
+/// where a visible signature is drawn.
+fn page_height_of(bytes: &[u8], password: &str, page_index: u32) -> f64 {
+    crate::codec::pdf::document::PdfDocument::parse_with_password(bytes, password)
+        .ok()
+        .and_then(|document| {
+            crate::codec::pdf::page::pages(&document)
+                .get(page_index as usize)
+                .map(|page| page.display_size().1)
+        })
+        .unwrap_or(842.0)
+}
+
+/// Whole seconds since the Unix epoch, through the engine's own clock.
+fn unix_seconds() -> u64 {
+    let now = crate::core::time::Utc::now().unwrap_or(crate::core::time::Utc {
+        year: 1970,
+        month: 1,
+        day: 1,
+        hour: 0,
+        minute: 0,
+        second: 0,
+    });
+    let days = crate::core::time::Utc::to_days(now.year, now.month as i64, now.day as i64);
+    (days.max(0) as u64) * 86_400
+        + u64::from(now.hour) * 3_600
+        + u64::from(now.minute) * 60
+        + u64::from(now.second)
+}
+
 /// Set/change/remove Standard-handler protection by explicit full rewrite.
 pub async fn set_pdf_security(
     bytes: Vec<u8>,
@@ -802,7 +1410,7 @@ pub async fn set_pdf_security(
 }
 
 // ---------------------------------------------------------------------------
-// Lifecycle — async: decoding a large file is real work
+// Lifecycle: async: decoding a large file is real work
 // ---------------------------------------------------------------------------
 
 /// Decode `bytes` and return an opaque handle.
@@ -829,7 +1437,7 @@ pub fn new_document(format: TitanFormat) -> Result<u32, String> {
 
 /// Serialise to bytes for Flutter to write.
 ///
-/// This does **not** clear the dirty flag — call [`mark_saved`] only once the
+/// This does **not** clear the dirty flag: call [`mark_saved`] only once the
 /// write has actually succeeded, or a failed save would look like a successful
 /// one.
 pub fn encode_document(id: u32) -> Result<TitanEncodedDocument, String> {
@@ -853,7 +1461,7 @@ pub fn close_document(id: u32) -> Result<(), String> {
 }
 
 // ---------------------------------------------------------------------------
-// Editing — sync: called per keystroke
+// Editing: sync: called per keystroke
 // ---------------------------------------------------------------------------
 
 #[frb(sync)]
@@ -898,7 +1506,7 @@ pub fn redo(id: u32) -> Result<TitanEdit, String> {
 }
 
 // ---------------------------------------------------------------------------
-// Queries — sync: cheap reads the UI needs during build
+// Queries: sync: cheap reads the UI needs during build
 // ---------------------------------------------------------------------------
 
 /// Read a UTF-16 range.
@@ -925,7 +1533,7 @@ pub fn full_text(id: u32) -> Result<String, String> {
 /// `SHIP.md` task 18. Every refusal in the engine was a correct decision that
 /// no host could see: the codec returned an error string or quietly preserved a
 /// part, and the user found out from a counterparty. This is the call that ends
-/// that — ask before offering *Save*, and show what comes back.
+/// that: ask before offering *Save*, and show what comes back.
 ///
 /// An empty list means the save will do everything asked. A `blocking` entry
 /// means it will not; the rest are warnings about a save that goes ahead.
@@ -940,11 +1548,12 @@ pub fn document_save_refusals(id: u32) -> Result<Vec<TitanRefusal>, String> {
 /// A crash snapshot, ready for the host to write somewhere it will survive.
 ///
 /// `SHIP.md` task 14. The bytes are an ordinary file of the document's format,
-/// so recovering one is an ordinary open — and a user who finds it in a folder
+/// so recovering one is an ordinary open, and a user who finds it in a folder
 /// can open it themselves.
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct TitanSnapshot {
+    #[serde(with = "serde_bytes")]
     pub bytes: Vec<u8>,
     /// The revision these bytes were taken at. Compare it with the document's
     /// current revision to know whether the snapshot is still current.
@@ -956,7 +1565,7 @@ pub struct TitanSnapshot {
     /// Unix seconds, for the "recovered from 14:32" a user needs in order to
     /// decide whether they want it.
     pub taken_at: u64,
-    /// Whether recovering this restores the undo stack. It does not — a
+    /// Whether recovering this restores the undo stack. It does not: a
     /// structural undo step is a complete copy of the workbook, so a stack of
     /// them is gigabytes per snapshot for a large model. Reported rather than
     /// left to be assumed either way.
@@ -978,8 +1587,8 @@ pub fn document_snapshot_is_intact(bytes: Vec<u8>, digest: String) -> bool {
 /// tell that something else rewrote it.
 ///
 /// Called with the same bytes that were passed to [`open_document`]. Rust never
-/// touches the filesystem — an Android `Uri` from the system picker cannot be
-/// held here — so the host is the only thing that can supply this.
+/// touches the filesystem: an Android `Uri` from the system picker cannot be
+/// held here, so the host is the only thing that can supply this.
 #[frb(sync)]
 pub fn document_remember_source(id: u32, bytes: Vec<u8>) -> Result<(), String> {
     document::with_document_mut(id, |d| d.remember_source(&bytes)).map_err(|e| e.to_string())
@@ -988,7 +1597,7 @@ pub fn document_remember_source(id: u32, bytes: Vec<u8>) -> Result<(), String> {
 /// Whether the file on disk is still the one this document was opened from.
 ///
 /// `current` is what the host has just read back from that file. Answers the
-/// refusal to show, or `None` when there is no conflict — including for a
+/// refusal to show, or `None` when there is no conflict, including for a
 /// document that has no file behind it, which cannot conflict with anything.
 ///
 /// **Blocking, not a warning.** Saving over somebody else's work loses the same
@@ -1014,7 +1623,7 @@ pub fn document_set_autosave_interval_seconds(id: u32, seconds: u64) -> Result<(
 
 /// Whether a snapshot is worth taking at `now` (unix seconds).
 ///
-/// Cheap — it compares a revision and a clock — so a host may call it on a
+/// Cheap, it compares a revision and a clock, so a host may call it on a
 /// timer without thinking about cost. [`document_autosave_snapshot`] encodes
 /// the document and is not cheap, which is why this exists to be asked first.
 #[frb(sync)]
@@ -1077,7 +1686,7 @@ pub fn document_stats(id: u32) -> Result<TitanDocumentStats, String> {
     .map_err(|e| e.to_string())
 }
 
-/// Number of documents currently open — used by tests and diagnostics.
+/// Number of documents currently open: used by tests and diagnostics.
 #[frb(sync)]
 pub fn open_document_count() -> u32 {
     clamp32(document::open_count())

@@ -21,6 +21,15 @@ class Files {
 
   static Future<PickedFile?> pickFont() => _pickOne(const ['ttf', 'otf']);
 
+  /// A signing identity, as a certificate authority hands one over.
+  ///
+  /// Both spellings of PKCS#12 are offered because both are in use: Windows
+  /// writes `.pfx`, everything else writes `.p12`, and they are the same
+  /// format. A user whose file is named the way their bank named it should not
+  /// have to rename it to open it.
+  static Future<PickedFile?> pickCertificate() =>
+      _pickOne(const ['p12', 'pfx']);
+
   /// The formats the engine can author a PDF from.
   static Future<PickedFile?> pickText() =>
       _pickOne(const ['txt', 'text', 'md', 'markdown']);
@@ -44,7 +53,7 @@ class Files {
   }
 
   /// Write bytes wherever the user chooses. Returns the location when the write
-  /// happened and null when they cancelled — the caller must not clear the
+  /// happened and null when they cancelled: the caller must not clear the
   /// dirty flag on null.
   ///
   /// Defaults to a PDF because almost everything here is one; pages exported as
@@ -72,7 +81,7 @@ class Files {
   ///
   /// Someone tapping a PDF in Files or Gmail chose this app to open it; the
   /// intent that carried it is read by `HostFilesChannel` and held until this
-  /// is called. Consumed once — a second call returns null.
+  /// is called. Consumed once: a second call returns null.
   static Future<PickedFile?> incoming() async {
     try {
       final result = await _host.invokeMapMethod<String, Object?>(

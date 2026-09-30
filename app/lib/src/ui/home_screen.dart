@@ -27,8 +27,8 @@ class _HomeScreenState extends State<HomeScreen> {
 
   /// Above this, a document is refused rather than opened.
   ///
-  /// An open document is held three times over — the source bytes, the
-  /// re-encode a render needs, and the page image cache — so the ceiling is
+  /// An open document is held three times over: the source bytes, the
+  /// re-encode a render needs, and the page image cache, so the ceiling is
   /// well under the heap even with `largeHeap`. Refusing with a sentence beats
   /// being killed by the OS halfway through, which is what used to happen.
   static const _maxDocumentBytes = 128 * 1024 * 1024;
@@ -40,8 +40,8 @@ class _HomeScreenState extends State<HomeScreen> {
     Recents.instance.load();
     Recovery.instance.addListener(_onRecents);
     Recovery.instance.load();
-    // A document the launch was started with — someone tapped a PDF in Files
-    // or Gmail and picked this app — and then any sent while we run.
+    // A document the launch was started with: someone tapped a PDF in Files
+    // or Gmail and picked this app, and then any sent while we run.
     unawaited(_takeIncoming());
     _incoming = Files.incomingStream.listen(
       (file) => _openBytes(file.bytes, file.name),
@@ -67,7 +67,7 @@ class _HomeScreenState extends State<HomeScreen> {
     await _openBytes(file.bytes, file.name);
   }
 
-  /// The editor owns the session from here — it may swap it for another when a
+  /// The editor owns the session from here: it may swap it for another when a
   /// bytes-to-bytes operation rewrites the document, so this screen must not
   /// hold on to the one it opened.
   ///
@@ -87,8 +87,8 @@ class _HomeScreenState extends State<HomeScreen> {
 
   /// Open bytes, asking for a password if the file turns out to need one.
   ///
-  /// Every route into the editor comes through here — the picker, an intent
-  /// from another app, and a row in the recents list — so a protected document
+  /// Every route into the editor comes through here: the picker, an intent
+  /// from another app, and a row in the recents list, so a protected document
   /// behaves the same way whichever way it arrived.
   Future<void> _openBytes(
     Uint8List bytes,
@@ -100,7 +100,7 @@ class _HomeScreenState extends State<HomeScreen> {
         SnackBar(
           content: Text(
             '$name is ${formatByteCount(bytes.length)}. OnePDF opens documents '
-            'up to ${formatByteCount(_maxDocumentBytes)} — a larger one would '
+            'up to ${formatByteCount(_maxDocumentBytes)}. A larger one would '
             'run this device out of memory partway through.',
           ),
           duration: const Duration(seconds: 8),
@@ -215,8 +215,8 @@ class _HomeScreenState extends State<HomeScreen> {
 
   /// Turn a text or Markdown file into a PDF.
   ///
-  /// The engine has authored PDFs from both since it arrived — `codec::markdown`
-  /// and `codec::plain` exist precisely so a document can be written into one —
+  /// The engine has authored PDFs from both since it arrived: `codec::markdown`
+  /// and `codec::plain` exist precisely so a document can be written into one ,
   /// and the app had no way to ask for it.
   Future<void> _fromText() async {
     final picked = await Files.pickText();
@@ -240,7 +240,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
     // A conversion is the one operation the engine is allowed to drop things
     // in, so it says what it dropped. Most of those notes are a character the
-    // built-in encoding cannot draw, which an embedded font fixes — so offer
+    // built-in encoding cannot draw, which an embedded font fixes, so offer
     // that rather than only reporting the loss.
     if (converted.notes.isNotEmpty) {
       setState(() => _busy = false);
@@ -507,8 +507,8 @@ class _WelcomePane extends StatelessWidget {
             ),
             const SizedBox(height: 6),
             Text(
-              'Text, images, comments, forms, pages and protection — '
-              'nothing is uploaded to edit it.',
+              'Text, images, comments, forms, pages and protection. '
+              'Nothing is uploaded to edit it.',
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.bodyMedium,
             ),

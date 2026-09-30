@@ -9,9 +9,9 @@
 //!
 //! WordprocessingML measures in units that are easy to get wrong:
 //!
-//! * `w:sz` — font size in **half-points**, so `24` means 12 pt
-//! * `w:ind`, `w:spacing` — **twips**, twentieths of a point, so `720` is 36 pt
-//! * `w:spacing/@w:line` — 240ths of a line when `lineRule` is `auto`
+//! * `w:sz`: font size in **half-points**, so `24` means 12 pt
+//! * `w:ind`, `w:spacing`: **twips**, twentieths of a point, so `720` is 36 pt
+//! * `w:spacing/@w:line`: 240ths of a line when `lineRule` is `auto`
 //!
 //! Every conversion happens here, once, rather than at each call site.
 
@@ -317,8 +317,8 @@ pub struct RunFormat {
     pub language: Option<RunLanguage>,
     /// The target of a hyperlink this run is part of.
     ///
-    /// Not read from `w:rPr` — Word carries a link on the enclosing
-    /// `w:hyperlink`, not on the run — but part of the run model because the
+    /// Not read from `w:rPr`: Word carries a link on the enclosing
+    /// `w:hyperlink`, not on the run, but part of the run model because the
     /// formats that *do* spell a link inline, Markdown among them, have nowhere
     /// else to put it.
     pub link: Option<String>,
@@ -413,7 +413,7 @@ impl ParagraphFormat {
             space_after: self.space_after.or(base.space_after),
             line_multiple: self.line_multiple.or(base.line_multiple),
             line_exact: self.line_exact.or(base.line_exact),
-            // A style reference is not inherited — it is what caused the lookup.
+            // A style reference is not inherited: it is what caused the lookup.
             style_id: self.style_id.clone(),
             numbering: match (&self.numbering, &base.numbering) {
                 (Some(own), Some(parent)) => Some(own.over(parent)),
@@ -438,6 +438,11 @@ impl FormattedParagraph {
     }
 }
 
+/// How a run that names only a theme font spells it in [`RunFormat::font`]:
+/// `theme:minorHAnsi`. The theme lives in another part of the package, so the
+/// reader that has it resolves the slot to a family.
+pub const THEME_FONT_PREFIX: &str = "theme:";
+
 fn half_points_to_points(value: f32) -> f32 {
     value / 2.0
 }
@@ -448,7 +453,7 @@ fn twips_to_points(value: f32) -> f32 {
 
 /// Parse `word/document.xml` into paragraphs carrying their direct formatting.
 ///
-/// Only *direct* formatting is read — properties written on the run or
+/// Only *direct* formatting is read: properties written on the run or
 /// paragraph itself. Inheritance from `styles.xml` (a `w:pStyle` pointing at
 /// "Heading 1", document defaults, theme fonts) is **not** resolved yet, so a
 /// document that relies on named styles renders with default appearance rather
@@ -629,7 +634,7 @@ pub fn parse_formatted(document_xml: &[u8]) -> Result<Vec<FormattedParagraph>> {
 ///
 /// Direct formatting already on a paragraph or run wins; anything it leaves
 /// unset comes from the style chain. Call this between [`parse_formatted`] and
-/// [`to_render_paragraphs`] — without it, a document that uses Heading styles
+/// [`to_render_paragraphs`], without it, a document that uses Heading styles
 /// renders as flat body text.
 pub fn resolve_styles(
     paragraphs: &mut [FormattedParagraph],
@@ -647,7 +652,7 @@ pub fn resolve_styles(
 
 /// Convert parsed DOCX paragraphs into renderable ones.
 ///
-/// `base` supplies whatever the document does not specify — the app's default
+/// `base` supplies whatever the document does not specify: the app's default
 /// font and size. Direct formatting overrides it per run.
 pub fn to_render_paragraphs(paragraphs: &[FormattedParagraph], base: &TextStyle) -> Vec<Paragraph> {
     paragraphs
@@ -793,7 +798,7 @@ fn apply_run_format_to_text_style(format: &RunFormat, style: &mut TextStyle, bas
 }
 
 /// A toggle property like `<w:b/>` is on unless it says `w:val="0"` or
-/// `"false"` — the absence of a value means true, which is easy to get backwards.
+/// `"false"`: the absence of a value means true, which is easy to get backwards.
 fn toggle_is_on(element: &quick_xml::events::BytesStart<'_>) -> bool {
     match attribute_string(element, b"val") {
         Some(value) => !matches!(value.as_str(), "0" | "false" | "off"),
@@ -823,8 +828,17 @@ pub(super) fn apply_run_property(
             }
         }
         b"rFonts" => {
-            run.font =
-                attribute_string(element, b"ascii").or_else(|| attribute_string(element, b"hAnsi"));
+            // A named face wins; failing that, the theme's (`minorHAnsi`,
+            // `majorHAnsi`…), kept as `theme:<slot>` for whoever holds the
+            // theme to resolve. Most documents Word writes name only the theme.
+            run.font = attribute_string(element, b"ascii")
+                .or_else(|| attribute_string(element, b"hAnsi"))
+                .or_else(|| {
+                    attribute_string(element, b"asciiTheme")
+                        .or_else(|| attribute_string(element, b"hAnsiTheme"))
+                        .map(|slot| format!("{THEME_FONT_PREFIX}{slot}"))
+                })
+                .or_else(|| run.font.take());
         }
         b"u" => {
             let style = attribute_string(element, b"val")
@@ -891,19 +905,19 @@ pub(super) fn apply_run_property(
     }
 }
 
-fn attribute_string(element: &quick_xml::events::BytesStart<'_>, name: &[u8]) -> Option<String> {
+pub(super) fn attribute_string(element: &quick_xml::events::BytesStart<'_>, name: &[u8]) -> Option<String> {
     element.attributes().flatten().find_map(|attribute| {
         (local_name(attribute.key.as_ref()) == name)
             .then(|| String::from_utf8_lossy(&attribute.value).into_owned())
     })
 }
 
-fn attribute_f32(element: &quick_xml::events::BytesStart<'_>, name: &[u8]) -> Option<f32> {
+pub(super) fn attribute_f32(element: &quick_xml::events::BytesStart<'_>, name: &[u8]) -> Option<f32> {
     attribute_string(element, name).and_then(|v| v.parse().ok())
 }
 
 /// `RRGGBB` hex to packed `0xRRGGBBAA`. `auto` means "let the renderer decide".
-fn parse_hex_color(value: &str) -> Option<u32> {
+pub(super) fn parse_hex_color(value: &str) -> Option<u32> {
     if value.eq_ignore_ascii_case("auto") || value.len() != 6 {
         return None;
     }
@@ -912,7 +926,7 @@ fn parse_hex_color(value: &str) -> Option<u32> {
         .map(|rgb| (rgb << 8) | 0xFF)
 }
 
-fn local_name(qualified: &[u8]) -> &[u8] {
+pub(super) fn local_name(qualified: &[u8]) -> &[u8] {
     match qualified.iter().position(|b| *b == b':') {
         Some(i) => &qualified[i + 1..],
         None => qualified,

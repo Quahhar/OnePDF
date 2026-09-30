@@ -159,12 +159,17 @@ pub fn redact_pdf_with_password(
         }
         let content = page_content_checked(&document, page)?;
         let operations = parse_content_strict(&content)?;
-        if operations
-            .iter()
-            .any(|operation| matches!(operation.operator.as_str(), "W" | "W*"))
-        {
+        // A clip set by a path that only clips (`re W n`, which word
+        // processors put round every page) is not an object, and nothing
+        // here removes it. An object is removed only when the region holds
+        // all of it, unclipped, so whatever of it was visible was inside the
+        // region too; and the cover is drawn after the page's program is
+        // closed off in `q … Q`, beyond the reach of any clip. A path that is
+        // painted *and* clips is different: it is an object, and removing it
+        // would lift its clip from everything drawn after it.
+        if paints_a_clipping_path(&operations) {
             return Err(CoreError::Encode(format!(
-                "page {} uses a clipping path whose visible object bounds Titan cannot prove; redaction is refused rather than hiding content that would remain extractable or removing content outside the selected region",
+                "page {} paints a path that is also a clipping path; removing it would reveal what the clip hides, so redaction is refused on this page",
                 page.index + 1
             )));
         }
@@ -307,6 +312,21 @@ pub fn redact_pdf_with_password(
             source_revision_retained: true,
         },
     })
+}
+
+/// Whether any clipping path on the page is also painted (`W f`, `W S`…),
+/// rather than ended with `n` as a clip alone.
+fn paints_a_clipping_path(operations: &[super::content::Operation]) -> bool {
+    let mut clipping = false;
+    for operation in operations {
+        match operation.operator.as_str() {
+            "W" | "W*" => clipping = true,
+            "n" => clipping = false,
+            "S" | "s" | "f" | "F" | "f*" | "B" | "B*" | "b" | "b*" if clipping => return true,
+            _ => {}
+        }
+    }
+    false
 }
 
 fn validate_options(regions: &[PdfRedactionRegion], options: PdfRedactionOptions) -> Result<()> {

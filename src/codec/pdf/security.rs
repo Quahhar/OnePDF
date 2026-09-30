@@ -19,8 +19,11 @@ pub struct PdfSecurityOptions {
     /// `None` removes encryption. `Some("")` keeps a document openable without
     /// prompting while an owner password can still apply advisory restrictions.
     pub user_password: Option<String>,
-    /// Required when protection is set. User and owner passwords must differ,
-    /// otherwise the user role could never be distinguished from full authority.
+    /// Needed, and different from the user password, when `permissions`
+    /// withholds anything: otherwise the user role could not be told apart from
+    /// full authority, and a reader could lift the restrictions. With nothing
+    /// withheld there is no policy to protect, so `None` (or the same password)
+    /// means one password that both opens the file and changes its protection.
     pub owner_password: Option<String>,
     pub permissions: PdfPermissions,
     pub allow_signature_invalidation: bool,
@@ -120,10 +123,8 @@ pub fn rewrite_pdf_security(
     let encryption = match &options.user_password {
         None => None,
         Some(user_password) => {
-            let owner_password = options
-                .owner_password
-                .as_deref()
-                .expect("validated owner password");
+            // One password, validated as allowed only when nothing is withheld.
+            let owner_password = options.owner_password.as_deref().unwrap_or(user_password);
             let protection =
                 build_aes256_protection(bytes, user_password, owner_password, options.permissions)?;
             let encrypt_id = object_after(document.max_object_number())?;
@@ -174,21 +175,29 @@ fn validate_passwords(options: &PdfSecurityOptions) -> Result<()> {
         }
         return Ok(());
     };
-    let Some(owner) = options.owner_password.as_deref() else {
-        return Err(CoreError::Encode(
-            "setting PDF protection requires a distinct owner password as well as the user password"
-                .to_string(),
-        ));
-    };
-    if owner.is_empty() {
-        return Err(CoreError::Encode(
+    match options.owner_password.as_deref() {
+        None => one_password(user, &options.permissions),
+        Some(owner) if owner == user => one_password(user, &options.permissions),
+        Some("") => Err(CoreError::Encode(
             "the PDF owner password cannot be empty, because anyone could then replace its permission policy"
+                .to_string(),
+        )),
+        Some(_) => Ok(()),
+    }
+}
+
+/// One password that both opens the file and changes its protection: sound
+/// only while it withholds nothing, and only if there is a password to open it.
+fn one_password(user: &str, permissions: &PdfPermissions) -> Result<()> {
+    if *permissions != PdfPermissions::all() {
+        return Err(CoreError::Encode(
+            "restricting what a reader may do needs a separate owner password: with one password, whoever opens the file could lift the restrictions"
                 .to_string(),
         ));
     }
-    if user == owner {
+    if user.is_empty() {
         return Err(CoreError::Encode(
-            "the PDF user and owner passwords must differ, or opening as a user would also grant owner authority"
+            "a PDF protected by one password needs that password not to be empty, or anyone could open it"
                 .to_string(),
         ));
     }
@@ -356,7 +365,7 @@ mod tests {
 ///
 /// # Why this exists before verification does
 ///
-/// Titan deliberately neither verifies nor creates cryptographic signatures —
+/// Titan deliberately neither verifies nor creates cryptographic signatures ,
 /// `AGENTS.md` §5 records the reasoning, and it still holds. But that row also
 /// admitted a real gap: because nothing detected a signature at all, Titan
 /// could not **warn** that saving would make a viewer report the file as
@@ -368,12 +377,12 @@ mod tests {
 /// Nothing, cryptographically. A save is an incremental update: the signed
 /// bytes are still there, unchanged, at the start of the file, so the signed
 /// revision still verifies. What changes is that a **later revision now
-/// exists**, and every viewer says so — Acrobat shows the signature as valid
+/// exists**, and every viewer says so: Acrobat shows the signature as valid
 /// *for the revision it covers* and reports that the document has been changed
 /// since. That is not corruption and it is not a broken signature, but it is
 /// alarming if nobody warned you, and on a countersigned contract it matters.
 ///
-/// A **full rewrite** — `optimize_pdf`, or changing the protection — is the
+/// A **full rewrite**, `optimize_pdf`, or changing the protection, is the
 /// other case entirely: it does not preserve the signed bytes, so the
 /// signature genuinely stops verifying. Both of those already refuse without
 /// explicit consent.
@@ -384,7 +393,7 @@ pub struct PdfSignatureInfo {
     /// Whether any of them certifies the document (a `/DocMDP` transform),
     /// which is the kind that declares what later changes are permitted at all.
     pub certified: bool,
-    /// Whether any signature field is present but unsigned — a document asking
+    /// Whether any signature field is present but unsigned: a document asking
     /// to *be* signed rather than one already signed. Filling one in is not
     /// something Titan can do; saying it is there is.
     pub unsigned_fields: bool,

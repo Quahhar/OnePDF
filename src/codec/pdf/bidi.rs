@@ -1,7 +1,7 @@
 //! Right-to-left text, where the PDF side meets it.
 //!
 //! Hebrew, Arabic and the other right-to-left scripts are typed and stored in
-//! logical order — the first letter first — and read from the right. A page
+//! logical order, the first letter first, and read from the right. A page
 //! puts glyphs down from left to right, so text is turned into visual order
 //! where it is drawn, and back into the order it was typed where a page is
 //! read. The rules are the Unicode Bidirectional Algorithm's, from
@@ -35,8 +35,8 @@ pub(crate) fn line_levels(text: &str, rtl: bool) -> Vec<u8> {
 
 /// `text` with its characters in the order a line shows them, left to right.
 ///
-/// For text in one direction — which is what one run of a rewritten line holds
-/// — this is its own inverse, so the same call takes a run read off a page
+/// For text in one direction, which is what one run of a rewritten line holds:
+/// this is its own inverse, so the same call takes a run read off a page
 /// back into the order it was typed.
 pub(crate) fn visual(text: &str) -> Cow<'_, str> {
     let info = ParagraphBidiInfo::new(text, None);
@@ -58,7 +58,7 @@ pub(crate) fn visual(text: &str) -> Cow<'_, str> {
 ///
 /// `pieces` are `(x, width, level)` in the order they were typed, laid out
 /// from the left in that order. Every maximal stretch at or above each odd
-/// level, from the highest down, is mirrored in place — rule L2 of the
+/// level, from the highest down, is mirrored in place: rule L2 of the
 /// algorithm, applied to positions rather than to characters. The new `x` of
 /// each piece is returned in the same order.
 pub(crate) fn mirror_runs(pieces: &[(f64, f64, u8)]) -> Vec<f64> {

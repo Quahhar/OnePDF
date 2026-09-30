@@ -7,7 +7,7 @@
 #   -keep class * extends androidx.room.RoomDatabase
 #   -keep class * extends androidx.work.InputMerger
 #
-# R8 in full mode — the default since AGP 8 — does not keep a constructor
+# R8 in full mode, the default since AGP 8, does not keep a constructor
 # nothing calls directly, so the release build shipped WorkDatabase_Impl with
 # none and every launch died in InitializationProvider with "Failed to create
 # an instance of androidx.work.impl.WorkDatabase". Debug builds skip R8, which

@@ -4,8 +4,8 @@
 //! codecs and a rich document model exist, threading an edit journal back
 //! through all of them is a rewrite. The cost now is one small file.
 //!
-//! Every edit is recorded as its *inverse-able* form — an insertion knows the
-//! text it added, a deletion knows the text it removed — so undo never needs to
+//! Every edit is recorded as its *inverse-able* form: an insertion knows the
+//! text it added, a deletion knows the text it removed, so undo never needs to
 //! consult the buffer's prior state.
 
 /// A single reversible change. Offsets are UTF-16 code units, as everywhere
@@ -58,7 +58,7 @@ impl History {
         Self::default()
     }
 
-    /// Record a change the user just made. This invalidates the redo stack —
+    /// Record a change the user just made. This invalidates the redo stack ,
     /// standard editor semantics: editing after undoing forks the timeline.
     pub fn record(&mut self, edit: Edit) {
         self.undo.push(edit);

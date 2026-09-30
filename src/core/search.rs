@@ -1,6 +1,6 @@
 //! Find and replace.
 //!
-//! Both literal and regex searching go through the `regex` crate — literal
+//! Both literal and regex searching go through the `regex` crate: literal
 //! patterns are simply escaped first. That keeps one code path for
 //! case-insensitivity, whole-word matching and offset mapping, and inherits the
 //! crate's linear-time guarantee: a user cannot hang the editor by typing a
@@ -8,7 +8,7 @@
 //! on.
 //!
 //! All offsets in and out are UTF-16 code units, as everywhere on this
-//! boundary. `regex` reports byte offsets, so [`Utf16Mapper`] converts — in a
+//! boundary. `regex` reports byte offsets, so [`Utf16Mapper`] converts: in a
 //! single forward pass over the text rather than re-scanning per match.
 
 use regex::Regex;
@@ -102,7 +102,7 @@ impl<'a> Utf16Mapper<'a> {
 
 /// Every match, in document order.
 ///
-/// `limit` caps the result set — a find-all over a huge log with a broad pattern
+/// `limit` caps the result set: a find-all over a huge log with a broad pattern
 /// should not allocate millions of ranges before the UI can show the first.
 pub fn find_all(text: &str, query: &SearchQuery, limit: Option<usize>) -> Result<Vec<Match>> {
     let re = query.compile()?;
@@ -173,7 +173,7 @@ pub struct Replacement {
 ///
 /// In regex mode `replacement` supports `$1` / `${name}` expansion, so
 /// "swap these two columns" is one operation rather than a manual edit per line.
-/// In literal mode the replacement is inserted verbatim — a user replacing
+/// In literal mode the replacement is inserted verbatim: a user replacing
 /// `cost` with `$5` means the characters `$5`.
 ///
 /// Returned in **document order**; callers applying them to a buffer must work

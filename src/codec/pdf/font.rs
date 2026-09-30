@@ -4,31 +4,34 @@
 //! # A PDF string is not text
 //!
 //! `(Hello) Tj` draws five bytes through whatever font is selected. If that
-//! font is a subset — and almost every font in a modern PDF is — the byte `0x03`
+//! font is a subset, and almost every font in a modern PDF is, the byte `0x03`
 //! might be "H". Reading the bytes as ASCII gives gibberish for exactly the
 //! documents people care most about.
 //!
 //! Three sources answer "what character is this byte", in decreasing order of
 //! reliability:
 //!
-//! 1. **`/ToUnicode`** — a CMap the producer wrote *for this purpose*. When it
+//! 1. **`/ToUnicode`**: a CMap the producer wrote *for this purpose*. When it
 //!    exists it is authoritative, and it is the only thing that works for a
 //!    subsetted font with meaningless codes.
-//! 2. **`/Encoding` differences** — glyph *names* per code (`/quotedblleft`),
+//! 2. **`/Encoding` differences**: glyph *names* per code (`/quotedblleft`),
 //!    which map to characters through the Adobe glyph list.
-//! 3. **A base encoding** — WinAnsi, MacRoman or Standard, i.e. a fixed table.
+//! 3. **A base encoding**: WinAnsi, MacRoman or Standard, i.e. a fixed table.
 //!
 //! # Widths matter even without rendering
 //!
 //! Extraction has to decide where one word ends and the next begins, and
 //! whether two runs are on the same line. That needs an advance width per
 //! glyph, which is `/Widths` for simple fonts and the `/W` array of the
-//! descendant font for composite ones — in glyph space, thousandths of the font
+//! descendant font for composite ones: in glyph space, thousandths of the font
 //! size.
 
 use std::collections::HashMap;
+use std::sync::{Arc, OnceLock};
 
 use super::document::PdfDocument;
+use super::embed::EmbeddedFont;
+use super::face::{name_style, program_style, FaceStyle, ProgramKind};
 use super::object::{Dictionary, Lexer, Object, Token};
 
 /// What a text-showing operator needs to know about the current font.
@@ -38,14 +41,15 @@ pub struct Font {
     pub subtype: String,
     /// Codes are two bytes, as for a Type0 font with an Identity or UCS-2 CMap.
     pub two_byte: bool,
-    to_unicode: HashMap<u32, String>,
+    /// Shared by every load of the same font: see [`PdfDocument::to_unicode`].
+    to_unicode: Arc<HashMap<u32, String>>,
     /// Glyph name per code, from `/Differences` and the base encoding.
     glyph_names: HashMap<u32, String>,
     base_encoding: BaseEncoding,
     widths: HashMap<u32, f64>,
     default_width: f64,
     /// A symbolic font's built-in encoding is inside the font program, which
-    /// Titan does not parse — so a byte means whatever `/ToUnicode` says and
+    /// Titan does not parse, so a byte means whatever `/ToUnicode` says and
     /// nothing else.
     symbolic: bool,
     /// `/BaseFont` without its six-letter subset tag: `LiberationSans-Bold`
@@ -57,6 +61,35 @@ pub struct Font {
     pub weight: Option<f64>,
     /// The descriptor's `/ItalicAngle`, 0 when absent.
     pub italic_angle: f64,
+    /// What the font says about its face: from its embedded program first,
+    /// then its descriptor, then its name. See [`super::face`].
+    pub face: FaceStyle,
+    /// The font program embedded with the font, when Titan can tell from it
+    /// which characters the font really draws: and, for a composite font
+    /// whose codes are its glyphs, draw ones the document never used.
+    pub(crate) program: Option<EmbeddedProgram>,
+    /// [`Self::drawing_map`], worked out once.
+    drawing: OnceLock<Arc<HashMap<String, u32>>>,
+}
+
+/// A font program embedded with a PDF font, and how the font's codes reach
+/// its glyphs.
+#[derive(Debug, Clone)]
+pub(crate) struct EmbeddedProgram {
+    pub font: Arc<EmbeddedFont>,
+    pub mapping: ProgramMapping,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ProgramMapping {
+    /// A composite font through `Identity-H` or `-V` onto a TrueType program
+    /// with an identity glyph map: a code is a glyph number. Any character the
+    /// program has can be drawn, by its glyph number, once the font declares
+    /// its width and text.
+    Identity,
+    /// A simple TrueType font: a code stands for a character through the
+    /// font's encoding, and the program's own character map finds its glyph.
+    Simple,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -75,7 +108,7 @@ impl Font {
             name: String::new(),
             subtype: String::new(),
             two_byte: false,
-            to_unicode: HashMap::new(),
+            to_unicode: Arc::default(),
             glyph_names: HashMap::new(),
             base_encoding: BaseEncoding::Standard,
             widths: HashMap::new(),
@@ -85,70 +118,147 @@ impl Font {
             flags: 0,
             weight: None,
             italic_angle: 0.0,
+            face: FaceStyle::default(),
+            program: None,
+            drawing: OnceLock::new(),
         }
     }
 
-    /// Whether the face is bold, from its name or its descriptor.
+    /// Text back to codes, for only what the font can really draw: the codes
+    /// [`Self::reverse_map`] gives, less any whose glyph the embedded program
+    /// does not have, and, for a font whose codes are its glyphs, every
+    /// other character the program has, under its glyph number.
     ///
-    /// Both, because neither is reliable alone: plenty of producers write a
-    /// descriptor with no `/FontWeight` and flags of 32, and plenty of subset
-    /// names are opaque. Either saying bold is enough.
+    /// A subset keeps an encoding's every code and draws only a few of them,
+    /// so the encoding alone overstates what can be drawn: text written
+    /// through a code with no glyph behind it shows as nothing.
+    pub fn drawing_map(&self) -> Arc<HashMap<String, u32>> {
+        self.drawing
+            .get_or_init(|| {
+                let mut map = self.reverse_map();
+                let Some(program) = &self.program else {
+                    return Arc::new(map);
+                };
+                let drawn = |glyph: u16, text: &str| {
+                    glyph != 0
+                        && glyph < program.font.num_glyphs
+                        && (program.font.glyph_has_outline(glyph)
+                            || text.chars().all(char::is_whitespace))
+                };
+                match program.mapping {
+                    ProgramMapping::Identity => {
+                        map.retain(|text, code| {
+                            u16::try_from(*code).is_ok_and(|glyph| drawn(glyph, text))
+                        });
+                        if program.font.allows_editing() {
+                            for (scalar, glyph) in program.font.characters() {
+                                let Some(character) = char::from_u32(scalar) else {
+                                    continue;
+                                };
+                                let text = character.to_string();
+                                if drawn(glyph, &text) {
+                                    map.entry(text).or_insert(glyph as u32);
+                                }
+                            }
+                        }
+                    }
+                    ProgramMapping::Simple => {
+                        map.retain(|text, code| {
+                            self.simple_glyph(*code, text)
+                                .is_some_and(|glyph| drawn(glyph, text))
+                        });
+                    }
+                }
+                Arc::new(map)
+            })
+            .clone()
+    }
+
+    /// [`Self::drawing_map`], for only the codes the font already declares:
+    /// for a font that cannot be given new ones, having no object of its own.
+    pub fn declared_drawing_map(&self) -> Arc<HashMap<String, u32>> {
+        let map = self.drawing_map();
+        if self.program.is_none() {
+            return map;
+        }
+        Arc::new(
+            map.iter()
+                .filter(|(_, code)| !self.undeclared(**code))
+                .map(|(text, code)| (text.clone(), *code))
+                .collect(),
+        )
+    }
+
+    /// The glyph a simple font's code draws, found through the program's own
+    /// character map: by the character the code stands for, or, for a
+    /// symbol font: by the code itself in the range such fonts use.
+    fn simple_glyph(&self, code: u32, text: &str) -> Option<u16> {
+        let program = self.program.as_ref()?;
+        let mut characters = text.chars();
+        let character = characters.next()?;
+        let by_character = if characters.next().is_none() {
+            program.font.glyph_for(character as u32)
+        } else {
+            None
+        };
+        by_character
+            .or_else(|| program.font.glyph_for(0xF000 + code))
+            .or_else(|| program.font.glyph_for(code))
+    }
+
+    /// Whether a code this font is about to draw is one its dictionary does
+    /// not declare yet: a width, and for a composite font the text it stands
+    /// for, so the save has to add it.
+    pub(crate) fn undeclared(&self, code: u32) -> bool {
+        let Some(program) = &self.program else {
+            return false;
+        };
+        let has_width = self.widths.get(&code).is_some_and(|width| *width > 0.0);
+        match program.mapping {
+            ProgramMapping::Identity => !has_width || !self.to_unicode.contains_key(&code),
+            ProgramMapping::Simple => !has_width,
+        }
+    }
+
+    /// The text each code the font declares stands for, as its `/ToUnicode`
+    /// says.
+    pub(crate) fn declared_text(&self) -> &HashMap<u32, String> {
+        &self.to_unicode
+    }
+
+    /// How heavy the face is, from 1 to 1000; 400 when nothing says.
+    pub fn weight_class(&self) -> u16 {
+        self.face.weight.unwrap_or(400)
+    }
+
+    /// Whether the face is bold: semibold or heavier.
     pub fn is_bold(&self) -> bool {
-        const FORCE_BOLD: i64 = 1 << 18;
-        let name = self.base_font.to_ascii_lowercase();
-        self.weight.is_some_and(|weight| weight >= 600.0)
-            || self.flags & FORCE_BOLD != 0
-            || ["bold", "black", "heavy", "semibold", "demi"]
-                .iter()
-                .any(|marker| name.contains(marker))
+        self.weight_class() >= 600
     }
 
     /// Whether the face slants.
     pub fn is_italic(&self) -> bool {
-        const ITALIC: i64 = 1 << 6;
-        let name = self.base_font.to_ascii_lowercase();
-        self.flags & ITALIC != 0
-            || self.italic_angle.abs() > 0.5
-            || name.contains("italic")
-            || name.contains("oblique")
+        self.face.italic.unwrap_or(false)
     }
 
     /// Whether every glyph has the same advance.
     pub fn is_fixed_pitch(&self) -> bool {
-        const FIXED_PITCH: i64 = 1;
-        let name = self.base_font.to_ascii_lowercase();
-        self.flags & FIXED_PITCH != 0
-            || ["courier", "mono", "consol", "typewriter"]
-                .iter()
-                .any(|marker| name.contains(marker))
+        self.face.fixed_pitch.unwrap_or(false)
     }
 
-    /// Whether the face has serifs.
-    ///
-    /// The name is checked for "sans" first: `LiberationSans` and
-    /// `DejaVuSans` would otherwise match nothing and still carry a serif flag
-    /// some producers set indiscriminately.
+    /// Whether the face has serifs. A face that says nothing is taken as
+    /// sans, which is what the standard fallback for it is too.
     pub fn is_serif(&self) -> bool {
-        const SERIF: i64 = 1 << 1;
-        let name = self.base_font.to_ascii_lowercase();
-        if name.contains("sans") || name.contains("arial") || name.contains("helvetica") {
-            return false;
-        }
-        self.flags & SERIF != 0
-            || [
-                "times",
-                "serif",
-                "roman",
-                "georgia",
-                "garamond",
-                "cambria",
-                "palatino",
-                "bookman",
-                "century",
-                "baskerville",
-            ]
-            .iter()
-            .any(|marker| name.contains(marker))
+        self.face.serif.unwrap_or(false)
+    }
+
+    /// The family, as the font names it; the base font's own name when it
+    /// names none.
+    pub fn family(&self) -> String {
+        self.face
+            .family
+            .clone()
+            .unwrap_or_else(|| self.base_font.clone())
     }
 
     /// The exact encoding and advances installed for Titan-created canvas
@@ -160,6 +270,8 @@ impl Font {
         font.name = "TitanCanvas".to_string();
         font.subtype = "Type1".to_string();
         font.base_encoding = BaseEncoding::WinAnsi;
+        font.base_font = "Helvetica".to_string();
+        font.face = name_style("Helvetica");
         font.default_width = 556.0;
         font.widths = (32u32..=255)
             .map(|code| (code, Self::helvetica_width(code)))
@@ -181,6 +293,7 @@ impl Font {
         font.subtype = "Type1".to_string();
         font.base_encoding = BaseEncoding::WinAnsi;
         font.base_font = face.base_font().to_string();
+        font.face = name_style(face.base_font());
         font.default_width = face.width(32);
         font.widths = (32u32..=255)
             .filter(|code| face.width(*code) > 0.0)
@@ -195,115 +308,19 @@ impl Font {
     /// embedded Unicode font *before* writing anything, so a document that only
     /// holds Western European text never grows an embedded font program.
     pub fn covers(&self, text: &str) -> bool {
-        let map = self.reverse_map();
+        let map = self.drawing_map();
         text.chars()
             .all(|character| character == '\n' || map.contains_key(&character.to_string()))
     }
 
-    /// Standard Helvetica advance in thousandths of an em. The same values
-    /// are written to `/Widths`, so layout, extraction, and a PDF viewer all
+    /// Standard Helvetica advance in thousandths of an em, from Adobe's own
+    /// metrics for the face ([`StandardFace::width`]). The same values are
+    /// written to `/Widths`, so layout, extraction, and a PDF viewer all
     /// advance the inserted bytes identically.
+    ///
+    /// [`StandardFace::width`]: super::standard::StandardFace::width
     pub fn helvetica_width(code: u32) -> f64 {
-        match code {
-            32 | 160 => 278.0,
-            33 | 91 | 93 | 124 | 161 => 278.0,
-            34 => 355.0,
-            35
-            | 36
-            | 48..=57
-            | 61
-            | 97
-            | 98
-            | 100
-            | 101
-            | 103
-            | 104
-            | 110
-            | 111
-            | 112
-            | 113
-            | 117 => 556.0,
-            37 => 889.0,
-            38
-            | 65
-            | 66
-            | 69
-            | 75
-            | 80
-            | 82
-            | 83
-            | 86
-            | 88
-            | 89
-            | 192..=198
-            | 200..=203
-            | 205
-            | 206
-            | 207
-            | 221 => 667.0,
-            39 => 191.0,
-            40 | 41 | 96 | 123 | 125 | 168 | 180 => 333.0,
-            42 => 389.0,
-            43 | 60 | 62 => 584.0,
-            44 | 46 | 47 | 58 | 59 | 73 | 105 | 106 | 108 => 278.0,
-            45 => 333.0,
-            63 => 556.0,
-            64 => 1015.0,
-            67 | 68 | 72 | 78 | 85 | 90 | 199 | 208 | 209 | 210..=214 | 216 | 217..=220 => 722.0,
-            70 | 76 | 84 | 233 | 234 | 235 => 611.0,
-            71 | 79 | 81 => 778.0,
-            74 => 500.0,
-            77 => 833.0,
-            87 => 944.0,
-            92 => 278.0,
-            94 => 469.0,
-            95 => 556.0,
-            99 | 107 | 115 | 118 | 120 | 121 | 122 => 500.0,
-            102 | 116 => 278.0,
-            109 => 833.0,
-            114 => 333.0,
-            119 => 722.0,
-            126 => 584.0,
-            128 | 162 | 163 | 164 | 165 | 167 | 169 | 174 | 176 | 177 | 181 | 182 | 215 | 247 => {
-                556.0
-            }
-            130 | 145 | 146 | 184 => 222.0,
-            131 => 556.0,
-            132 | 147 | 148 | 139 | 155 => 333.0,
-            133 => 1000.0,
-            134 | 135 => 556.0,
-            136 => 333.0,
-            137 => 1000.0,
-            138 => 667.0,
-            140 => 1000.0,
-            142 => 611.0,
-            149 => 350.0,
-            150 => 556.0,
-            151 => 1000.0,
-            152 => 333.0,
-            153 => 1000.0,
-            154 => 500.0,
-            156 => 944.0,
-            158 => 500.0,
-            159 => 667.0,
-            166 => 260.0,
-            170 | 186 => 370.0,
-            171 | 187 => 556.0,
-            172 => 584.0,
-            173 => 333.0,
-            175 => 333.0,
-            178 | 179 | 185 => 333.0,
-            183 => 278.0,
-            188..=190 => 834.0,
-            191 => 611.0,
-            204 => 278.0,
-            222 => 667.0,
-            223 => 611.0,
-            224..=232 | 236..=239 | 241 | 242..=246 | 248 | 249..=252 | 255 => 556.0,
-            240 => 556.0,
-            253 | 254 => 556.0,
-            _ => 556.0,
-        }
+        super::standard::StandardFace::Helvetica.width(code)
     }
 
     /// Split a shown string into character codes.
@@ -352,8 +369,8 @@ impl Font {
     ///
     /// Every code the font can draw is inverted, so `encode` is the exact
     /// inverse of [`Font::decode`] wherever a character is drawable at all.
-    /// Values can be several characters long — a ligature code standing for
-    /// "ffi" — so the caller must match longest-first.
+    /// Values can be several characters long: a ligature code standing for
+    /// "ffi", so the caller must match longest-first.
     ///
     /// A subset font can draw only the glyphs it was subsetted with. Text
     /// outside that set has no code, and the honest answer is to refuse the
@@ -382,7 +399,7 @@ impl Font {
                 }
             }
         }
-        for (code, text) in &self.to_unicode {
+        for (code, text) in self.to_unicode.iter() {
             if !text.is_empty() {
                 out.insert(text.clone(), *code);
             }
@@ -391,12 +408,38 @@ impl Font {
         out
     }
 
-    /// Advance width in glyph space (1/1000 of the font size).
+    /// Advance width in glyph space (1/1000 of the font size), as the font
+    /// declares it and a reader draws it.
     pub fn width(&self, code: u32) -> f64 {
         self.widths
             .get(&code)
             .copied()
             .unwrap_or(self.default_width)
+    }
+
+    /// The width new text drawn through `code` will have once it is saved.
+    ///
+    /// The declared width, for a code the font declares; for one it does not
+    /// but its program draws, which the save declares, the program's.
+    pub fn drawing_width(&self, code: u32) -> f64 {
+        let declared = self.widths.get(&code).copied();
+        if declared.is_some_and(|width| width > 0.0) || self.program.is_none() {
+            return declared.unwrap_or(self.default_width);
+        }
+        let program = self.program.as_ref().expect("checked above");
+        let glyph = match program.mapping {
+            ProgramMapping::Identity => u16::try_from(code).ok(),
+            ProgramMapping::Simple => self.simple_glyph(code, &self.decode(code)),
+        };
+        match glyph.filter(|glyph| *glyph != 0 && *glyph < program.font.num_glyphs) {
+            Some(glyph) => program.font.advance(glyph),
+            None => declared.unwrap_or(self.default_width),
+        }
+    }
+
+    /// The declared widths, by code.
+    pub(crate) fn declared_widths(&self) -> &HashMap<u32, f64> {
+        &self.widths
     }
 
     /// Load a font from a page's `/Resources /Font` entry.
@@ -413,9 +456,16 @@ impl Font {
         font.subtype = subtype;
 
         if let Some(to_unicode) = dict.get("ToUnicode") {
-            if let Some(data) = document.stream_data(to_unicode) {
-                font.to_unicode = parse_to_unicode(&data);
-            }
+            let parse = || {
+                document
+                    .stream_data(to_unicode)
+                    .map(|data| parse_to_unicode(&data))
+                    .unwrap_or_default()
+            };
+            font.to_unicode = match to_unicode.as_reference() {
+                Some(id) => document.to_unicode(id, parse),
+                None => Arc::new(parse()),
+            };
         }
 
         let descriptor = document
@@ -432,7 +482,7 @@ impl Font {
 
         // The face, for choosing a stand-in when a subset lacks a glyph. A
         // composite font keeps its descriptor on the descendant, so look there
-        // too — but only for these fields, not for `symbolic` above, whose
+        // too, but only for these fields, not for `symbolic` above, whose
         // meaning for a composite font is settled elsewhere.
         let base = dict
             .get("BaseFont")
@@ -462,12 +512,25 @@ impl Font {
                 .and_then(Object::as_f64)
                 .unwrap_or(0.0);
         }
+        let program = style_descriptor
+            .as_ref()
+            .map(|style| program_face(document, style))
+            .unwrap_or_default();
+        font.face = program
+            .or(style_descriptor
+                .as_ref()
+                .map(|style| descriptor_face(document, style, font.flags))
+                .unwrap_or_default())
+            .or(name_style(&font.base_font));
 
         if font.two_byte {
             font.load_composite(document, dict);
         } else {
             font.load_simple(document, dict, descriptor.as_ref());
         }
+        font.program = style_descriptor
+            .as_ref()
+            .and_then(|style| embedded_program(document, dict, style, &font));
 
         font
     }
@@ -514,6 +577,23 @@ impl Font {
             _ => {}
         }
 
+        // A Type3 font states its widths in its own glyph space, which its
+        // `/FontMatrix` maps onto text space; everything else counts them in
+        // thousandths of the font size. Figma writes an identity matrix and
+        // widths like 0.53: read as thousandths, every letter of a line sat
+        // within a point of the first, and the line read in whatever order
+        // its kerning happened to leave them.
+        let scale = if self.subtype == "Type3" {
+            document
+                .resolve_in(dict, "FontMatrix")
+                .and_then(Object::as_array)
+                .and_then(|matrix| matrix.first())
+                .and_then(|a| document.resolve(a).as_f64())
+                .filter(|a| a.is_finite() && *a != 0.0)
+                .map_or(1.0, |a| a.abs() * 1000.0)
+        } else {
+            1.0
+        };
         let first = document
             .resolve_in(dict, "FirstChar")
             .and_then(Object::as_i64)
@@ -525,7 +605,7 @@ impl Font {
         {
             for (index, width) in widths.iter().enumerate() {
                 if let Some(value) = document.resolve(width).as_f64() {
-                    self.widths.insert(first + index as u32, value);
+                    self.widths.insert(first + index as u32, value * scale);
                 }
             }
         }
@@ -533,7 +613,8 @@ impl Font {
         self.default_width = descriptor
             .and_then(|d| d.get("MissingWidth"))
             .and_then(Object::as_f64)
-            // Without /Widths at all — a standard-14 font — nothing in the file
+            .map(|width| width * scale)
+            // Without /Widths at all, a standard-14 font, nothing in the file
             // states the metrics. Half an em is the conventional stand-in and
             // keeps word spacing plausible.
             .unwrap_or(if self.widths.is_empty() { 500.0 } else { 0.0 });
@@ -601,11 +682,148 @@ impl Font {
             }
         }
 
-        // Every CMap in practical use with a Type0 font — Identity-H and -V,
-        // and the UCS-2 families — is two-byte, so that stays as set. The
+        // Every CMap in practical use with a Type0 font: Identity-H and -V,
+        // and the UCS-2 families: is two-byte, so that stays as set. The
         // general case is a CMap with its own codespace ranges, which would
         // need parsing; it is vanishingly rare and guessing one-byte for it
         // would break every ordinary CID font.
+    }
+}
+
+/// The TrueType program embedded with a font, when its codes can be followed
+/// to its glyphs: a composite font through an identity CMap and glyph map, or
+/// a simple TrueType font. Parsed once per document.
+fn embedded_program(
+    document: &PdfDocument,
+    dict: &Dictionary,
+    descriptor: &Dictionary,
+    font: &Font,
+) -> Option<EmbeddedProgram> {
+    let entry = descriptor.get("FontFile2")?;
+    let mapping = if font.two_byte {
+        let encoding = document
+            .resolve_in(dict, "Encoding")
+            .and_then(Object::as_name)?;
+        if !matches!(encoding, "Identity-H" | "Identity-V") {
+            return None;
+        }
+        let descendant = document
+            .resolve_in(dict, "DescendantFonts")
+            .and_then(Object::as_array)?
+            .first()
+            .and_then(|first| document.resolve(first).as_dict())?;
+        if descendant.get("Subtype").and_then(Object::as_name) != Some("CIDFontType2") {
+            return None;
+        }
+        // Absent means identity; a stream is a map of its own.
+        match document.resolve_in(descendant, "CIDToGIDMap") {
+            None => {}
+            Some(Object::Name(name)) if name == "Identity" => {}
+            Some(_) => return None,
+        }
+        ProgramMapping::Identity
+    } else if font.subtype == "TrueType" {
+        ProgramMapping::Simple
+    } else {
+        return None;
+    };
+    let id = entry.as_reference()?;
+    let program = document.font_program(id, || {
+        document
+            .stream_data(entry)
+            .and_then(|data| EmbeddedFont::parse(data).ok())
+            .map(Arc::new)
+    })?;
+    Some(EmbeddedProgram {
+        font: program,
+        mapping,
+    })
+}
+
+/// What the embedded font program says about its face, if one is embedded.
+fn program_face(document: &PdfDocument, descriptor: &Dictionary) -> FaceStyle {
+    let (entry, kind) = if let Some(entry) = descriptor.get("FontFile2") {
+        (entry, ProgramKind::Sfnt)
+    } else if let Some(entry) = descriptor.get("FontFile3") {
+        let subtype = document
+            .resolve(entry)
+            .as_stream()
+            .and_then(|stream| stream.dict.get("Subtype"))
+            .and_then(Object::as_name);
+        let kind = if subtype == Some("OpenType") {
+            ProgramKind::Sfnt
+        } else {
+            ProgramKind::Cff
+        };
+        (entry, kind)
+    } else if let Some(entry) = descriptor.get("FontFile") {
+        (entry, ProgramKind::Type1)
+    } else {
+        return FaceStyle::default();
+    };
+    let read = || {
+        document
+            .stream_data(entry)
+            .map(|data| program_style(kind, &data))
+            .unwrap_or_default()
+    };
+    match entry.as_reference() {
+        Some(id) => document.face_style(id, read),
+        None => read(),
+    }
+}
+
+/// What a font descriptor says outright. Its flags are trusted only where
+/// they set a bit: producers leave bits clear that should be set far more
+/// often than the other way round.
+fn descriptor_face(document: &PdfDocument, descriptor: &Dictionary, flags: i64) -> FaceStyle {
+    const FIXED_PITCH: i64 = 1;
+    const SERIF: i64 = 1 << 1;
+    const SCRIPT: i64 = 1 << 3;
+    const ITALIC: i64 = 1 << 6;
+    const FORCE_BOLD: i64 = 1 << 18;
+    let number = |key: &str| {
+        document
+            .resolve_in(descriptor, key)
+            .and_then(Object::as_f64)
+            .filter(|value| value.is_finite())
+    };
+    let weight = number("FontWeight")
+        .filter(|weight| (1.0..=1000.0).contains(weight))
+        .map(|weight| weight.round() as u16)
+        .or((flags & FORCE_BOLD != 0).then_some(700));
+    let italic =
+        number("ItalicAngle").is_some_and(|angle| angle.abs() > 0.5) || flags & ITALIC != 0;
+    let width = document
+        .resolve_in(descriptor, "FontStretch")
+        .and_then(Object::as_name)
+        .and_then(|stretch| {
+            Some(match stretch {
+                "UltraCondensed" => 1,
+                "ExtraCondensed" => 2,
+                "Condensed" => 3,
+                "SemiCondensed" => 4,
+                "Normal" => 5,
+                "SemiExpanded" => 6,
+                "Expanded" => 7,
+                "ExtraExpanded" => 8,
+                "UltraExpanded" => 9,
+                _ => return None,
+            })
+        });
+    let family = document
+        .resolve_in(descriptor, "FontFamily")
+        .and_then(Object::as_bytes)
+        .and_then(super::annot::read_text_string)
+        .filter(|family| !family.trim().is_empty());
+    FaceStyle {
+        family,
+        weight,
+        width,
+        italic: italic.then_some(true),
+        serif: (flags & SERIF != 0).then_some(true),
+        fixed_pitch: (flags & FIXED_PITCH != 0).then_some(true),
+        script: (flags & SCRIPT != 0).then_some(true),
     }
 }
 
@@ -639,9 +857,13 @@ fn base_encoding_by_name(name: &str) -> BaseEncoding {
 // ToUnicode CMaps
 // ---------------------------------------------------------------------------
 
+/// The most operands one CMap section is read with: a bfrange of every
+/// two-byte code, three objects an entry.
+const MAX_CMAP_SECTION_OBJECTS: usize = 3 * 65_536;
+
 /// Parse the `bfchar` and `bfrange` sections of a `/ToUnicode` CMap.
 ///
-/// Values are UTF-16BE, and a single code can map to several characters — a
+/// Values are UTF-16BE, and a single code can map to several characters: a
 /// ligature code mapping to "ffi" is exactly why the map holds `String` rather
 /// than `char`.
 fn parse_to_unicode(data: &[u8]) -> HashMap<u32, String> {
@@ -654,7 +876,13 @@ fn parse_to_unicode(data: &[u8]) -> HashMap<u32, String> {
         match lexer.next_token() {
             Token::End => break,
             Token::Object(object) => {
-                if pending.len() < 512 {
+                // The specification limits a section to a hundred entries, and
+                // producers routinely write thousands in one: a full CJK map
+                // does. Capping at a few hundred dropped every mapping past
+                // the cap, and those characters then extracted as nothing.
+                // The cap that remains only bounds a stream of garbage, which
+                // the stream's own length bounds already.
+                if pending.len() < MAX_CMAP_SECTION_OBJECTS {
                     pending.push(object);
                 }
             }
@@ -781,14 +1009,14 @@ fn glyph_name_to_text(name: &str) -> Option<String> {
         return Some(String::new());
     }
 
-    // A name with a suffix — `a.sc`, `one.oldstyle` — means the base glyph.
+    // A name with a suffix, `a.sc`, `one.oldstyle`, means the base glyph.
     let base = name.split('.').next().unwrap_or(name);
     AGL.iter()
         .find(|(glyph, _)| *glyph == base)
         .map(|(_, text)| (*text).to_string())
 }
 
-/// The Latin part of the Adobe glyph list — the names `/Differences` actually
+/// The Latin part of the Adobe glyph list: the names `/Differences` actually
 /// uses.
 const AGL: &[(&str, &str)] = &[
     ("space", " "),
@@ -996,7 +1224,7 @@ fn mac_roman(code: u8) -> String {
     }
 }
 
-/// StandardEncoding — ASCII below 0x80 apart from the quotes, and typographic
+/// StandardEncoding: ASCII below 0x80 apart from the quotes, and typographic
 /// punctuation above it.
 fn standard(code: u8) -> String {
     match code {

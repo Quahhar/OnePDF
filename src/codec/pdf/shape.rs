@@ -5,7 +5,7 @@
 //! neighbours; Indic scripts fuse consonants into conjuncts and move vowel signs
 //! before the consonant they follow in the text; marks stack on their base.
 //! Which glyphs stand for which characters, and where each goes, is written in
-//! the face itself — its `GSUB` and `GPOS` tables — and `cosmic-text` applies
+//! the face itself, its `GSUB` and `GPOS` tables, and `cosmic-text` applies
 //! them through HarfRust. Nothing here names a script: a Latin run shapes to the
 //! same glyphs a character-by-character mapping would give, and a run that needs
 //! more gets it.
@@ -20,7 +20,7 @@ use cosmic_text::{
 use super::embed::{EmbeddedFont, ShapedGlyph};
 
 /// Text size runs are shaped at, so every length comes out in thousandths of
-/// an em — the unit PDF measures glyphs in.
+/// an em: the unit PDF measures glyphs in.
 const EM: f32 = 1000.0;
 
 /// One glyph of a shaped run.
@@ -114,7 +114,7 @@ pub(crate) fn shape(font: &EmbeddedFont, text: &str) -> Option<ShapedRun> {
             let characters = text.get(glyph.start..glyph.end).unwrap_or_default();
             // A right-to-left run is drawn last glyph first, and a reader turns
             // the whole run around to recover the text. A glyph standing for
-            // several characters — Arabic lam-alef — carries them reversed too,
+            // several characters, Arabic lam-alef, carries them reversed too,
             // so that turning the run around puts them back in typed order.
             if glyph.level.is_rtl() {
                 characters.chars().rev().collect()
@@ -122,13 +122,17 @@ pub(crate) fn shape(font: &EmbeddedFont, text: &str) -> Option<ShapedRun> {
                 characters.to_string()
             }
         };
+        // Where the glyph is drawn is its place in the line moved by the
+        // offsets the face's positioning gives it, in ems of the size shaped
+        // at: a mark over a capital is raised, and moved across onto its base.
+        // The place alone put every mark at the pen, at a small letter's height.
         glyphs.push(PlacedGlyph {
             glyph: ShapedGlyph {
                 glyph_id: glyph.glyph_id,
                 text: characters,
             },
-            x: f64::from(glyph.x),
-            y: f64::from(glyph.y),
+            x: f64::from(glyph.x + glyph.font_size * glyph.x_offset),
+            y: f64::from(glyph.font_size * glyph.y_offset - glyph.y),
             advance: f64::from(glyph.w),
         });
     }

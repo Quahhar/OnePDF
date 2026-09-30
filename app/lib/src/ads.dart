@@ -8,7 +8,7 @@ import 'consent.dart';
 /// AdMob, for the free tier only, and on terms a reader would accept.
 ///
 /// One format: an interstitial between tasks. Never during one, never over a
-/// page being edited, and never often — the pacing rules below are the whole
+/// page being edited, and never often: the pacing rules below are the whole
 /// policy.
 ///
 /// There is deliberately no banner. A strip pinned under a document is the one
@@ -96,8 +96,8 @@ class Ads {
   }
 
   /// The SDK is only started once consent allows it, so the first ad of a
-  /// session may need the form shown first. That happens here — at the moment
-  /// an ad is genuinely due — rather than at launch.
+  /// session may need the form shown first. That happens here: at the moment
+  /// an ad is genuinely due, rather than at launch.
   static Future<bool> _ready() async {
     if (Billing.instance.isPro || !Config.hasAds) return false;
     if (enabled) return true;
@@ -134,7 +134,7 @@ class Ads {
     return true;
   }
 
-  /// Call when the user has finished something — a save, an export — and is
+  /// Call when the user has finished something, a save, an export, and is
   /// between tasks rather than inside one.
   ///
   /// Counts the task always; shows an ad only when every rule above allows it,

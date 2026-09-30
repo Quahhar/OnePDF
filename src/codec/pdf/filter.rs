@@ -1,4 +1,4 @@
-//! Stream filters — turning a stream's stored bytes into its content.
+//! Stream filters: turning a stream's stored bytes into its content.
 //!
 //! Almost every stream in a modern PDF is `FlateDecode`d, so a parser that
 //! cannot inflate can read essentially nothing: not the page tree in a
@@ -7,8 +7,8 @@
 //! # Image filters are left alone
 //!
 //! `DCTDecode` is a JPEG, `JPXDecode` is a JPEG 2000, `CCITTFaxDecode` and
-//! `JBIG2Decode` are fax codecs. Decoding those here would be pointless — they
-//! are pixels, not structure — and lossy to re-encode. They stop the chain and
+//! `JBIG2Decode` are fax codecs. Decoding those here would be pointless: they
+//! are pixels, not structure, and lossy to re-encode. They stop the chain and
 //! report themselves, so the caller knows it holds compressed image data rather
 //! than believing it has garbage text.
 
@@ -162,8 +162,8 @@ fn apply_filter_strict(name: &str, data: &[u8], parms: Option<&Dictionary>) -> R
 
 /// Inflate, tolerating a truncated tail.
 ///
-/// A PDF whose last stream was cut off — an interrupted download, a file
-/// recovered from a damaged disk — still has readable pages before that point.
+/// A PDF whose last stream was cut off: an interrupted download, a file
+/// recovered from a damaged disk: still has readable pages before that point.
 /// zlib reports the truncation as an error *after* producing the bytes it did
 /// decode, so keeping them is strictly better than discarding the whole file.
 fn inflate(data: &[u8]) -> Result<Vec<u8>> {
@@ -250,7 +250,7 @@ fn inflate_complete(data: &[u8], zlib_header: bool, limit: usize) -> Result<Vec<
 /// PNG and TIFF predictors (§7.4.4.4).
 ///
 /// A predictor stores each byte as a difference from a neighbour, which
-/// compresses far better for tabular data — which is exactly what a
+/// compresses far better for tabular data, which is exactly what a
 /// cross-reference stream is. Skipping this step yields plausible-looking
 /// nonsense rather than an error, so it is worth getting right.
 fn apply_predictor(data: Vec<u8>, parms: &Dictionary) -> Vec<u8> {

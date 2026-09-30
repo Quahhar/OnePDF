@@ -41,7 +41,14 @@ pub fn images_to_pdf(
         .collect::<Result<Vec<_>>>()?;
     let layouts = decoded
         .iter()
-        .map(|image| page_layout(image.width, image.height, options))
+        .map(|image| {
+            // The size the picture *appears* at, not the size it is stored at.
+            // A phone photograph taken in portrait is stored landscape with a
+            // tag saying to turn it; sizing the page to the stored shape gives
+            // a landscape page with a portrait photograph rotated into it.
+            let (width, height) = image.orientation.upright_size(image.width, image.height);
+            page_layout(width, height, options)
+        })
         .collect::<Result<Vec<_>>>()?;
 
     let mut output = write_blank_page_pdf(layouts[0].0, layouts[0].1)?;

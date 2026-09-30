@@ -55,7 +55,7 @@ fn slicing_across_a_surrogate_pair() {
 }
 
 /// An offset landing between the two halves of a surrogate pair is malformed
-/// input. It must not panic — a panic across the FFI boundary crashes the app.
+/// input. It must not panic: a panic across the FFI boundary crashes the app.
 #[test]
 fn offset_inside_a_surrogate_pair_does_not_panic() {
     let mut d = doc("a𐐷b");
@@ -160,7 +160,7 @@ fn dirty_flag_and_revision() {
     assert!(d.stats().dirty);
     assert_eq!(d.stats().revision, 1);
 
-    // encode() must NOT clear dirty — Flutter does the write and it may fail.
+    // encode() must NOT clear dirty: Flutter does the write and it may fail.
     let _ = d.encode().unwrap();
     assert!(d.stats().dirty, "still unsaved until the write succeeds");
 

@@ -307,7 +307,7 @@ TitanPdfCanvasEditOutcome addPdfCanvasText({
 /// a CJK face runs to several megabytes.
 ///
 /// Refuses a font whose licence forbids embedding, and one that is not a
-/// readable TrueType/OpenType program — at registration, so the user learns
+/// readable TrueType/OpenType program: at registration, so the user learns
 /// while choosing rather than after typing.
 Future<void> registerPdfFont({required int id, required List<int> bytes}) =>
     RustLib.instance.api.crateApiPdfCanvasRegisterPdfFont(id: id, bytes: bytes);
@@ -456,7 +456,7 @@ TitanPdfDocumentEditOutcome removePdfDocumentDecorations({
   kind: kind,
 );
 
-/// Draw freehand strokes onto a page — a signature, an initial, a tick.
+/// Draw freehand strokes onto a page: a signature, an initial, a tick.
 ///
 /// `strokes` holds one list of points per continuous movement of the finger or
 /// pen, in displayed page coordinates. A stroke of a single point is a dot.
@@ -483,7 +483,7 @@ TitanPdfCanvasEditOutcome addPdfCanvasInk({
 /// squiggle.
 ///
 /// `regions` are the rectangles the marked words occupy, in displayed page
-/// coordinates — one per line of the selection, which is what makes a highlight
+/// coordinates: one per line of the selection, which is what makes a highlight
 /// follow the text rather than boxing the whole paragraph.
 ///
 /// A mark is not part of the page's drawing program, so this works on pages
@@ -510,7 +510,7 @@ TitanPdfCanvasEditOutcome addPdfCanvasMarkup({
 /// Leave a sticky note at a point on the page.
 ///
 /// The icon is a fixed 20 points square. `contents` is what the reader typed,
-/// and every viewer shows it on a click — in any script, because a comment is
+/// and every viewer shows it on a click: in any script, because a comment is
 /// stored as text rather than drawn.
 TitanPdfCanvasEditOutcome addPdfCanvasNote({
   required int id,
@@ -531,7 +531,7 @@ TitanPdfCanvasEditOutcome addPdfCanvasNote({
 /// Draw a rectangle, an ellipse, a line or an arrow.
 ///
 /// `from` and `to` are the opposite corners of a rectangle or ellipse, and the
-/// two ends of a line or arrow — the arrowhead is drawn at `to`.
+/// two ends of a line or arrow: the arrowhead is drawn at `to`.
 TitanPdfCanvasEditOutcome addPdfCanvasShape({
   required int id,
   required int pageIndex,
@@ -555,11 +555,11 @@ TitanPdfCanvasEditOutcome addPdfCanvasShape({
 /// Put a box of text on the page as a mark rather than as page content.
 ///
 /// Unlike `addPdfCanvasText` this leaves the page's drawing program alone, so
-/// it works on a page Titan will not redraw — and the box stays a separate
+/// it works on a page Titan will not redraw, and the box stays a separate
 /// object the reader can move or remove later.
 ///
-/// `callout` turns it into a labelled pointer: pass the tip — the point on the
-/// page the note is about — and optionally a second point the line bends at.
+/// `callout` turns it into a labelled pointer: pass the tip: the point on the
+/// page the note is about, and optionally a second point the line bends at.
 /// Where the line meets the box is worked out here, so a caller never has to
 /// intersect a line with a rectangle. Pass an empty list for a plain box.
 TitanPdfCanvasEditOutcome addPdfCanvasTextBox({
@@ -605,7 +605,7 @@ TitanPdfCanvasEditOutcome addPdfCanvasPolygon({
 
 /// Answer a mark with a written reply.
 ///
-/// The reply sits at the same place as the mark it answers and draws nothing —
+/// The reply sits at the same place as the mark it answers and draws nothing ,
 /// it belongs in a comment list, where an icon of its own would land exactly on
 /// top of the one it replies to. Read the thread back through `replyTo` on each
 /// element, which holds the id of the mark being answered.
@@ -624,7 +624,7 @@ TitanPdfCanvasEditOutcome addPdfCanvasReply({
   author: author,
 );
 
-/// Change how a mark is drawn — its colour, fill, opacity or line width.
+/// Change how a mark is drawn: its colour, fill, opacity or line width.
 ///
 /// Works on marks Titan made and on marks that came with the file. For the
 /// second, Titan has to draw the mark again, because a mark's colour lives in
@@ -642,7 +642,7 @@ TitanPdfCanvasEditOutcome setPdfCanvasAnnotationStyle({
   style: style,
 );
 
-/// Stamp a short phrase — "Approved", "Draft", "Paid" — inside a border.
+/// Stamp a short phrase, "Approved", "Draft", "Paid", inside a border.
 ///
 /// The label is sized to its frame rather than to `style.fontSize`, which caps
 /// it: a stamp that overflows its own border reads as a mistake.
@@ -1093,7 +1093,7 @@ TitanPdfCanvasEditOutcome redoPdfCanvas({required int id}) =>
 
 /// Draw a PDF page to an image.
 ///
-/// `scale` is 1.0 for 72 pixels per inch — 2.0 suits a screen, 4.0 approaches
+/// `scale` is 1.0 for 72 pixels per inch: 2.0 suits a screen, 4.0 approaches
 /// print. Async because rasterising a page is real work and a large one at a
 /// high scale is tens of megabytes of pixels.
 Future<TitanRenderedPage> renderPdfPage({
@@ -1106,7 +1106,7 @@ Future<TitanRenderedPage> renderPdfPage({
   scale: scale,
 );
 
-/// Draw one rectangle of a page — a viewport tile.
+/// Draw one rectangle of a page: a viewport tile.
 ///
 /// `left`/`top`/`width`/`height` are pixels at the requested `scale`, with the
 /// origin at the page's top-left. A tile at the right or bottom edge is
@@ -1114,8 +1114,8 @@ Future<TitanRenderedPage> renderPdfPage({
 /// special-casing of the last row and column.
 ///
 /// **This is not yet cheaper to render than a whole page**, only cheaper to
-/// carry. `hayro` cannot render an arbitrary region — its transform takes a
-/// scale but no origin — so Titan draws the page and cuts the rectangle out.
+/// carry. `hayro` cannot render an arbitrary region: its transform takes a
+/// scale but no origin, so Titan draws the page and cuts the rectangle out.
 /// The saving is the bridge payload, which is the dominant cost in practice: a
 /// 512×512 tile is a megabyte where the page behind it at 8× is over a hundred.
 /// The `MAX_PIXELS` ceiling still applies to the whole page, so very deep zoom
@@ -1455,7 +1455,7 @@ class TitanPdfCanvasElement {
   final int? replyTo;
 
   /// How this mark is drawn, whoever made it. `null` for anything that is not
-  /// a mark — and, for a mark that came with the file, `null` also means
+  /// a mark: and, for a mark that came with the file, `null` also means
   /// `setPdfCanvasAnnotationStyle` would refuse it, because Titan cannot draw
   /// that kind again.
   final TitanPdfAnnotationStyle? annotationStyle;
@@ -1506,7 +1506,7 @@ class TitanPdfCanvasElement {
   ///
   /// PDF *intersects* nested clips and this is only the innermost shape, so
   /// drawing exactly this can show content an enclosing clip would have
-  /// removed. `clipBounds` is the true intersection of every clip in force —
+  /// removed. `clipBounds` is the true intersection of every clip in force ,
   /// exact for the ordinary rectangular case, and a correct culling box
   /// always.
   final List<TitanPdfCanvasPoint> clipPoints;
@@ -1793,7 +1793,7 @@ enum TitanPdfCanvasPageMode { original, editableBlank }
 
 /// How a vector path is painted.
 ///
-/// `fill` and `stroke` are `null` when the path is *not* filled or stroked —
+/// `fill` and `stroke` are `null` when the path is *not* filled or stroked ,
 /// the operator that ended the path decides that, not the colours in force, so
 /// a null here means "not painted this way" rather than "colour unknown".
 class TitanPdfCanvasPathPaint {

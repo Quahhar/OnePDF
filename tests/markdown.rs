@@ -146,7 +146,7 @@ fn setext_headings_are_recognised() {
 fn the_model_round_trips_back_to_markdown() {
     // This is the path a DOCX takes on its way to becoming a .md, so what
     // matters is that re-reading the generated source gives the same model
-    // back — not that the bytes match the original, which they need not.
+    // back, not that the bytes match the original, which they need not.
     let source =
         "# Title\n\nA **bold** and *italic* line with `code`.\n\n- one\n- two\n\n> quoted\n";
     let first = to_paragraphs(source);

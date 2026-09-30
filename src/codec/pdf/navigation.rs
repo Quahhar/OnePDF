@@ -58,7 +58,7 @@ pub struct PdfNamedDestination {
 
 /// Navigation state held beside the positioned page model.
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct PdfNavigation {
+pub struct PdfNavigation {
     pub bookmarks: Vec<PdfBookmark>,
     pub named_destinations: Vec<PdfNamedDestination>,
     next_bookmark_id: u32,
@@ -72,7 +72,24 @@ pub(crate) struct PdfNavigation {
 }
 
 impl PdfNavigation {
-    pub(crate) fn read(document: &PdfDocument) -> Self {
+    /// Why this document's outline cannot be edited, if it cannot.
+    ///
+    /// A host asks *before* offering to add a bookmark. Without this the only
+    /// way to find out was to try, and the refusal arrived wrapped in
+    /// whatever the attempt was doing: "could not encode this document:
+    /// could not decode this file: a PDF bookmark has no readable /Title",
+    /// which names neither the bookmark nor anything the reader can do.
+    pub fn outline_refusal(&self) -> Option<&str> {
+        self.outline_edit_refusal.as_deref()
+    }
+
+    /// Why this document's named destinations cannot be edited, if they
+    /// cannot.
+    pub fn destination_refusal(&self) -> Option<&str> {
+        self.destination_edit_refusal.as_deref()
+    }
+
+    pub fn read(document: &PdfDocument) -> Self {
         let page_indices: HashMap<ObjectId, u32> = pages(document)
             .into_iter()
             .filter_map(|page| page.id.map(|id| (id, page.index as u32)))
@@ -633,7 +650,28 @@ impl OutlineReader<'_> {
                 .and_then(Object::as_bytes)
                 .and_then(read_text_string)
                 .ok_or_else(|| {
-                    CoreError::Decode("a PDF bookmark has no readable /Title".to_string())
+                    // Name the object. A refusal a user cannot act on is a
+                    // refusal they can only report, and "a PDF bookmark" in a
+                    // file with two hundred of them names none of them.
+                    let which = match source_id {
+                        Some((number, generation)) => format!("{number} {generation} R"),
+                        None => "written inline".to_string(),
+                    };
+                    let has = match dict.get("Title") {
+                        None => "it has no /Title at all".to_string(),
+                        Some(value) => format!(
+                            "its /Title is {}",
+                            match self.document.resolve(value) {
+                                Object::String(..) => "a string this engine could not decode",
+                                Object::Null => "null",
+                                Object::Name(..) => "a name, not a string",
+                                _ => "not a string",
+                            }
+                        ),
+                    };
+                    CoreError::Decode(format!(
+                        "the bookmark at {which} has no readable /Title: {has}"
+                    ))
                 })?;
             let id = self.next_id;
             self.next_id = self.next_id.checked_add(1).ok_or_else(|| {

@@ -159,3 +159,66 @@ fn importing_an_unflattened_form_refuses_before_copying_orphans() {
         .expect_err("a widget without its catalogue field tree would be broken");
     assert!(error.to_string().contains("form widgets"), "{error}");
 }
+
+/// A PDF whose pages all draw with one shared font object.
+fn pages_sharing_a_font(words: &[&str]) -> Vec<u8> {
+    let mut objects: Vec<String> = vec![
+        "<< /Type /Catalog /Pages 2 0 R >>".to_string(),
+        format!(
+            "<< /Type /Pages /Kids [{}] /Count {} >>",
+            (0..words.len()).map(|index| format!("{} 0 R", 4 + 2 * index)).collect::<Vec<_>>().join(" "),
+            words.len()
+        ),
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_string(),
+    ];
+    for (index, word) in words.iter().enumerate() {
+        let content = format!("BT /F1 18 Tf 20 100 Td ({word}) Tj ET");
+        objects.push(format!(
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] /Resources << /Font << /F1 3 0 R >> >> /Contents {} 0 R >>",
+            5 + 2 * index
+        ));
+        objects.push(format!("<< /Length {} >>\nstream\n{content}\nendstream", content.len()));
+    }
+    let mut out = b"%PDF-1.7\n".to_vec();
+    let mut offsets = Vec::new();
+    for (index, body) in objects.iter().enumerate() {
+        offsets.push(out.len());
+        out.extend_from_slice(format!("{} 0 obj\n{body}\nendobj\n", index + 1).as_bytes());
+    }
+    let xref = out.len();
+    out.extend_from_slice(format!("xref\n0 {}\n0000000000 65535 f \n", objects.len() + 1).as_bytes());
+    for offset in offsets {
+        out.extend_from_slice(format!("{offset:010} 00000 n \n").as_bytes());
+    }
+    out.extend_from_slice(
+        format!("trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n", objects.len() + 1).as_bytes(),
+    );
+    out
+}
+
+#[test]
+fn what_the_merged_pages_share_is_copied_once() {
+    // Each page cloning its own fonts made a 12-page document's fonts arrive
+    // 12 times: a merge several times the size of its sources.
+    let merged = merge_documents(&[write_text_pdf("First").expect("first"), pages_sharing_a_font(&["one", "two", "three"])])
+        .expect("merge");
+    assert_eq!(page_texts(&merged), ["First", "one", "two", "three"]);
+    let document = one_pdf::codec::pdf::PdfDocument::parse(&merged).expect("reopen");
+    let fonts: std::collections::BTreeSet<_> = one_pdf::codec::pdf::pages(&document)[1..]
+        .iter()
+        .map(|page| {
+            let resources = document.resolve(page.dict.get("Resources").expect("resources"));
+            let fonts = document.resolve(resources.as_dict().expect("dict").get("Font").expect("fonts"));
+            fonts.as_dict().expect("font dict").get("F1").and_then(|font| font.as_reference()).expect("an indirect font")
+        })
+        .collect();
+    assert_eq!(fonts.len(), 1, "the three pages share one copy of their font: {fonts:?}");
+}
+
+#[test]
+fn a_page_duplicated_twice_is_two_independent_copies() {
+    let source = pages_sharing_a_font(&["only"]);
+    let target = write_text_pdf("Target").expect("target");
+    let twice = import_pages(&target, "", &source, "", &[0, 0], 1).expect("import one page twice");
+    assert_eq!(page_texts(&twice), ["Target", "only", "only"]);
+}

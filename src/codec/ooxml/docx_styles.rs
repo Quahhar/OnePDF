@@ -1,4 +1,4 @@
-//! `word/styles.xml` — named styles and document defaults.
+//! `word/styles.xml`: named styles and document defaults.
 //!
 //! Most real documents carry very little direct formatting. A heading is not
 //! bold-24pt in the body XML; it is `<w:pStyle w:val="Heading1"/>`, and the
@@ -9,7 +9,7 @@
 //!
 //! Lowest priority first, each layer overriding the one before:
 //!
-//! 1. `w:docDefaults` — the document-wide baseline
+//! 1. `w:docDefaults`: the document-wide baseline
 //! 2. the named style's **`w:basedOn` ancestors**, outermost first
 //! 3. the named style itself
 //! 4. direct formatting on the paragraph or run
@@ -62,7 +62,7 @@ impl StyleTable {
     /// Fully resolved formatting for a style id, following `basedOn`.
     ///
     /// Cycles are possible in malformed files, so the walk is depth-limited
-    /// rather than recursive-until-it-stops — a corrupt document should render
+    /// rather than recursive-until-it-stops: a corrupt document should render
     /// oddly, not hang the app.
     pub fn resolve(&self, style_id: Option<&str>) -> (RunFormat, ParagraphFormat) {
         let mut chain: Vec<&Style> = Vec::new();
@@ -111,7 +111,7 @@ pub fn parse_styles(styles_xml: &[u8]) -> Result<StyleTable> {
                 let self_closing = matches!(event, Event::Empty(_));
                 let name = local_name(element.name().as_ref()).to_vec();
 
-                // Where do parsed properties land — a named style, or the
+                // Where do parsed properties land: a named style, or the
                 // document defaults?
                 match name.as_slice() {
                     b"docDefaults" if !self_closing => in_doc_defaults = true,
@@ -184,7 +184,7 @@ pub fn parse_styles(styles_xml: &[u8]) -> Result<StyleTable> {
     Ok(table)
 }
 
-fn apply_paragraph_property(
+pub(super) fn apply_paragraph_property(
     paragraph: &mut ParagraphFormat,
     name: &[u8],
     element: &quick_xml::events::BytesStart<'_>,

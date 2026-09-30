@@ -156,7 +156,7 @@ fn a_truncated_font_is_refused_rather_than_read_past_its_end() {
 
 #[test]
 fn text_becomes_two_byte_codes_numbered_for_the_subset() {
-    // Identity-H means the codes in the content stream *are* glyph numbers —
+    // Identity-H means the codes in the content stream *are* glyph numbers:
     // in the subset, which numbers glyphs in the order the save first draws
     // them. Glyph 0 is always .notdef, so the first glyph drawn is 1 whatever
     // its number in the whole face. The result is a complete PDF string token,
@@ -362,7 +362,15 @@ fn text_outside_winansi_is_refused_without_a_registered_font() {
         .expect("ask"));
 
     let error = document
-        .add_pdf_canvas_text(0, bounds(), "\u{4E2D}\u{6587}".to_string(), None, 18.0, 0.0)
+        .add_pdf_canvas_text(
+            0,
+            bounds(),
+            "\u{4E2D}\u{6587}".to_string(),
+            None,
+            18.0,
+            0.0,
+            None,
+        )
         .expect_err("without a font there is no way to draw those glyphs");
     let message = error.to_string();
     assert!(
@@ -384,7 +392,7 @@ fn a_registered_font_makes_cjk_writable_and_it_survives_a_reopen() {
     assert!(document.pdf_can_write_text("\u{4E2D}").expect("ask"));
 
     document
-        .add_pdf_canvas_text(0, bounds(), "A\u{4E2D}".to_string(), None, 18.0, 0.0)
+        .add_pdf_canvas_text(0, bounds(), "A\u{4E2D}".to_string(), None, 18.0, 0.0, None)
         .expect("add text");
     let saved = document.encode().expect("save");
 
@@ -409,7 +417,15 @@ fn the_embedded_program_is_written_once_for_the_whole_save() {
         .expect("register");
     for page in 0..2u32 {
         document
-            .add_pdf_canvas_text(page, bounds(), "\u{4E2D}".to_string(), None, 18.0, 0.0)
+            .add_pdf_canvas_text(
+                page,
+                bounds(),
+                "\u{4E2D}".to_string(),
+                None,
+                18.0,
+                0.0,
+                None,
+            )
             .expect("add text");
     }
     let saved = document.encode().expect("save");
@@ -433,7 +449,15 @@ fn a_document_that_stays_western_european_grows_no_font_program() {
         .register_pdf_font(fixture("titan-unicode.ttf"))
         .expect("register");
     document
-        .add_pdf_canvas_text(0, bounds(), "Plain latin".to_string(), None, 18.0, 0.0)
+        .add_pdf_canvas_text(
+            0,
+            bounds(),
+            "Plain latin".to_string(),
+            None,
+            18.0,
+            0.0,
+            None,
+        )
         .expect("add text");
     let saved = document.encode().expect("save");
 
@@ -462,7 +486,7 @@ fn the_preflight_does_not_refuse_text_a_documents_own_font_can_draw() {
     // judge its coverage, so guessing here would refuse text that saves fine.
     let mut document = Document::open(&fixture("titan-sample.pdf"), FormatId::Pdf).expect("open");
 
-    // No registered font, and text the standard-14 face cannot draw — but the
+    // No registered font, and text the standard-14 face cannot draw, but the
     // object names a font, so the preflight must stand aside.
     document
         .add_pdf_canvas_text(
@@ -472,6 +496,7 @@ fn the_preflight_does_not_refuse_text_a_documents_own_font_can_draw() {
             Some("F1".to_string()),
             18.0,
             0.0,
+            None,
         )
         .expect("a named font must not be pre-judged by the canvas");
 
@@ -494,7 +519,7 @@ fn a_registered_font_makes_the_preflight_pass() {
         .expect("register");
     assert!(document.pdf_can_write_text("\u{4E2D}").expect("ask"));
     document
-        .add_pdf_canvas_text(0, bounds(), "\u{4E2D}".to_string(), None, 18.0, 0.0)
+        .add_pdf_canvas_text(0, bounds(), "\u{4E2D}".to_string(), None, 18.0, 0.0, None)
         .expect("the registered font covers it");
     document.encode().expect("and the save agrees");
 }
@@ -503,7 +528,7 @@ fn a_registered_font_makes_the_preflight_pass() {
 fn a_created_pdf_can_be_written_in_a_script_helvetica_cannot_draw() {
     // §5 recorded "created PDFs are CP1252 only" as a deliberate refusal. The
     // refusal is right about never substituting `?`, but it was never a
-    // statement that Titan cannot write a Unicode PDF — `writer.rs` simply had
+    // statement that Titan cannot write a Unicode PDF: `writer.rs` simply had
     // no embedded-font path while `embed.rs` sat next to it with a working one.
     // Typing CJK into a document Titan created and saving it used to fail.
     let mut document = Document::blank(FormatId::Pdf).expect("a blank PDF");
@@ -550,7 +575,7 @@ fn a_created_pdf_still_refuses_when_no_font_can_draw_the_text() {
 fn a_western_european_document_never_grows_a_font_program() {
     // A registered font must not change what an ASCII document weighs. The
     // embedded path is for text the standard font cannot draw, not a new
-    // default — on a phone the difference is kilobytes against megabytes.
+    // default: on a phone the difference is kilobytes against megabytes.
     let mut plain = Document::blank(FormatId::Pdf).expect("a blank PDF");
     plain.insert(0, "Plain café text").expect("type");
     let without = plain.encode().expect("save");

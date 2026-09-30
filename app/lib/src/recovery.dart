@@ -22,7 +22,7 @@ class RecoverySnapshot {
   /// What the document was called when it was open.
   final String name;
 
-  /// When the snapshot was taken — the "recovered from 14:32" a user needs in
+  /// When the snapshot was taken: the "recovered from 14:32" a user needs in
   /// order to decide whether they want it.
   final DateTime takenAt;
 
@@ -56,7 +56,7 @@ class RecoverySnapshot {
 
 /// Crash recovery: the host half of the engine's autosave.
 ///
-/// The engine decides *when* a snapshot is worth taking and *what* is in it —
+/// The engine decides *when* a snapshot is worth taking and *what* is in it ,
 /// `documentAutosaveDue` is cheap enough to poll, `documentAutosaveSnapshot`
 /// encodes only when something changed, and the bytes it returns are an
 /// ordinary PDF, so a recovered file is an ordinary open. Rust cannot touch the

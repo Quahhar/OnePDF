@@ -9,7 +9,7 @@ import '../common.dart';
 ///
 /// The engine decides which pages have no text layer and therefore need OCR,
 /// validates every recognised box, and writes the text back onto the page. The
-/// recognition itself comes from the operating system — ML Kit on Android —
+/// recognition itself comes from the operating system: ML Kit on Android ,
 /// because that is where a good engine actually lives.
 class OcrPanel extends StatefulWidget {
   const OcrPanel({super.key, required this.session});

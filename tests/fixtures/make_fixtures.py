@@ -36,6 +36,26 @@ The TrueType faces are synthesised for the same reason: the PDF writer has to
 embed a font covering scripts WinAnsi cannot, and that path has to be tested
 without depending on whatever is installed on the machine.
 
+One face is not synthesised: `noto-sans-marks.ttf` is a subset of Google's Noto
+Sans Regular (SIL Open Font License 1.1, whose text is beside it in
+`noto-sans-marks.OFL.txt`), because what it tests is a real face's own mark
+positioning — the `GPOS` that raises a grave over a capital — which no
+synthesised face here has. It is the file `npm run fonts` fetches for the web
+app (`OnePDFWeb/web/fonts.json`), cut down with:
+
+    pyftsubset NotoSans-Regular.ttf --notdef-outline --name-IDs='*' \
+      --layout-features=ccmp,mark,mkmk,kern,locl --unicodes=U+0300,U+0301,U+0323 \
+      --text="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 .,-ỌọẸẹṢṣÀÁÈÉÌÍÒÓÙÚàáèéìíòóùú₦" \
+      --output-file=noto-sans-marks.ttf
+
+Nor is `unifraktur-maguntia.ttf`: Google Fonts' own file of UnifrakturMaguntia
+(SIL Open Font License 1.1, text in `unifraktur-maguntia.OFL.txt`), unchanged,
+because `tests/pdf_font_library.rs` checks it against the engine's font
+library catalogue by its SHA-256 (6fbbc819…863b8) and matches a scan printed
+in a blackletter by the pictures of its letters. Fetched from:
+
+    https://fonts.gstatic.com/s/unifrakturmaguntia/v22/WWXPlieVYwiGNomYU-ciRLRvEmK7oaVunw.ttf
+
 Extracted from Titan's `make_fixtures.py`, which builds these alongside the
 DOCX, XLSX, PPTX, ODF and legacy-binary fixtures. Only the PDF and font halves
 came across, and this regenerates every fixture in this directory byte for
@@ -161,20 +181,30 @@ def build_font(
     postscript: str = "TitanUnicode",
     heights: "dict[int, int] | None" = None,
     extra_tables: "dict[bytes, bytes] | None" = None,
+    weight: int = 400,
+    fs_type: int = 0,
+    fs_selection: int = 0,
+    italic_angle: int = 0,
+    subfamily: str = "Regular",
+    empty: "set[int] | None" = None,
 ) -> bytes:
     num_glyphs = len(glyphs) + 1  # + .notdef
     mapping = {cp: gid for cp, gid, _, _ in glyphs}
     advances = {gid: advance for _, gid, advance, _ in glyphs}
     advances[0] = 500  # .notdef
     heights = heights or {}
+    empty = empty or set()
 
     # Every glyph is the same box unless `heights` makes one taller or shorter;
     # the advances differ, which is what the PDF side reads. loca is the long
-    # form, so indexToLocFormat is 1.
+    # form, so indexToLocFormat is 1. A glyph in `empty` has no outline at
+    # all, as a space has.
     glyf = b""
     loca_offsets = []
     for gid in range(num_glyphs):
         loca_offsets.append(len(glyf))
+        if gid in empty:
+            continue
         glyf += _ttf_box_glyph(heights.get(gid, 700))
     loca_offsets.append(len(glyf))
     loca = b"".join(struct.pack(">I", offset) for offset in loca_offsets)
@@ -222,9 +252,9 @@ def build_font(
         ">HhHHHhhhhhhhhhhh",
         4,        # version
         500,      # xAvgCharWidth
-        400,      # usWeightClass
+        weight,   # usWeightClass
         5,        # usWidthClass
-        0,        # fsType: installable
+        fs_type,  # fsType: installable unless asked otherwise
         0, 0, 0, 0,   # subscript size/offset
         0, 0, 0, 0,   # superscript size/offset
         0, 0,         # strikeout size/position
@@ -233,7 +263,7 @@ def build_font(
     os2 += bytes(10)                         # panose
     os2 += struct.pack(">IIII", 0, 0, 0, 0)  # ulUnicodeRange 1..4
     os2 += b"Titn"                           # achVendID
-    os2 += struct.pack(">HHH", 0, 0, 0xFFFF)  # fsSelection, first/last char
+    os2 += struct.pack(">HHH", fs_selection, 0, 0xFFFF)  # fsSelection, first/last char
     os2 += struct.pack(">hhhHHII", 800, -200, 0, 800, 200, 0, 0)
     os2 += struct.pack(">hhH", 500, 400, 0)  # sxHeight, sCapHeight, usDefaultChar
     os2 += struct.pack(">HH", 0x20, 0)       # usBreakChar, usMaxContext
@@ -250,7 +280,7 @@ def build_font(
         body += table
     cmap = header + records + body
 
-    names = [(1, family), (2, "Regular"), (4, family), (6, postscript)]
+    names = [(1, family), (2, subfamily), (4, family), (6, postscript)]
     name_records = b""
     name_body = b""
     for name_id, value in names:
@@ -260,7 +290,7 @@ def build_font(
         name_body += encoded
     name = struct.pack(">HHH", 0, len(names), 6 + 12 * len(names)) + name_records + name_body
 
-    post = struct.pack(">IihhIIIII", 0x00030000, 0, 0, 0, 0, 0, 0, 0, 0)
+    post = struct.pack(">IihhIIIII", 0x00030000, italic_angle * 65536, 0, 0, 0, 0, 0, 0, 0)
 
     tables = {
         b"OS/2": os2, b"cmap": cmap, b"glyf": glyf, b"head": head,
@@ -307,6 +337,40 @@ def build_unicode_font() -> bytes:
 def build_latin_font() -> bytes:
     """A face that covers `A` and nothing else, for testing fallback."""
     return build_font(LATIN_FONT_GLYPHS, "Titan Latin", "TitanLatin")
+
+
+# Printable ASCII, each glyph its own width, so text laid out with the wrong
+# widths lands visibly in the wrong place. The space has no outline, as a real
+# space has none.
+TEXT_FONT_GLYPHS = [
+    (code, code - 0x1F, 250 if code == 0x20 else 420 + (code * 37) % 260, chr(code))
+    for code in range(0x20, 0x7F)
+]
+
+
+def build_text_font(
+    weight: int = 400,
+    italic: bool = False,
+    fs_type: int = 0,
+) -> bytes:
+    """A face with a whole Latin keyboard, for text a document draws in a font
+    it embeds: its weight, slope and licence are the face's own to say."""
+    subfamily = {
+        (400, False): "Regular",
+        (700, False): "Bold",
+        (400, True): "Italic",
+    }.get((weight, italic), "Regular")
+    return build_font(
+        TEXT_FONT_GLYPHS,
+        "Titan Text",
+        "TitanText-" + subfamily,
+        weight=weight,
+        fs_type=fs_type,
+        fs_selection=0x01 if italic else 0x40,
+        italic_angle=-12 if italic else 0,
+        subfamily=subfamily,
+        empty={1},
+    )
 
 
 # Two faces that share nothing but a space, so a paragraph holding both scripts
@@ -1481,6 +1545,12 @@ if __name__ == "__main__":
         ("titan-cjk.ttf", build_cjk_font()),
         ("titan-ligature.ttf", build_ligature_font()),
         ("titan-collection.ttc", build_collection(build_latin_font(), build_unicode_font())),
+        ("titan-text.ttf", build_text_font()),
+        ("titan-text-bold.ttf", build_text_font(weight=700)),
+        ("titan-text-italic.ttf", build_text_font(italic=True)),
+        # Preview-and-print embedding: a document may show text in it, and
+        # nothing may be edited with it.
+        ("titan-text-preview.ttf", build_text_font(fs_type=0x0004)),
     ]:
         (HERE / name).write_bytes(data)
         print(f"{name}: {len(data)} bytes")

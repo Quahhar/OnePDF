@@ -1,8 +1,8 @@
 //! The shared render core.
 //!
 //! Text layout used by every format Titan will support. DOCX pagination, PPTX
-//! slide text and PDF page rendering are the same problem — font resolution,
-//! shaping, line breaking, positioning — so it is solved once here rather than
+//! slide text and PDF page rendering are the same problem: font resolution,
+//! shaping, line breaking, positioning, so it is solved once here rather than
 //! three times in three codecs.
 //!
 //! Layout stops at a [`display_list::DisplayList`]: *where* each glyph goes,

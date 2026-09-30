@@ -1,10 +1,10 @@
 //! Bridge surface for search, line operations, analysis and windowed reads.
 //!
-//! Split out from [`super::document`] purely for readability — the same rules
+//! Split out from [`super::document`] purely for readability: the same rules
 //! apply: no logic here, offsets are UTF-16 code units, and everything narrows
 //! to 32-bit so Dart sees `int` rather than `BigInt`.
 
-use flutter_rust_bridge::frb;
+use flutter_rust_bridge_macros::frb;
 
 use crate::core::document;
 use crate::core::encoding::{Charset, LineEnding as CoreLineEnding};
@@ -38,7 +38,7 @@ impl From<TitanSearchQuery> for CoreQuery {
     }
 }
 
-/// A match, as UTF-16 offsets — directly usable as a Dart `TextSelection`.
+/// A match, as UTF-16 offsets: directly usable as a Dart `TextSelection`.
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy)]
 #[serde(rename_all = "camelCase")]
 pub struct TitanMatch {
@@ -216,7 +216,7 @@ pub fn replace_all(id: u32, query: TitanSearchQuery, replacement: String) -> Res
 }
 
 // ---------------------------------------------------------------------------
-// Line operations — line indices are 0-based, ranges half-open `[from, to)`
+// Line operations: line indices are 0-based, ranges half-open `[from, to)`
 // ---------------------------------------------------------------------------
 
 macro_rules! line_op {
@@ -244,7 +244,7 @@ pub fn sort_lines(id: u32, from: u32, to: u32, options: TitanSortOptions) -> Res
 }
 
 /// Move lines `[from, to)` by `delta` lines. Out-of-range moves are a no-op
-/// rather than a clamp — doing something other than what was asked is worse
+/// rather than a clamp: doing something other than what was asked is worse
 /// than doing nothing.
 #[frb(sync)]
 pub fn move_lines(id: u32, from: u32, to: u32, delta: i32) -> Result<u32, String> {
@@ -303,7 +303,7 @@ pub fn transform_case_range(id: u32, start: u32, end: u32, kind: TitanCase) -> R
 // Conversion
 // ---------------------------------------------------------------------------
 
-/// Rewrite every line terminator. Explicit and undoable — Titan never
+/// Rewrite every line terminator. Explicit and undoable: Titan never
 /// normalises silently on save.
 #[frb(sync)]
 pub fn normalize_line_endings(id: u32, target: TitanLineEnding) -> Result<u32, String> {
@@ -347,7 +347,7 @@ pub fn line_text(id: u32, line: u32) -> Result<String, String> {
         .map_err(|e| e.to_string())
 }
 
-/// Offsets bounding a line — the basis of go-to-line.
+/// Offsets bounding a line: the basis of go-to-line.
 #[frb(sync)]
 pub fn line_bounds(id: u32, line: u32) -> Result<TitanLineBounds, String> {
     document::with_document(id, |d| d.line_bounds(line as usize))

@@ -5,20 +5,21 @@
 //! layer: opening and saving a file must never lose data and refuses when it
 //! would, but a conversion that refused whenever a format could not hold
 //! everything would refuse almost always. So conversion is allowed to drop what
-//! the target cannot express — and **says what it dropped**, in
+//! the target cannot express, and **says what it dropped**, in
 //! [`Converted::notes`]. Silence would be the bug.
 //!
 //! Two levels of fidelity, chosen automatically:
 //!
-//! * **Model** — the two formats share a document model, so structure survives.
+//! * **Model**: the two formats share a document model, so structure survives.
 //!   A Markdown heading keeps its weight and size on the page.
-//! * **Text** — no shared model, so the words survive and the formatting does
+//! * **Text**: no shared model, so the words survive and the formatting does
 //!   not. Always available, which is what makes any pair convertible at all.
 //!
-//! Out of a PDF is the direction that is refused. A page is a description of
-//! ink on paper; recovering the document it was printed from is a different
-//! problem, and Titan solves it against Word, Excel and PowerPoint targets that
-//! did not come across.
+//! Out of a PDF is a different problem: a page is a description of ink on
+//! paper, and recovering a document from it means reading the page: its
+//! paragraphs, their styles, where they sit. That is done from an open
+//! document by [`crate::office`], which writes Word, Excel, PowerPoint, plain
+//! text and Markdown.
 
 use crate::codec::markdown;
 use crate::codec::ooxml::docx_format::FormattedParagraph;
@@ -80,13 +81,12 @@ pub fn convert_with_pdf_font(
                 "a PDF export font is only meaningful when the target format is PDF".to_string(),
             ));
         }
-        // Titan turns a PDF back into Word, Excel or PowerPoint content, and
-        // those writers are the part that stayed behind. Saying so beats
-        // falling through to a text conversion that would silently discard
-        // every position on the page.
+        // A PDF is read into another format from an open document, where
+        // its pages have been read: see `crate::office::from_pdf`. Falling
+        // through to a text conversion here would silently discard every
+        // position on the page.
         return Err(CoreError::UnsupportedFormat(
-            "converting a PDF into an editable document needs the Word, Excel or PowerPoint \
-             writers, which this build does not carry"
+            "a PDF is converted to another format from an open document, whose pages have been read (office::from_pdf)"
                 .to_string(),
         ));
     }
@@ -107,7 +107,7 @@ pub fn convert_with_pdf_font(
 /// The direction out of a PDF that *is* possible: a page is a description of
 /// ink on paper, and drawing it asks nothing about structure that the file does
 /// not record. Turning one back into an editable document is the hard direction
-/// and is refused — see [`convert`].
+/// and is refused: see [`convert`].
 ///
 /// `scale` is 1.0 for 72 pixels per inch; 2.0 is a reasonable screen thumbnail,
 /// 4.0 approaches print.
@@ -120,13 +120,26 @@ pub fn pdf_to_images(bytes: &[u8], scale: f32) -> Result<Vec<Vec<u8>>> {
     Ok(out)
 }
 
+/// Export a PDF's pages as JPEG pictures, one per page: smaller than PNG for
+/// pages that are mostly photographs or scans, and what most people mean by
+/// "a picture of the page".
+pub fn pdf_to_jpegs(bytes: &[u8], scale: f32, quality: u8) -> Result<Vec<Vec<u8>>> {
+    let count = raster::page_count(bytes)?;
+    let mut out = Vec::with_capacity(count as usize);
+    for index in 0..count {
+        out.push(raster::to_jpeg(&raster::render_page(bytes, index, scale)?, quality)?);
+    }
+    Ok(out)
+}
+
 /// Keep only `pages` of a PDF and return the new file.
 ///
 /// Built on the canvas's own page deletion rather than on a new code path, so
-/// it inherits every refusal that already guards a structural change — a
-/// catalogue whose destinations may point at a removed page, page labels that
-/// would renumber, a page tree with a direct child. Extracting from a document
-/// that refuses deletion refuses here too, with the same sentence. Selection
+/// it inherits every refusal that already guards a structural change: page
+/// labels that would renumber, a page tree with a direct child, a form whose
+/// fields sit on the pages. Extracting from a document that refuses deletion
+/// refuses here too, with the same sentence. Links, bookmarks and named
+/// destinations into pages left out go, since they cannot come along. Selection
 /// is set-like: pages remain in source order and duplicate indices are kept
 /// once. Reordering and duplication are separate, explicit page operations;
 /// silently folding those meanings into extraction made the old contract say
@@ -154,7 +167,7 @@ pub fn extract_pdf_pages(bytes: &[u8], pages: &[u32]) -> Result<Vec<u8>> {
     let keep: std::collections::HashSet<u32> = pages.iter().copied().collect();
     for index in (0..total).rev() {
         if !keep.contains(&index) {
-            document.delete_pdf_canvas_page(index)?;
+            document.delete_pdf_canvas_page_for_extraction(index)?;
         }
     }
     document.encode()
@@ -171,7 +184,7 @@ pub fn split_pdf_pages(bytes: &[u8]) -> Result<Vec<Vec<u8>>> {
 /// Write a document out as a PDF page.
 ///
 /// A PDF is a description of ink on paper, so this is the one direction where
-/// nothing is preserved for later editing — what comes out is what the page
+/// nothing is preserved for later editing: what comes out is what the page
 /// looks like. Formats with a formatted reading get their headings, weights and
 /// sizes; the rest contribute their text.
 fn to_pdf(bytes: &[u8], from: FormatId, pdf_font: Option<&[u8]>) -> Result<Converted> {

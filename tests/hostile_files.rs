@@ -18,8 +18,8 @@ use one_pdf::codec::pdf::object::{Lexer, Object};
 
 #[test]
 fn deeply_nested_pdf_containers_do_not_recurse_forever() {
-    // A PDF reader recovers rather than refuses — every viewer people rely on
-    // does — so the guard here is not an error but a bounded result: the
+    // A PDF reader recovers rather than refuses, every viewer people rely on
+    // does, so the guard here is not an error but a bounded result: the
     // brackets past the limit are still consumed, and the value they stand for
     // becomes null instead of another stack frame.
     for source in [
@@ -47,7 +47,7 @@ fn deeply_nested_pdf_containers_do_not_recurse_forever() {
 }
 
 /// How many containers deep a parsed PDF object goes, measured without
-/// recursing — the measurement must not be the thing that overflows.
+/// recursing: the measurement must not be the thing that overflows.
 fn pdf_depth(root: &Object) -> usize {
     let mut deepest = 0;
     let mut pending = vec![(root, 1usize)];

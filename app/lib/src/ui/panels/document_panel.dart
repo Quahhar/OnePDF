@@ -28,12 +28,14 @@ class DocumentPanel extends StatefulWidget {
 
 class _DocumentPanelState extends State<DocumentPanel> {
   Color _color = const Color(0xFF9E9E9E);
+  doc.TitanPdfMetadata? _metadata;
   double _opacity = 0.3;
   double _fontSize = 48;
   double _rotation = 45;
 
-  List<int> get _allPages =>
-      [for (var index = 0; index < widget.session.pageCount; index++) index];
+  List<int> get _allPages => [
+    for (var index = 0; index < widget.session.pageCount; index++) index,
+  ];
 
   void _apply(pdf.TitanPdfDocumentEditOutcome Function() call, String success) {
     final outcome = guardSync(context, call, success: success);
@@ -42,19 +44,181 @@ class _DocumentPanelState extends State<DocumentPanel> {
   }
 
   @override
+  void initState() {
+    super.initState();
+    _loadMetadata();
+  }
+
+  Future<void> _loadMetadata() async {
+    final bytes = await widget.session.bytes();
+    if (!mounted) return;
+    final metadata = await guard(
+      context,
+      () => doc.pdfDocumentMetadata(
+        bytes: bytes,
+        password: widget.session.password,
+      ),
+    );
+    if (mounted) setState(() => _metadata = metadata);
+  }
+
+  /// Edit one metadata field.
+  ///
+  /// Only the field touched is sent. Everything else is left absent in the
+  /// edit, which is what tells the engine to leave it alone: sending the
+  /// whole record back would rewrite fields the user never opened, and would
+  /// clear any the engine models and the document uses differently.
+  Future<void> _editField(
+    String label,
+    String? current,
+    doc.TitanPdfMetadataEdit Function(String value) build,
+  ) async {
+    final typed = await promptText(
+      context,
+      title: label,
+      initial: current ?? '',
+      hint: 'blank to remove',
+    );
+    if (typed == null || !mounted) return;
+    // An edit of the open document, like any other: it can be undone, the
+    // document shows as unsaved, and the next save writes it. Rewriting the
+    // file's bytes and reopening them lost all of that.
+    final done = guardSync(context, () {
+      doc.setPdfCanvasMetadata(id: widget.session.id, edit: build(typed.trim()));
+      return true;
+    }, success: '$label changed');
+    if (done == null || !mounted) return;
+    widget.session.refreshAfterEdit();
+    await _loadMetadata();
+  }
+
+  Widget _metadataTile(
+    String label,
+    String? value,
+    doc.TitanPdfMetadataEdit Function(String value) build,
+  ) => ListTile(
+    dense: true,
+    title: Text(label),
+    subtitle: Text(
+      value?.isNotEmpty == true ? value! : 'Not set',
+      style: value?.isNotEmpty == true
+          ? null
+          : TextStyle(color: Theme.of(context).disabledColor),
+    ),
+    trailing: const Icon(Icons.edit_outlined, size: 18),
+    onTap: () => _editField(label, value, build),
+  );
+
+  @override
   Widget build(BuildContext context) {
+    final metadata = _metadata;
     return Scaffold(
       appBar: AppBar(title: const Text('Document')),
       body: ListView(
         children: [
+          const SectionHeader('Properties'),
+          if (metadata == null)
+            const ListTile(dense: true, title: Text('Reading…'))
+          else ...[
+            _metadataTile(
+              'Title',
+              metadata.title,
+              (value) => doc.TitanPdfMetadataEdit(
+                title: value,
+                custom: const [],
+                touchModified: true,
+              ),
+            ),
+            _metadataTile(
+              'Author',
+              metadata.author,
+              (value) => doc.TitanPdfMetadataEdit(
+                author: value,
+                custom: const [],
+                touchModified: true,
+              ),
+            ),
+            _metadataTile(
+              'Subject',
+              metadata.subject,
+              (value) => doc.TitanPdfMetadataEdit(
+                subject: value,
+                custom: const [],
+                touchModified: true,
+              ),
+            ),
+            _metadataTile(
+              'Keywords',
+              metadata.keywords,
+              (value) => doc.TitanPdfMetadataEdit(
+                keywords: value,
+                custom: const [],
+                touchModified: true,
+              ),
+            ),
+            ListTile(
+              dense: true,
+              title: const Text('Created'),
+              subtitle: Text(metadata.created ?? 'Not recorded'),
+            ),
+            ListTile(
+              dense: true,
+              title: const Text('Modified'),
+              subtitle: Text(metadata.modified ?? 'Not recorded'),
+            ),
+            ListTile(
+              dense: true,
+              title: const Text('Produced by'),
+              subtitle: Text(metadata.producer ?? 'Not recorded'),
+            ),
+            for (final entry in metadata.custom)
+              ListTile(
+                dense: true,
+                leading: const Icon(Icons.label_outline, size: 18),
+                title: Text(entry.key),
+                subtitle: Text(entry.value),
+              ),
+            if (metadata.hasXmp)
+              const ListTile(
+                dense: true,
+                leading: Icon(Icons.info_outline, size: 18),
+                title: Text('This document also carries XMP metadata'),
+                subtitle: Text(
+                  'Readers prefer it, so it is what is shown here, and '
+                  'an edit changes both.',
+                ),
+              ),
+          ],
+
           const SectionHeader('Watermark'),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: ColorRow(selected: _color, onChanged: (color) => setState(() => _color = color)),
+            child: ColorRow(
+              selected: _color,
+              onChanged: (color) => setState(() => _color = color),
+            ),
           ),
-          _slider('Opacity', _opacity, 0, 1, (value) => setState(() => _opacity = value)),
-          _slider('Size', _fontSize, 8, 144, (value) => setState(() => _fontSize = value)),
-          _slider('Angle', _rotation, -90, 90, (value) => setState(() => _rotation = value)),
+          _slider(
+            'Opacity',
+            _opacity,
+            0,
+            1,
+            (value) => setState(() => _opacity = value),
+          ),
+          _slider(
+            'Size',
+            _fontSize,
+            8,
+            144,
+            (value) => setState(() => _fontSize = value),
+          ),
+          _slider(
+            'Angle',
+            _rotation,
+            -90,
+            90,
+            (value) => setState(() => _rotation = value),
+          ),
           ListTile(
             leading: const Icon(Icons.branding_watermark_outlined),
             title: const Text('Add text watermark'),
@@ -181,7 +345,9 @@ class _DocumentPanelState extends State<DocumentPanel> {
               child: const Icon(Icons.compress),
             ),
             title: const Text('Optimise'),
-            subtitle: const Text('Rebuild the file smaller, or keep the original'),
+            subtitle: const Text(
+              'Rebuild the file smaller, or keep the original',
+            ),
             onTap: _optimize,
           ),
           ListTile(
@@ -215,7 +381,11 @@ class _DocumentPanelState extends State<DocumentPanel> {
   );
 
   Future<void> _headerFooter() async {
-    final left = await promptText(context, title: 'Header left', hint: 'blank for none');
+    final left = await promptText(
+      context,
+      title: 'Header left',
+      hint: 'blank for none',
+    );
     if (!mounted) return;
     final center = await promptText(context, title: 'Header centre');
     if (!mounted) return;
@@ -242,11 +412,7 @@ class _DocumentPanelState extends State<DocumentPanel> {
   }
 
   Future<void> _pageNumbers() async {
-    final prefix = await promptText(
-      context,
-      title: 'Prefix',
-      initial: 'Page ',
-    );
+    final prefix = await promptText(context, title: 'Prefix', initial: 'Page ');
     if (prefix == null || !mounted) return;
     _apply(
       () => pdf.addPdfPageNumbers(
@@ -292,7 +458,7 @@ class _DocumentPanelState extends State<DocumentPanel> {
     if (!report.rewritten) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Already as small as it goes — the original is kept.'),
+          content: Text('Already as small as it goes, so the original is kept.'),
         ),
       );
       return;
@@ -410,7 +576,10 @@ class _DocumentPanelState extends State<DocumentPanel> {
     if (!mounted) return;
     final result = await guard(
       context,
-      () => doc.flattenPdfDocument(bytes: bytes, password: widget.session.password),
+      () => doc.flattenPdfDocument(
+        bytes: bytes,
+        password: widget.session.password,
+      ),
     );
     if (result == null) return;
     await widget.onReplaceBytes(

@@ -1,4 +1,4 @@
-//! Opening password-protected PDFs — roadmap item A1.
+//! Opening password-protected PDFs: roadmap item A1.
 
 use one_pdf::codec::pdf::raster::render_page;
 use one_pdf::codec::FormatId;
@@ -34,7 +34,7 @@ fn an_untouched_protected_file_is_written_back_byte_for_byte() {
 #[test]
 fn a_protected_file_can_be_edited_and_stays_protected() {
     // Appended objects are encrypted with the document's own key. Get this
-    // wrong and the save *succeeds* while the file reopens empty — which is
+    // wrong and the save *succeeds* while the file reopens empty, which is
     // what it did before this was built, and is the silent corruption §2.3
     // exists to prevent.
     let original = fixture("titan-encrypted.pdf");
@@ -50,7 +50,7 @@ fn a_protected_file_can_be_edited_and_stays_protected() {
         "Public salary review\nThis page is inside an encrypted PDF."
     );
 
-    // The file must still be encrypted — an edit that quietly dropped the
+    // The file must still be encrypted: an edit that quietly dropped the
     // protection would publish a document the user locked.
     assert!(
         saved.windows(8).any(|window| window == b"/Encrypt"),
@@ -119,7 +119,7 @@ fn an_ordinary_file_is_unaffected() {
 fn a_file_needing_a_real_password_says_so_rather_than_opening_wrong() {
     // Titan tries the empty user password, which is what most protected files
     // use. When that is not the password, the derived key is wrong and every
-    // string and stream would come out as noise — so the check that the key
+    // string and stream would come out as noise, so the check that the key
     // matches the file's own `/U` entry is what turns "unreadable rubbish" into
     // "this needs a password".
     //
@@ -194,7 +194,7 @@ fn a_canvas_edit_uses_the_real_user_password_again_at_save() {
 #[test]
 fn an_aes_protected_file_reads_edits_and_stays_readable() {
     // The other fixture is RC4, which is the older half of the specification
-    // and exercises none of the AES path — not the padding, not the
+    // and exercises none of the AES path, not the padding, not the
     // initialisation vector, and not the `/Length` that has to grow to cover
     // them. Two reintroduced bugs passed the whole suite before this existed.
     let original = fixture("titan-encrypted-aes.pdf");

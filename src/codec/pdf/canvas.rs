@@ -42,7 +42,7 @@ const MAX_CANVAS_HISTORY: usize = 1_000;
 /// The entry count alone is not a bound on memory. A structural change stores
 /// the page list before *and* after it, so on a scanned document carrying
 /// hundreds of thousands of recognised words a single entry can be tens of
-/// megabytes — and a thousand of them is an out-of-memory kill on a phone with
+/// megabytes, and a thousand of them is an out-of-memory kill on a phone with
 /// less than 2 GB. Losing the oldest undo steps is the better failure.
 const MAX_CANVAS_HISTORY_BYTES: usize = 32 * 1024 * 1024;
 const MAX_ELEMENT_TEXT_UTF16: usize = 2_000_000;
@@ -69,7 +69,7 @@ pub struct PdfCanvasColor {
 /// How a vector path is painted.
 ///
 /// A path can be filled, stroked, or both, and which of those happened is
-/// decided by the operator that ended it rather than by the colours in force —
+/// decided by the operator that ended it rather than by the colours in force:
 /// a page sets a fill colour it never uses all the time. `None` on either side
 /// therefore means *this path is not filled/stroked*, not *the colour is
 /// unknown*.
@@ -82,7 +82,7 @@ pub struct PdfCanvasPathPaint {
     pub line_width: f64,
 }
 
-/// Freehand strokes — a signature, an annotation scribble, a tick.
+/// Freehand strokes: a signature, an annotation scribble, a tick.
 ///
 /// The points are stored **normalized into the element's box**, in the same
 /// unit-square convention an image uses: `(0, 0)` is the bottom-left corner and
@@ -267,7 +267,7 @@ pub enum PdfDocumentDecorationKind {
     /// Recognized text written over a scan as invisible glyphs.
     ///
     /// Marked like any other decoration so that reopening the file can find the
-    /// layer again — to report it, to replace it on a re-run, or to remove it.
+    /// layer again: to report it, to replace it on a re-run, or to remove it.
     /// Without the marker a second OCR pass would silently stack a duplicate
     /// text layer on top of the first.
     OcrLayer,
@@ -456,7 +456,7 @@ pub struct PdfCanvasElement {
     /// destination retains its zoom and coordinates when its page moves.
     pub(crate) link_target_modified: bool,
     /// The mark itself, for an annotation Titan made. `None` for every other
-    /// kind of object, and for an annotation read from the file — that one is
+    /// kind of object, and for an annotation read from the file: that one is
     /// already written and is edited in place rather than redrawn.
     pub(crate) annotation: Option<CanvasAnnotation>,
     /// Where an annotation read from the file sits in its page's `/Annots`, so
@@ -470,20 +470,20 @@ pub struct PdfCanvasElement {
     /// Held so a UI can show the colour of a highlight it did not make, and so
     /// restyling one starts from what it already is rather than from nothing.
     /// `None` for everything that is not an annotation; Titan's own marks carry
-    /// their style inside `annotation` instead — read both through
+    /// their style inside `annotation` instead: read both through
     /// [`Self::annotation_style`].
     pub(crate) source_style: Option<PdfAnnotationStyle>,
     /// The same mark read back into Titan's own model, when its kind is one
     /// Titan can draw.
     ///
     /// Restyling needs this: a mark's colour lives in its dictionary *and* in a
-    /// picture Titan did not draw, and every reader shows the picture — so
+    /// picture Titan did not draw, and every reader shows the picture, so
     /// changing the colour means drawing the mark again, which means knowing
     /// its shape. Worked out once when the file opens rather than by reparsing
     /// the document later, because the alternative is keeping a second copy of
     /// every byte of the file for a session against the chance that one
     /// highlight is recoloured. `None` for a kind whose picture cannot be
-    /// redrawn — a stamp's picture is a picture, and nothing in the dictionary
+    /// redrawn: a stamp's picture is a picture, and nothing in the dictionary
     /// says what it was.
     pub(crate) source_annotation: Option<Box<CanvasAnnotation>>,
     pub(crate) image: Option<CanvasImage>,
@@ -503,7 +503,7 @@ pub struct PdfCanvasElement {
     /// Empty when the page draws the element unconditionally, which is the
     /// common case. The ids are the ones the structure editor's `layers()`
     /// reports, so a canvas can join an element straight to the layer a UI
-    /// lists — the layer *membership* ids cannot be joined this way, because
+    /// lists: the layer *membership* ids cannot be joined this way, because
     /// they address structure-editor sessions rather than canvas elements.
     ///
     /// More than one id means the scope names an `/OCMD` that gathers several
@@ -523,7 +523,7 @@ pub struct PdfCanvasElement {
     ///
     /// Empty for everything that is not a `VectorPath`. `bounds` is only the
     /// box around these points, which is enough to select a shape and not
-    /// enough to draw one — a canvas that has only the box can render a
+    /// enough to draw one: a canvas that has only the box can render a
     /// rectangle where a diagonal line belongs.
     ///
     /// Curve operators (`c`, `v`, `y`) contribute their control points as
@@ -553,7 +553,7 @@ pub struct PdfCanvasElement {
     ///
     /// Such an image has no resource to point a second `Do` at, which is why
     /// copying one used to be refused. Keeping the original run lets a copy be
-    /// drawn by re-emitting it under a new placement — byte-for-byte the same
+    /// drawn by re-emitting it under a new placement: byte-for-byte the same
     /// picture, with no decoding step to get wrong. Shared rather than cloned:
     /// elements are cloned into undo history on every edit, and an inline image
     /// is pixels.
@@ -565,7 +565,7 @@ pub struct PdfCanvasElement {
     /// The object's four corners in display space, in drawing order.
     ///
     /// `bounds` is the axis-aligned box around this, which is all a rectangular
-    /// object needs — but a rotated or sheared image is not its bounding box,
+    /// object needs, but a rotated or sheared image is not its bounding box,
     /// and reconstructing one from the box plus an angle cannot express shear
     /// at all. Kept so a selection can be drawn on the real shape, and so the
     /// transform work has the geometry it needs rather than having to re-derive
@@ -589,6 +589,146 @@ pub struct PdfCanvasElement {
     /// is the only record that a sentence was italic. Rewriting a block keeps
     /// it, and everything Titan draws itself leaves it at zero.
     pub(crate) skew: f64,
+    /// How much heavier than its face this run is drawn: the width, in points,
+    /// of a stroke in the fill's colour round its glyphs. Set only to match
+    /// type printed heavier than any face at hand; everything else is zero.
+    pub(crate) embolden: f64,
+    /// Everything else about how a run of text is drawn. Default for every
+    /// other kind of object.
+    pub text_style: PdfTextRunStyle,
+}
+
+/// How a run of text is drawn beyond its font, size, fill, lean and weight:
+/// what a rewrite has to give anything typed in its place, or the new text
+/// comes out looking like different type.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PdfTextRunStyle {
+    /// The font's name across the whole document: see
+    /// [`super::text::font_key`]. A resource name is only a name inside one
+    /// stream, and text in a form names its fonts in the form's resources.
+    pub font_key: Option<String>,
+    /// Extra space after every glyph, in points: `Tc`, or the even gap a
+    /// producer placed each letter with.
+    pub letter_spacing: f64,
+    /// Extra space after every space, in points (`Tw`).
+    pub word_spacing: f64,
+    /// How much wider than its font draws it the run is set (`Tz`): 1 is as
+    /// drawn, below 1 condensed.
+    pub horizontal_scale: f64,
+    /// How far above the line's baseline the run sits, in points; negative is
+    /// below. A superscript or a subscript.
+    pub rise: f64,
+    /// The text render mode (`Tr`): 0 fill, 1 outline, 2 fill and outline,
+    /// 3 nothing; 4–7 are the same and also clip.
+    pub render_mode: u8,
+    /// The colour and width, in points, an outlining render mode strokes with.
+    pub stroke_color: Option<PdfCanvasColor>,
+    pub stroke_width: f64,
+    /// A line drawn under the run, and one struck through it.
+    pub underline: Option<PdfTextLine>,
+    pub strikethrough: Option<PdfTextLine>,
+    /// The tagged-document element the run belongs to; see
+    /// [`super::text::TextItem::structure`].
+    pub(crate) structure: Option<String>,
+    /// The run starts a line at its text box's own origin; see
+    /// [`super::text::TextItem::anchored`].
+    pub(crate) anchored: bool,
+}
+
+impl Default for PdfTextRunStyle {
+    fn default() -> Self {
+        PdfTextRunStyle {
+            font_key: None,
+            letter_spacing: 0.0,
+            word_spacing: 0.0,
+            horizontal_scale: 1.0,
+            rise: 0.0,
+            render_mode: 0,
+            stroke_color: None,
+            stroke_width: 0.0,
+            underline: None,
+            strikethrough: None,
+            structure: None,
+            anchored: false,
+        }
+    }
+}
+
+/// What a face says about itself, as a rewrite and an editor need it.
+#[derive(Debug, Clone, PartialEq)]
+struct FaceFacts {
+    key: Option<String>,
+    family: Option<String>,
+    weight: u16,
+    italic: bool,
+    serif: bool,
+    monospace: bool,
+}
+
+/// A family name as two fonts of one family both spell it: `Open Sans`,
+/// `OpenSans` and `open sans` are one family.
+fn normalized_family(family: &str) -> String {
+    family
+        .chars()
+        .filter(|character| character.is_alphanumeric())
+        .flat_map(char::to_lowercase)
+        .collect()
+}
+
+/// Where a face an editor can set text in comes from.
+///
+/// Ordered as a font list should read: the document's own fonts first, because
+/// text set in one of them matches the page it is on, then the faces every
+/// reader supplies, then whatever the host registered, then the open font
+/// library's families.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum PdfFontSource {
+    Document,
+    Standard,
+    Registered,
+    /// A family of the open font library ([`super::library`]): fetched the
+    /// first time text is set in it.
+    Library,
+}
+
+/// A family text can be set in: see [`PdfCanvas::available_fonts`].
+#[derive(Debug, Clone, PartialEq)]
+pub struct PdfFontChoice {
+    /// The name to pass as [`super::blocks::PdfTextFormat::font_family`].
+    pub family: String,
+    pub source: PdfFontSource,
+    /// Whether the family has a real bold or italic face here. Where it does
+    /// not, asking for one still works: the weight or the slant is drawn on.
+    pub has_bold: bool,
+    pub has_italic: bool,
+    /// The kind of face, for a library family: "Sans Serif", "Serif",
+    /// "Display", "Handwriting" or "Monospace".
+    pub category: Option<String>,
+    /// A library family none of whose faces has been fetched yet: setting text
+    /// in it fetches one first.
+    pub needs_download: bool,
+}
+
+/// A font program a document embeds, as [`PdfCanvas::document_font_program`]
+/// gives it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DocumentFontProgram {
+    pub bytes: Vec<u8>,
+    pub family: Option<String>,
+    pub weight: u16,
+    pub italic: bool,
+}
+
+/// A line drawn with a run of text: an underline, or a line through it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PdfTextLine {
+    /// How far the line's centre sits below the baseline, in points; negative
+    /// is above it, as a line through the text is.
+    pub offset: f64,
+    /// How thick the line is, in points.
+    pub thickness: f64,
+    /// Its colour; `None` when it is drawn in a colour that is not RGB.
+    pub color: Option<PdfCanvasColor>,
 }
 
 /// One page in the editable canvas.
@@ -622,8 +762,8 @@ pub struct PdfCanvasPage {
     pub(crate) may_target_other_pages: bool,
     /// Why this page cannot be resized, worked out once when the file opened.
     ///
-    /// A resize depends on things outside the page — the catalogue's
-    /// destinations, other pages' annotations — which the canvas does not
+    /// A resize depends on things outside the page: the catalogue's
+    /// destinations, other pages' annotations, which the canvas does not
     /// carry. Deciding at open time lets the resize be refused as the user asks
     /// for it, instead of being accepted and then rejected by the save.
     pub(crate) resize_refusal: Option<String>,
@@ -658,7 +798,7 @@ impl PdfCanvasPage {
     /// The objects worth testing at a point, through the index when it pays.
     ///
     /// Below the threshold a scan beats building and consulting a grid, and the
-    /// index is never built at all — most pages are born-digital and small.
+    /// index is never built at all: most pages are born-digital and small.
     fn candidates(&self, point: PdfCanvasPoint) -> Vec<&PdfCanvasElement> {
         const INDEX_THRESHOLD: usize = 512;
         if self.elements.len() < INDEX_THRESHOLD {
@@ -682,6 +822,38 @@ impl PdfCanvasPage {
     /// cache on its own.
     fn invalidate_index(&mut self) {
         self.element_index.0.replace(None);
+    }
+
+    /// This page with other objects on it and other frames, `width` by
+    /// `height`: a view of it, such as the one text set at an angle is read
+    /// in, without copying every object only to replace it.
+    pub(crate) fn view_of(
+        &self,
+        width: f64,
+        height: f64,
+        elements: Vec<PdfCanvasElement>,
+        text_frames: BTreeMap<u32, super::blocks::PdfTextFrame>,
+    ) -> PdfCanvasPage {
+        PdfCanvasPage {
+            index: self.index,
+            width,
+            height,
+            rotate: self.rotate,
+            needs_ocr: self.needs_ocr,
+            ocr_complete: self.ocr_complete,
+            mode: self.mode,
+            text_start: self.text_start,
+            text_end: self.text_end,
+            elements,
+            text: self.text.clone(),
+            source_id: self.source_id,
+            element_index: ElementIndexCache::default(),
+            content_refusal: self.content_refusal.clone(),
+            may_target_other_pages: self.may_target_other_pages,
+            resize_refusal: self.resize_refusal.clone(),
+            annotation_refusal: self.annotation_refusal.clone(),
+            text_frames,
+        }
     }
 
     /// The objects overlapping `viewport`, one window at a time.
@@ -752,7 +924,7 @@ impl PdfCanvasPage {
     ///
     /// An annotation is a separate object in `/Annots`, not part of the page's
     /// drawing program. Telling "only marked up" from "marked up *and* edited"
-    /// is what lets the first skip the content rewrite — and so happen on a
+    /// is what lets the first skip the content rewrite, and so happen on a
     /// page whose content Titan refuses to replace.
     pub(crate) fn file_local_eq_ignoring_annotations(&self, other: &Self) -> bool {
         if !self.page_shape_eq(other) {
@@ -886,7 +1058,7 @@ pub struct PdfCanvasEditOutcome {
     /// How the document's text changed, as a UTF-16 splice.
     ///
     /// `None` means the caller has to re-read the text: the change was
-    /// structural — a page added, removed or reordered — and every offset after
+    /// structural, a page added, removed or reordered, and every offset after
     /// it moved. That is the rare case; the common one is a keystroke, and
     /// sending the whole document back for each of those copies the entire
     /// text on the synchronous path that §2.6 exists to keep fast.
@@ -950,17 +1122,19 @@ pub struct PdfCanvas {
     /// faces can draw: any registered with this document, then the device's.
     ///
     /// Held per document because a font registered for one document belongs
-    /// to it — its licence travels inside that file, not every file.
+    /// to it: its licence travels inside that file, not every file.
     fonts: FontSet,
-    /// The fonts each source page declares, by page object and resource name.
+    /// Every font the document's text is drawn with, by font key: see
+    /// [`super::text::font_key`], whether the page draws it or a form does.
     ///
     /// A run drawn with the document's own font is drawn with *that* font, and
     /// PDF fonts are usually subsets holding only the characters the document
     /// already used. Without this the canvas cannot tell whether a typed
     /// character can be drawn, so it accepts the edit and the save refuses it
-    /// afterwards. Held on the canvas rather than the page because pages are
-    /// cloned into undo history and this is not part of a page's identity.
-    source_fonts: HashMap<ObjectId, HashMap<String, super::font::Font>>,
+    /// afterwards; nor what the face is, so a rewrite could not keep it.
+    /// Held on the canvas rather than the page because pages are cloned into
+    /// undo history and this is not part of a page's identity.
+    source_fonts: HashMap<String, super::font::Font>,
     /// Why no edit to this file can be saved, if none can. Worked out once when
     /// the file opened; see `edit::document_edit_refusal`.
     document_refusal: Option<String>,
@@ -969,6 +1143,35 @@ pub struct PdfCanvas {
     /// Why no page can be deleted, from the catalogue alone. The rest of the
     /// deletion rule depends on which page goes, so it lives on the pages.
     delete_refusal: Option<String>,
+    /// What the document is to say about itself once saved: title, author and
+    /// the rest, as every change asked for so far, merged; `None` when
+    /// nothing was asked. Part of the canvas state, so undo takes it back.
+    metadata: Option<super::metadata::PdfInfoEdit>,
+}
+
+/// `later` over `earlier`, field by field: a field the later change leaves
+/// alone keeps what the earlier one asked for. A custom key set twice keeps
+/// its later value; the modification date is stamped if either asked.
+fn merge_metadata(
+    earlier: super::metadata::PdfInfoEdit,
+    later: super::metadata::PdfInfoEdit,
+) -> super::metadata::PdfInfoEdit {
+    let mut custom: Vec<(String, String)> = earlier
+        .custom
+        .into_iter()
+        .filter(|(key, _)| !later.custom.iter().any(|(again, _)| again == key))
+        .collect();
+    custom.extend(later.custom);
+    super::metadata::PdfInfoEdit {
+        title: later.title.or(earlier.title),
+        author: later.author.or(earlier.author),
+        subject: later.subject.or(earlier.subject),
+        keywords: later.keywords.or(earlier.keywords),
+        creator: later.creator.or(earlier.creator),
+        producer: later.producer.or(earlier.producer),
+        custom,
+        touch_modified: earlier.touch_modified || later.touch_modified,
+    }
 }
 
 /// A lazily built lookup from a point to the objects under it.
@@ -977,7 +1180,7 @@ pub struct PdfCanvas {
 /// tap should not scan all of them. Objects are bucketed into a uniform grid;
 /// a query looks in one cell.
 ///
-/// Anything covering a large part of the page — a full-page background image —
+/// Anything covering a large part of the page: a full-page background image:
 /// goes in `oversized` instead of being written into every cell it touches,
 /// which would cost more memory than the scan it replaces.
 #[derive(Debug)]
@@ -1081,8 +1284,8 @@ impl ElementIndex {
 /// `Clone` deliberately produces an *empty* cache rather than copying: pages
 /// are cloned wholesale into undo history and into checkpoints, and an index
 /// carried along with one of those copies could outlive the geometry it
-/// describes. Starting empty makes every page-list operation — insert, remove,
-/// reorder, restore — correct without any invalidation call.
+/// describes. Starting empty makes every page-list operation: insert, remove,
+/// reorder, restore: correct without any invalidation call.
 #[derive(Default)]
 struct ElementIndexCache(std::cell::RefCell<Option<ElementIndex>>);
 
@@ -1114,6 +1317,7 @@ impl std::fmt::Debug for ElementIndexCache {
 pub(crate) struct CanvasCheckpoint {
     pages: Vec<PdfCanvasPage>,
     navigation: PdfNavigation,
+    metadata: Option<super::metadata::PdfInfoEdit>,
     next_element_id: u32,
     next_group_id: u32,
     undo_depth: usize,
@@ -1156,6 +1360,7 @@ enum CanvasChange {
 struct CanvasState {
     pages: Vec<PdfCanvasPage>,
     navigation: PdfNavigation,
+    metadata: Option<super::metadata::PdfInfoEdit>,
 }
 
 #[derive(Debug, Clone)]
@@ -1174,7 +1379,7 @@ impl CanvasChange {
     ///
     /// Deliberately an estimate. It only has to be proportional to the real
     /// cost so that a few huge structural entries are evicted before a great
-    /// many small ones — being exact would mean walking every string twice.
+    /// many small ones: being exact would mean walking every string twice.
     fn heap_cost(&self) -> usize {
         fn element_cost(element: &PdfCanvasElement) -> usize {
             std::mem::size_of::<PdfCanvasElement>()
@@ -1266,8 +1471,7 @@ impl PdfCanvas {
         let document = PdfDocument::parse_with_password(bytes, password)?;
         let mut next_element_id = 1u32;
         let mut canvas_pages = Vec::new();
-        let mut source_fonts: HashMap<ObjectId, HashMap<String, super::font::Font>> =
-            HashMap::new();
+        let mut source_fonts: HashMap<String, super::font::Font> = HashMap::new();
         // Once for the document, not once per page: deciding which forms are
         // shared means walking every page, and doing that per page is
         // quadratic on exactly the long documents that need it least.
@@ -1309,13 +1513,13 @@ impl PdfCanvas {
                 source_id: page.id,
                 element_index: ElementIndexCache::default(),
                 content_refusal: super::edit::page_content_refusal(&page),
-                may_target_other_pages: super::edit::page_may_target_other_pages(&page),
+                may_target_other_pages: super::edit::page_may_target_other_pages(&document, &page),
                 resize_refusal: super::edit::page_resize_refusal(&document, &page),
                 annotation_refusal: super::edit::page_dictionary_refusal(&page),
                 text_frames,
             });
-            if let Some(id) = page.id {
-                source_fonts.insert(id, super::font::page_fonts(&document, &page.resources));
+            for (key, font) in extracted.fonts {
+                source_fonts.entry(key).or_insert(font);
             }
         }
 
@@ -1344,6 +1548,7 @@ impl PdfCanvas {
             document_refusal: super::edit::document_edit_refusal(&document),
             restructure_refusal: super::edit::page_restructure_refusal(&document),
             delete_refusal: super::edit::page_delete_refusal(&document),
+            metadata: None,
         };
         out.recompute_text_ranges()?;
         out.base_pages = out.pages.clone();
@@ -1569,7 +1774,7 @@ impl PdfCanvas {
 
     /// Register a font for text the standard-14 Helvetica cannot draw.
     ///
-    /// Validated on the way in — structure and embedding licence both — so a
+    /// Validated on the way in, structure and embedding licence both, so a
     /// font that cannot legally travel inside the document is refused now,
     /// while the user is choosing it, rather than at save time when they have
     /// already typed the text.
@@ -1586,11 +1791,12 @@ impl PdfCanvas {
     ///
     /// Several canvas operations mutate a page and only then reach work that
     /// can fail. Without this, a refusal leaves the page changed with nothing
-    /// in history describing it — visibly edited, and impossible to undo.
+    /// in history describing it: visibly edited, and impossible to undo.
     pub(crate) fn checkpoint(&self) -> CanvasCheckpoint {
         CanvasCheckpoint {
             pages: self.pages.clone(),
             navigation: self.navigation.clone(),
+            metadata: self.metadata.clone(),
             next_element_id: self.next_element_id,
             next_group_id: self.next_group_id,
             undo_depth: self.undo.len(),
@@ -1605,6 +1811,7 @@ impl PdfCanvas {
     pub(crate) fn restore(&mut self, checkpoint: CanvasCheckpoint) {
         self.pages = checkpoint.pages;
         self.navigation = checkpoint.navigation;
+        self.metadata = checkpoint.metadata;
         self.next_element_id = checkpoint.next_element_id;
         self.next_group_id = checkpoint.next_group_id;
         // A failed operation may have recorded before failing. Only entries
@@ -1664,9 +1871,9 @@ impl PdfCanvas {
         element_id: u32,
         text: &str,
     ) -> Result<()> {
-        let Some(page_id) = self.pages[page_position].source_id else {
+        if self.pages[page_position].source_id.is_none() {
             return Ok(());
-        };
+        }
         let element = self.element(element_id)?;
         if element.origin != PdfCanvasElementOrigin::PdfContent {
             return Ok(());
@@ -1674,10 +1881,11 @@ impl PdfCanvas {
         let Some(name) = element.font_name.as_deref() else {
             return Ok(());
         };
-        let Some(font) = self
-            .source_fonts
-            .get(&page_id)
-            .and_then(|fonts| fonts.get(name))
+        let Some(font) = element
+            .text_style
+            .font_key
+            .as_deref()
+            .and_then(|key| self.source_fonts.get(key))
         else {
             return Ok(());
         };
@@ -1689,7 +1897,7 @@ impl PdfCanvas {
             return Ok(());
         }
         Err(CoreError::Encode(format!(
-            "the font /{name} that draws this text has no glyph for {missing:?} — PDF fonts are usually subsets holding only the characters the document already used, so those characters cannot be drawn there"
+            "the font /{name} that draws this text has no glyph for {missing:?}. PDF fonts are usually subsets holding only the characters the document already used, so those characters cannot be drawn there"
         )))
     }
 
@@ -1702,6 +1910,80 @@ impl PdfCanvas {
             return Some(TextFontChoice::Standard);
         }
         self.fonts.for_text(text).map(|_| TextFontChoice::Embedded)
+    }
+
+    /// How wide `text` draws at `font_size`, in the face this canvas would
+    /// write it with.
+    ///
+    /// The same width model the writer measures with when it decides how far
+    /// to stretch a run (`edit::fit_text_scale`), so a box set to this draws
+    /// at a scale of exactly 100%: the glyphs' own shapes, neither stretched
+    /// nor squashed. `None` when the face cannot be resolved here, in which
+    /// case the caller must leave the box as it was and let the writer judge.
+    ///
+    /// Spacing set between letters or words is not included: the writer adds
+    /// it outside the glyphs, and every caller here is placing new text, which
+    /// has none.
+    pub(crate) fn drawn_text_width(&self, text: &str, font_size: f64) -> Option<f64> {
+        if text.is_empty() || !font_size.is_finite() || font_size <= 0.0 {
+            return None;
+        }
+        let standard = super::font::Font::helvetica_win_ansi();
+        if standard.covers(text) {
+            let map = standard.reverse_map();
+            let mut width = 0.0;
+            for character in text.chars() {
+                let code = map.get(&character.to_string())?;
+                width += standard.drawing_width(*code) / 1000.0 * font_size;
+            }
+            return Some(width);
+        }
+        let face = self.fonts.for_text(text)?;
+        let mut width = 0.0;
+        for character in text.chars() {
+            let glyph = face.glyph_for(character as u32)?;
+            width += face.advance(glyph) / 1000.0 * font_size;
+        }
+        Some(width)
+    }
+
+    /// Where a line of new text actually sits, and the size it is drawn at.
+    ///
+    /// Anchored at the given box's top left, as wide as the text measures and
+    /// as tall as one line of it. The size shrinks only to keep the line on
+    /// the page: text running off the right edge is text nobody can read, and
+    /// a box drawn near the margin should not be able to produce one.
+    ///
+    /// A face this canvas cannot measure keeps the box it was given, which is
+    /// what happened to every piece of added text before.
+    fn measured_text_bounds(
+        &self,
+        page_index: u32,
+        bounds: PdfCanvasBounds,
+        text: &str,
+        font_size: f64,
+    ) -> Result<(PdfCanvasBounds, f64)> {
+        let Some(width) = self.drawn_text_width(text, font_size) else {
+            return Ok((bounds, font_size));
+        };
+        if !(width.is_finite() && width > 0.0) {
+            return Ok((bounds, font_size));
+        }
+        let page = self.page(page_index)?;
+        let room = (page.width - bounds.left).max(1.0);
+        // One size for the whole line: shrinking it is what keeps the letters'
+        // proportions, where narrowing the box would squash them.
+        let scale = if width > room { room / width } else { 1.0 };
+        let font_size = (font_size * scale).max(0.1);
+        Ok((
+            PdfCanvasBounds {
+                left: bounds.left,
+                top: bounds.top,
+                width: (width * scale).max(0.01),
+                height: font_size,
+            },
+            font_size,
+        ))
     }
 
     pub fn page(&self, page_index: u32) -> Result<&PdfCanvasPage> {
@@ -1755,7 +2037,7 @@ impl PdfCanvas {
         if !self.has_user_edits() {
             return Ok(original.to_vec());
         }
-        super::edit::edit_canvas_with_password(
+        let edited = super::edit::edit_canvas_with_password(
             original,
             password,
             &self.base_pages,
@@ -1763,7 +2045,33 @@ impl PdfCanvas {
             &self.base_navigation,
             &self.navigation,
             &self.fonts,
-        )
+        )?;
+        // What the document says about itself goes in an update of its own
+        // after the pages', written by the same code that edits a file's
+        // metadata on its own: XMP and `/Info` together.
+        match &self.metadata {
+            Some(edit) => super::metadata::write_pdf_info(&edited, password, edit),
+            None => Ok(edited),
+        }
+    }
+
+    /// Change what the document says about itself: its title, author,
+    /// subject, keywords and the rest.
+    ///
+    /// An edit like any other: undone by undo, and written with the next
+    /// save, rather than a rewrite of the file's bytes, which an editor could
+    /// only adopt by reopening them and losing everything that could be undone.
+    /// Successive changes merge, the later winning field by field; a change
+    /// that alters nothing records nothing.
+    pub fn set_metadata(&mut self, edit: super::metadata::PdfInfoEdit) -> Result<()> {
+        let merged = merge_metadata(self.metadata.clone().unwrap_or_default(), edit);
+        if self.metadata.as_ref() == Some(&merged) {
+            return Ok(());
+        }
+        let before = self.state();
+        self.metadata = Some(merged);
+        self.record_state(before, true);
+        Ok(())
     }
 
     pub fn can_undo(&self) -> bool {
@@ -1816,50 +2124,803 @@ impl PdfCanvas {
         Ok(self.page(page_index)?.hit_test(point))
     }
 
-    /// The text blocks on a page — paragraphs, headings, list items and table
-    /// cells — as a reader sees them.
+    /// The text blocks on a page: paragraphs, headings, list items and table
+    /// cells, as a reader sees them.
     ///
     /// This is what an editor boxes and selects. Each block names the runs it
     /// is made of; rewriting or moving it goes through
     /// [`Self::replace_text_block`] and [`Self::move_text_block`] with exactly
     /// those ids.
     pub fn text_blocks(&self, page_index: u32) -> Result<Vec<super::blocks::PdfTextBlock>> {
+        let page = self.page(page_index)?;
+        let mut blocks = self.described_blocks(page, super::blocks::detect_level_blocks(page));
+        // Text set at an angle is read in its own frame, where it runs level,
+        // and described there, since that is where its runs line up; then set
+        // back on the page at its angle.
+        for turned in super::blocks::turned_text(page) {
+            let level = super::blocks::detect_level_blocks(&turned.page);
+            blocks.extend(
+                self.described_blocks(&turned.page, level)
+                    .into_iter()
+                    .map(|block| turned.turn.place(block)),
+            );
+        }
+        blocks.sort_by(|a, b| {
+            a.bounds
+                .top
+                .total_cmp(&b.bounds.top)
+                .then(a.bounds.left.total_cmp(&b.bounds.left))
+        });
+        Ok(blocks)
+    }
+
+    /// Blocks read from `page` with what the fonts drawing them say about
+    /// their style, how each stretch of their text is drawn, and why they
+    /// cannot be rewritten, when they cannot.
+    fn described_blocks(
+        &self,
+        page: &PdfCanvasPage,
+        mut blocks: Vec<super::blocks::PdfTextBlock>,
+    ) -> Vec<super::blocks::PdfTextBlock> {
         use super::standard::StandardFace;
 
-        let page = self.page(page_index)?;
-        let fonts = page.source_id.and_then(|id| self.source_fonts.get(&id));
         let page_refusal = self
             .document_refusal
             .clone()
             .or_else(|| page.content_refusal.clone());
-        let mut blocks = super::blocks::detect_text_blocks(page);
         for block in &mut blocks {
             if let Some(reason) = &page_refusal {
                 block.refusal.get_or_insert_with(|| reason.clone());
             }
-            let face = block
+            if let Some(font) = self.block_font(block) {
+                block.bold = font.is_bold();
+                block.italic = font.is_italic();
+                block.serif = font.is_serif();
+                block.monospace = font.is_fixed_pitch();
+                block.font_family = Some(font.family());
+                block.font_weight = font.weight_class();
+            } else if let Some(face) = block
                 .font_name
                 .as_deref()
-                .and_then(|name| match name.strip_prefix('@') {
-                    Some(base) => StandardFace::from_base_font(base),
-                    None => fonts
-                        .and_then(|fonts| fonts.get(name))
-                        .map(StandardFace::resembling),
-                });
-            if let Some(face) = face {
+                .and_then(|name| name.strip_prefix('@'))
+                .and_then(StandardFace::from_base_font)
+            {
+                let font = super::font::Font::standard(face);
                 block.bold = face.is_bold();
                 block.italic = face.is_italic();
                 block.serif = face.is_serif();
                 block.monospace = face.is_fixed_pitch();
+                block.font_family = Some(font.family());
+                block.font_weight = font.weight_class();
+            }
+            block.spans = self.block_spans(page, block);
+        }
+        blocks
+    }
+
+    /// What the face a font name draws with says about itself: its key, when
+    /// it is the document's; its family, weight, slant, serifs and pitch.
+    fn named_face(&self, name: Option<&str>, key: Option<&str>) -> FaceFacts {
+        use super::standard::StandardFace;
+
+        let key = key.or_else(|| name.and_then(|name| name.strip_prefix('=')));
+        if let Some((key, font)) = key.and_then(|key| self.source_fonts.get_key_value(key)) {
+            return FaceFacts {
+                key: Some(key.clone()),
+                family: Some(font.family()),
+                weight: font.weight_class(),
+                italic: font.is_italic(),
+                serif: font.is_serif(),
+                monospace: font.is_fixed_pitch(),
+            };
+        }
+        if let Some(face) = name
+            .and_then(|name| name.strip_prefix('@'))
+            .and_then(StandardFace::from_base_font)
+        {
+            let font = super::font::Font::standard(face);
+            return FaceFacts {
+                key: None,
+                family: Some(font.family()),
+                weight: font.weight_class(),
+                italic: face.is_italic(),
+                serif: face.is_serif(),
+                monospace: face.is_fixed_pitch(),
+            };
+        }
+        if let Some(font) = name
+            .and_then(|name| name.strip_prefix('+'))
+            .and_then(|key| self.fonts.by_key(key))
+        {
+            let style = super::face::program_style(super::face::ProgramKind::Sfnt, &font.data)
+                .or(super::face::name_style(&font.postscript_name));
+            return FaceFacts {
+                key: None,
+                family: style.family,
+                weight: style.weight.unwrap_or(400),
+                italic: style.italic.unwrap_or(false),
+                serif: style.serif.unwrap_or(false),
+                monospace: style.fixed_pitch.unwrap_or(false),
+            };
+        }
+        // Unnamed text is set in the standard sans.
+        let font = super::font::Font::standard(StandardFace::Helvetica);
+        FaceFacts {
+            key: None,
+            family: Some(font.family()),
+            weight: 400,
+            italic: false,
+            serif: false,
+            monospace: false,
+        }
+    }
+
+    /// Whether a style draws bold and italic type: in its face, or by
+    /// thickening or slanting the face.
+    fn style_looks(&self, style: &BlockStyle) -> (bool, bool) {
+        let face = self.named_face(style.font_name.as_deref(), None);
+        (
+            face.weight >= 600 || style.embolden > 0.0,
+            face.italic || style.skew.abs() > 0.05,
+        )
+    }
+
+    /// The document font of `family` closest to `weight` and `italic`, when
+    /// the document has one of exactly that slant and on that side of bold.
+    fn document_sibling(&self, family: &str, weight: u16, italic: bool) -> Option<String> {
+        let wanted = normalized_family(family);
+        let bold = weight >= 600;
+        self.source_fonts
+            .iter()
+            .filter(|(_, font)| font.program.is_some() || font.face.family.is_some())
+            .filter(|(_, font)| {
+                normalized_family(&font.family()) == wanted
+                    && font.is_bold() == bold
+                    && font.is_italic() == italic
+            })
+            .min_by_key(|(key, font)| {
+                (
+                    (font.weight_class() as i32 - weight as i32).abs(),
+                    // Stable when two fonts are equally close.
+                    (*key).clone(),
+                )
+            })
+            .map(|(key, _)| format!("={key}"))
+    }
+
+    /// `style` with bold and italic as asked: the document's own face of that
+    /// weight and slant in the same family where it has one; the same face
+    /// thickened or slanted where it does not; a standard face otherwise:
+    /// the only way to take away weight or slant a face is drawn with.
+    fn restyled(&self, style: &BlockStyle, bold: bool, italic: bool) -> BlockStyle {
+        use super::standard::StandardFace;
+
+        let mut out = style.clone();
+        let (looks_bold, looks_italic) = self.style_looks(style);
+        if looks_bold == bold && looks_italic == italic {
+            return out;
+        }
+        let face = self.named_face(style.font_name.as_deref(), None);
+        // Synthetic weight and slant first come off: what is left is the face.
+        out.embolden = 0.0;
+        out.skew = 0.0;
+        let (face_bold, face_italic) = (face.weight >= 600, face.italic);
+        if face_bold == bold && face_italic == italic {
+            return out;
+        }
+        if let Some(sibling) = face
+            .family
+            .as_deref()
+            .and_then(|family| self.document_sibling(family, if bold { 700 } else { 400 }, italic))
+        {
+            out.font_name = Some(sibling);
+            return out;
+        }
+        // The same family's real bold or italic from the open font library,
+        // once fetched, rather than the face thickened or slanted.
+        if let Some(sibling) = face
+            .family
+            .as_deref()
+            .and_then(|family| self.library_sibling(family, bold, italic))
+        {
+            out.font_name = Some(sibling);
+            return out;
+        }
+        if let Some(standard) = style
+            .font_name
+            .as_deref()
+            .and_then(|name| name.strip_prefix('@'))
+            .and_then(StandardFace::from_base_font)
+        {
+            out.font_name = Some(format!(
+                "@{}",
+                standard.with_style(bold, italic).base_font()
+            ));
+            return out;
+        }
+        // The face stays; what it lacks is drawn on.
+        let can_thicken = !face_bold || bold;
+        let can_upright = !face_italic || italic;
+        if can_thicken && can_upright {
+            if bold && !face_bold {
+                out.embolden = (out.size * 0.035 * 100.0).round() / 100.0;
+            }
+            if italic && !face_italic {
+                out.skew = 0.212;
+            }
+            return out;
+        }
+        // Lighter or more upright than the face is drawn: a standard face
+        // of the same design.
+        let resembling = match face
+            .key
+            .as_deref()
+            .and_then(|key| self.source_fonts.get(key))
+        {
+            Some(font) => StandardFace::resembling(font),
+            None => StandardFace::for_style(face.serif, face.monospace, false, false),
+        };
+        out.font_name = Some(format!(
+            "@{}",
+            resembling.with_style(bold, italic).base_font()
+        ));
+        out
+    }
+
+    /// Give the characters of new text the formatting asked for over them.
+    ///
+    /// Every property of a [`super::blocks::PdfTextFormat`] is optional, and
+    /// one left out is one this never touches: a stretch told only to go bold
+    /// keeps its face, size, colour, spacing and everything else.
+    fn apply_formats(
+        &self,
+        styled: &mut [(char, usize)],
+        styles: &mut Vec<BlockStyle>,
+        formats: &[super::blocks::PdfTextFormat],
+    ) {
+        if formats.is_empty() {
+            return;
+        }
+        let mut offset = 0u32;
+        for (character, style) in styled.iter_mut() {
+            let units = character.len_utf16() as u32;
+            let at = offset;
+            offset += units;
+            let Some(format) = formats
+                .iter()
+                .rev()
+                .find(|format| format.start <= at && at < format.end)
+            else {
+                continue;
+            };
+            let current = styles[*style].clone();
+            let (was_bold, was_italic) = self.style_looks(&current);
+            let bold = format.bold.unwrap_or(was_bold);
+            let italic = format.italic.unwrap_or(was_italic);
+            // The family first: the face asked for is the one the weight and
+            // the slant are then taken from, so switching to Times and going
+            // bold in one move lands in the document's own Times Bold rather
+            // than in a thickened Times Roman.
+            let mut next = match format
+                .font_family
+                .as_deref()
+                .and_then(|family| self.face_for_family(family, bold, italic))
+            {
+                Some(font_name) => {
+                    let mut moved = current.clone();
+                    moved.font_name = Some(font_name);
+                    // Weight and slant that were drawn onto the old face
+                    // belong to that face, not to this one.
+                    moved.embolden = 0.0;
+                    moved.skew = 0.0;
+                    self.restyled(&moved, bold, italic)
+                }
+                None => self.restyled(&current, bold, italic),
+            };
+            if let Some(size) = format
+                .font_size
+                .filter(|size| size.is_finite() && *size > 0.0)
+            {
+                next.size = (size.clamp(0.5, 1440.0) * 100.0).round() / 100.0;
+            }
+            if let Some(color) = format.color {
+                next.color = Some(color);
+            }
+            if let Some(spacing) = format.letter_spacing.filter(|value| value.is_finite()) {
+                next.text.letter_spacing = (spacing * 1000.0).round() / 1000.0;
+            }
+            if let Some(scale) = format
+                .horizontal_scale
+                .filter(|value| value.is_finite() && *value > 0.0)
+            {
+                next.stretch = (scale.clamp(0.05, 10.0) * 1000.0).round() / 1000.0;
+            }
+            if let Some(rise) = format.rise.filter(|value| value.is_finite()) {
+                next.text.rise = (rise * 100.0).round() / 100.0;
+            }
+            if let Some(opacity) = format.opacity.filter(|value| value.is_finite()) {
+                next.opacity = (opacity.clamp(0.0, 1.0) * 1000.0).round() / 1000.0;
+            }
+            // An outline is a stroke round the glyphs, which a PDF draws by
+            // filling and stroking the same text (render mode 2). Asking for
+            // no width takes it away and leaves the text filled.
+            if let Some(width) = format.outline_width.filter(|value| value.is_finite()) {
+                let width = width.clamp(0.0, 100.0);
+                if width > 0.0 {
+                    next.text.render_mode = 2;
+                    next.text.stroke_width = (width * 100.0).round() / 100.0;
+                    next.text.stroke_color = format.outline_color.or(next.text.stroke_color);
+                } else if next.text.render_mode == 2 {
+                    next.text.render_mode = 0;
+                    next.text.stroke_width = 0.0;
+                    next.text.stroke_color = None;
+                }
+            } else if let Some(color) = format.outline_color {
+                if next.text.render_mode == 2 {
+                    next.text.stroke_color = Some(color);
+                }
+            }
+            // Drawn at the size and in the colour the text now has, rather
+            // than the ones it had before this format reached it.
+            let line = |offset: f64| PdfTextLine {
+                offset: (offset * next.size * 100.0).round() / 100.0,
+                thickness: ((next.size * 0.05).max(0.5) * 100.0).round() / 100.0,
+                color: next.color,
+            };
+            match format.underline {
+                Some(true) if next.text.underline.is_none() => {
+                    next.text.underline = Some(line(0.1));
+                }
+                Some(false) => next.text.underline = None,
+                _ => {}
+            }
+            match format.strikethrough {
+                Some(true) if next.text.strikethrough.is_none() => {
+                    next.text.strikethrough = Some(line(-0.28));
+                }
+                Some(false) => next.text.strikethrough = None,
+                _ => {}
+            }
+            if next == current {
+                continue;
+            }
+            *style = match styles.iter().position(|known| *known == next) {
+                Some(index) => index,
+                None => {
+                    styles.push(next);
+                    styles.len() - 1
+                }
+            };
+        }
+    }
+
+    /// The face to set text in for a family an editor named: the document's
+    /// own font of that family in the weight and slant wanted, a font
+    /// registered with the document, or a standard PDF face.
+    ///
+    /// `None` when nothing here is that family, so text asked for a face that
+    /// does not exist stays in the one it has rather than being moved into a
+    /// face that cannot draw it.
+    fn face_for_family(&self, family: &str, bold: bool, italic: bool) -> Option<String> {
+        self.face_in_hand(family, bold, italic).or_else(|| {
+            // A family of the open font library, once a face of it is
+            // fetched: [`Self::fonts_wanted`] tells a host which to fetch.
+            self.fonts
+                .library()
+                .and_then(|library| library.family_named(family))
+                .and_then(|family| family.installed_face_for(bold, italic))
+                .and_then(|face| face.font())
+                .map(|font| format!("+{}", font.key()))
+        })
+    }
+
+    /// [`Self::face_for_family`] without the open font library: the
+    /// document's own fonts, the standard faces and registered fonts.
+    fn face_in_hand(&self, family: &str, bold: bool, italic: bool) -> Option<String> {
+        use super::standard::StandardFace;
+
+        let wanted = normalized_family(family);
+        if wanted.is_empty() {
+            return None;
+        }
+        // The document's own font of that family in the style asked for; then
+        // its nearest style, since a real face of the right family beats a
+        // slant drawn onto the wrong one.
+        if let Some(name) = self.document_sibling(family, if bold { 700 } else { 400 }, italic) {
+            return Some(name);
+        }
+        if let Some(key) = self
+            .source_fonts
+            .iter()
+            .filter(|(_, font)| font.program.is_some() || font.face.family.is_some())
+            .filter(|(_, font)| normalized_family(&font.family()) == wanted)
+            .min_by_key(|(key, font)| {
+                (
+                    u8::from(font.is_bold() != bold) + u8::from(font.is_italic() != italic),
+                    (*key).clone(),
+                )
+            })
+            .map(|(key, _)| key.clone())
+        {
+            return Some(format!("={key}"));
+        }
+        // A standard face, by the family it belongs to rather than by the name
+        // of one of its four styles, so "Helvetica" can reach Helvetica-Bold.
+        if let Some(face) = StandardFace::family_named(&wanted) {
+            return Some(format!("@{}", face.with_style(bold, italic).base_font()));
+        }
+        // A font registered with the document, which is how a host offers the
+        // faces the device itself has.
+        self.fonts
+            .registered_named(&wanted, bold, italic)
+            .map(|font| format!("+{}", font.key()))
+    }
+
+    /// The library's face of `family` in exactly the weight and slant asked
+    /// for, once fetched, as a style names it.
+    fn library_sibling(&self, family: &str, bold: bool, italic: bool) -> Option<String> {
+        let face = self
+            .fonts
+            .library()?
+            .family(family)?
+            .face_for(bold, italic)
+            .filter(|face| face.is_bold() == bold && face.italic == italic)?;
+        face.font().map(|font| format!("+{}", font.key()))
+    }
+
+    /// The open font library's faces a rewrite would draw with that have not
+    /// been fetched: what a host fetches and hands over
+    /// ([`super::library::FontLibrary::install_face`]) before committing it.
+    /// With them the edit is set in them; without them, as it was before the
+    /// library existed, so an edit made offline still goes through.
+    ///
+    /// Asked of rewriting the block `element_ids` to `text` formatted as
+    /// `formats`: a library family an editor chose; the letters of the new
+    /// text a document font's subset lacks, from that font's own family or a
+    /// family drawn to its widths; a real bold or italic of it where one is
+    /// asked for and the document has none; and, for recognised words, the
+    /// faces whose letters look like the scan's (`scan`, read from the page as
+    /// a rewrite reads it). The same choices the rewrite then makes.
+    pub fn fonts_wanted(
+        &self,
+        element_ids: &[u32],
+        text: &str,
+        formats: &[super::blocks::PdfTextFormat],
+        scan: Option<&ScanColors>,
+    ) -> Result<Vec<&'static super::library::LibraryFace>> {
+        let Some(library) = self.fonts.library() else {
+            return Ok(Vec::new());
+        };
+        let (page_index, _) = self.resolve_selection(element_ids)?;
+        let selected: HashSet<u32> = element_ids.iter().copied().collect();
+        let blocks = self.text_blocks(page_index)?;
+        let Some(block) = blocks.iter().find(|block| {
+            block.element_ids.len() == selected.len()
+                && block.element_ids.iter().all(|id| selected.contains(id))
+        }) else {
+            return Ok(Vec::new());
+        };
+        let page = self.page(page_index)?;
+        let mut out: Vec<&'static super::library::LibraryFace> = Vec::new();
+        let mut want = |face: &'static super::library::LibraryFace| {
+            if !face.is_installed() && !out.iter().any(|known| known.id == face.id) {
+                out.push(face);
+            }
+        };
+
+        // Recognised words: the faces the scan looks like.
+        if let Some(mask) = scan.and_then(|colors| colors.mask.as_ref()) {
+            if let Some((words, scans)) = scanned_words(page, block, mask) {
+                let texts: Vec<&str> = words.iter().map(|(word, _)| *word).collect();
+                let reach =
+                    ((0.08 * block.font_size / mask.pixel_width).ceil() as usize).clamp(1, 8);
+                let defaults: Vec<std::sync::Arc<EmbeddedFont>> = self
+                    .fonts
+                    .default_faces()
+                    .into_iter()
+                    .filter(|font| texts.iter().all(|text| font.covers(text)))
+                    .collect();
+                for face in library_shortlist(library, &texts, &scans, reach, &defaults) {
+                    want(face);
+                }
             }
         }
-        Ok(blocks)
+
+        // The letters of the new text each document font the block is drawn
+        // in lacks, from its own family.
+        let mut keys: Vec<&str> = Vec::new();
+        for id in &block.element_ids {
+            if let Some(key) = page
+                .elements
+                .iter()
+                .find(|element| element.id == *id)
+                .and_then(|element| element.text_style.font_key.as_deref())
+            {
+                if !keys.contains(&key) {
+                    keys.push(key);
+                }
+            }
+        }
+        for key in keys {
+            let Some(font) = self.source_fonts.get(key) else {
+                continue;
+            };
+            let map = if super::text::parse_font_key(key).is_some_and(|(_, name)| name.is_some()) {
+                font.declared_drawing_map()
+            } else {
+                font.drawing_map()
+            };
+            let missing: Vec<char> = text
+                .chars()
+                .filter(|character| !character.is_whitespace() && !character.is_control())
+                .filter(|character| !map.contains_key(&character.to_string()))
+                .collect();
+            if missing.is_empty() {
+                continue;
+            }
+            if let Some(face) = library_face_for_font(&self.fonts, font)
+                .filter(|face| missing.iter().all(|character| face.covers(*character)))
+            {
+                want(face);
+            }
+        }
+
+        // What the formats ask for.
+        for format in formats {
+            let bold = format.bold.unwrap_or(block.bold);
+            let italic = format.italic.unwrap_or(block.italic);
+            match format.font_family.as_deref() {
+                Some(family) => {
+                    if self.face_in_hand(family, bold, italic).is_none() {
+                        if let Some(face) = self.fonts.library_face(family, bold, italic, false) {
+                            want(face);
+                        }
+                    }
+                }
+                None if format.bold.is_some() || format.italic.is_some() => {
+                    let Some(family) = block.font_family.as_deref() else {
+                        continue;
+                    };
+                    let weight = if bold { 700 } else { 400 };
+                    if self.document_sibling(family, weight, italic).is_none() {
+                        if let Some(face) = self
+                            .fonts
+                            .library_face(family, bold, italic, true)
+                            .filter(|face| face.is_bold() == bold && face.italic == italic)
+                        {
+                            want(face);
+                        }
+                    }
+                }
+                None => {}
+            }
+        }
+        Ok(out)
+    }
+
+    /// The families text in this document can be set in, for an editor's font
+    /// list: the document's own fonts, the standard PDF faces, and whatever
+    /// has been registered with the document.
+    ///
+    /// A family appears once however many of its styles exist, and says which
+    /// of bold and italic it has a real face for: the rest are drawn on.
+    pub fn available_fonts(&self) -> Vec<PdfFontChoice> {
+        use super::standard::StandardFace;
+
+        let mut choices: Vec<PdfFontChoice> = Vec::new();
+        let mut add = |family: String, source: PdfFontSource, bold: bool, italic: bool| {
+            let normalized = normalized_family(&family);
+            if normalized.is_empty() {
+                return;
+            }
+            match choices
+                .iter_mut()
+                .find(|choice| normalized_family(&choice.family) == normalized)
+            {
+                Some(known) => {
+                    known.has_bold |= bold;
+                    known.has_italic |= italic;
+                    // The document's own font is the one an editor should name.
+                    if source == PdfFontSource::Document && known.source != PdfFontSource::Document
+                    {
+                        known.source = source;
+                        known.family = family;
+                    }
+                }
+                None => choices.push(PdfFontChoice {
+                    family,
+                    source,
+                    has_bold: bold,
+                    has_italic: italic,
+                    category: None,
+                    needs_download: false,
+                }),
+            }
+        };
+        for font in self.source_fonts.values() {
+            if font.program.is_none() && font.face.family.is_none() {
+                continue;
+            }
+            add(
+                font.family(),
+                PdfFontSource::Document,
+                font.is_bold(),
+                font.is_italic(),
+            );
+        }
+        for face in StandardFace::FAMILIES {
+            add(
+                super::font::Font::standard(face).family(),
+                PdfFontSource::Standard,
+                true,
+                true,
+            );
+        }
+        for font in self.fonts.registered() {
+            let style = super::face::program_style(super::face::ProgramKind::Sfnt, &font.data)
+                .or(super::face::name_style(&font.postscript_name));
+            let Some(family) = style.family else {
+                continue;
+            };
+            add(
+                family,
+                PdfFontSource::Registered,
+                style.weight.unwrap_or(400) >= 600,
+                style.italic.unwrap_or(false),
+            );
+        }
+        // The open font library's families, after everything already here: a
+        // family the document or the host already offers is not listed twice.
+        if let Some(library) = self.fonts.library() {
+            for family in library.families() {
+                let normalized = normalized_family(&family.name);
+                if choices
+                    .iter()
+                    .any(|choice| normalized_family(&choice.family) == normalized)
+                {
+                    continue;
+                }
+                choices.push(PdfFontChoice {
+                    family: family.name.clone(),
+                    source: PdfFontSource::Library,
+                    has_bold: family.has_bold(),
+                    has_italic: family.has_italic(),
+                    category: Some(family.category.clone()).filter(|kind| !kind.is_empty()),
+                    needs_download: !family.faces.iter().any(|face| face.is_installed()),
+                });
+            }
+        }
+        choices.sort_by(|a, b| {
+            a.source
+                .cmp(&b.source)
+                .then_with(|| a.family.to_lowercase().cmp(&b.family.to_lowercase()))
+        });
+        choices
+    }
+
+    /// How every stretch of a block's text is drawn.
+    fn block_spans(
+        &self,
+        page: &PdfCanvasPage,
+        block: &super::blocks::PdfTextBlock,
+    ) -> Vec<super::blocks::PdfTextSpan> {
+        use super::blocks::PdfTextSpan;
+
+        if block.char_elements.len() != block.text.chars().count() {
+            return Vec::new();
+        }
+        let round = |value: f64, step: f64| (value / step).round() * step;
+        let line_of: HashMap<u32, f64> = block
+            .lines
+            .iter()
+            .flat_map(|line| line.element_ids.iter().map(|id| (*id, line.baseline)))
+            .collect();
+        let gaps = measured_letter_gaps(page, block);
+        let (lines, _) = lines_drawn_with(page, block);
+        let mut looks: HashMap<u32, PdfTextSpan> = HashMap::new();
+        let mut spans: Vec<PdfTextSpan> = Vec::new();
+        let mut offset = 0u32;
+        for (character, id) in block.text.chars().zip(&block.char_elements) {
+            let units = character.len_utf16() as u32;
+            let look = match looks.get(id) {
+                Some(look) => look.clone(),
+                None => {
+                    let Some(element) = page.elements.iter().find(|element| element.id == *id)
+                    else {
+                        offset += units;
+                        continue;
+                    };
+                    let face = self.named_face(
+                        element.font_name.as_deref(),
+                        element.text_style.font_key.as_deref(),
+                    );
+                    let size = super::blocks::run_size(element);
+                    let style = &element.text_style;
+                    let mode = style.render_mode % 4;
+                    let rise = line_of
+                        .get(id)
+                        .map(|baseline| baseline - super::blocks::element_baseline(element))
+                        .filter(|rise| rise.abs() >= 0.04 * size)
+                        .map_or(0.0, |rise| round(rise, 0.01));
+                    let drawn = lines.get(id);
+                    let look = PdfTextSpan {
+                        start: 0,
+                        end: 0,
+                        font_key: face.key,
+                        font_family: face.family,
+                        font_weight: if element.embolden > 0.0 {
+                            (face.weight + 300).min(1000)
+                        } else {
+                            face.weight
+                        },
+                        italic: face.italic || element.skew.abs() > 0.05,
+                        serif: face.serif,
+                        monospace: face.monospace,
+                        font_size: round(size, 0.01),
+                        color: element.color,
+                        letter_spacing: round(
+                            style.letter_spacing + gaps.get(id).copied().unwrap_or(0.0),
+                            0.001,
+                        ),
+                        word_spacing: round(style.word_spacing, 0.001),
+                        horizontal_scale: round(set_run_stretch(element), 0.001),
+                        rise,
+                        underline: drawn.is_some_and(|lines| lines.0.is_some()),
+                        strikethrough: drawn.is_some_and(|lines| lines.1.is_some()),
+                        filled: !matches!(mode, 1 | 3),
+                        outline_color: matches!(mode, 1 | 2)
+                            .then_some(style.stroke_color)
+                            .flatten(),
+                        outline_width: if matches!(mode, 1 | 2) {
+                            round(style.stroke_width, 0.01)
+                        } else {
+                            0.0
+                        },
+                        opacity: round(element.opacity, 0.001),
+                    };
+                    looks.insert(*id, look.clone());
+                    look
+                }
+            };
+            match spans.last_mut() {
+                Some(last)
+                    if last.end == offset
+                        && PdfTextSpan {
+                            start: last.start,
+                            end: last.end,
+                            ..look.clone()
+                        } == *last =>
+                {
+                    last.end += units;
+                }
+                _ => spans.push(PdfTextSpan {
+                    start: offset,
+                    end: offset + units,
+                    ..look
+                }),
+            }
+            offset += units;
+        }
+        spans
+    }
+
+    /// The document font most of a block is drawn with: the font its key
+    /// names, or, for text a rewrite set in the document's own font, the
+    /// one its name carries.
+    fn block_font(&self, block: &super::blocks::PdfTextBlock) -> Option<&super::font::Font> {
+        let key = block.font_key.as_deref().or_else(|| {
+            block
+                .font_name
+                .as_deref()
+                .and_then(|name| name.strip_prefix('='))
+        })?;
+        self.source_fonts.get(key)
     }
 
     /// Rewrite a block's text, laid out again in the block's own frame.
     ///
-    /// The block's runs are removed — the writer blanks each one in place, so
-    /// nothing else on the page moves — and the new text is set line by line
+    /// The block's runs are removed: the writer blanks each one in place, so
+    /// nothing else on the page moves, and the new text is set line by line
     /// in the frame the block occupied: the same left edge, width, line pitch
     /// and alignment. Every character keeps the style of the text it replaced
     /// or follows. A character the document's own font cannot draw is set in
@@ -1872,7 +2933,7 @@ impl PdfCanvas {
         element_ids: Vec<u32>,
         text: String,
     ) -> Result<PdfCanvasBatchEditOutcome> {
-        self.rewrite_text_block(&element_ids, Some(text), None, None)
+        self.rewrite_text_block(&element_ids, Some(text), None, None, &[], None)
     }
 
     /// Move or resize a block. A new width re-wraps its text; the height of
@@ -1882,7 +2943,7 @@ impl PdfCanvas {
         element_ids: Vec<u32>,
         bounds: PdfCanvasBounds,
     ) -> Result<PdfCanvasBatchEditOutcome> {
-        self.rewrite_text_block(&element_ids, None, Some(bounds), None)
+        self.rewrite_text_block(&element_ids, None, Some(bounds), None, &[], None)
     }
 
     /// [`Self::replace_text_block`] for recognised words on a scan, with the
@@ -1894,7 +2955,37 @@ impl PdfCanvas {
         text: String,
         colors: ScanColors,
     ) -> Result<PdfCanvasBatchEditOutcome> {
-        self.rewrite_text_block(&element_ids, Some(text), None, Some(colors))
+        self.rewrite_text_block(&element_ids, Some(text), None, Some(colors), &[], None)
+    }
+
+    /// [`Self::replace_text_block`], with formatting asked for over stretches
+    /// of the new text: face, size, colour, weight, slant, spacing, the lines
+    /// drawn with it, and with how the block as a whole is set. Everything
+    /// left unsaid keeps the style of the text it replaced or follows.
+    /// `scan` is the paper and ink of recognised words, when the block is some.
+    pub fn replace_text_block_formatted(
+        &mut self,
+        element_ids: Vec<u32>,
+        text: String,
+        formats: &[super::blocks::PdfTextFormat],
+        layout: Option<super::blocks::PdfTextLayout>,
+        scan: Option<ScanColors>,
+    ) -> Result<PdfCanvasBatchEditOutcome> {
+        self.rewrite_text_block(&element_ids, Some(text), None, scan, formats, layout)
+    }
+
+    /// The program of a font the document embeds, for a host that wants to
+    /// show text in it: a TrueType program Titan reads, with what it says
+    /// about its face.
+    pub fn document_font_program(&self, key: &str) -> Option<DocumentFontProgram> {
+        let font = self.source_fonts.get(key)?;
+        let program = font.program.as_ref()?;
+        Some(DocumentFontProgram {
+            bytes: program.font.data.clone(),
+            family: font.face.family.clone(),
+            weight: font.weight_class(),
+            italic: font.is_italic(),
+        })
     }
 
     /// [`Self::move_text_block`] for recognised words on a scan.
@@ -1904,7 +2995,7 @@ impl PdfCanvas {
         bounds: PdfCanvasBounds,
         colors: ScanColors,
     ) -> Result<PdfCanvasBatchEditOutcome> {
-        self.rewrite_text_block(&element_ids, None, Some(bounds), Some(colors))
+        self.rewrite_text_block(&element_ids, None, Some(bounds), Some(colors), &[], None)
     }
 
     /// Where to read a block of recognised words' paper and ink from: the page
@@ -1955,13 +3046,156 @@ impl PdfCanvas {
         Some((page_index, block))
     }
 
+    /// Rewrite a block: see [`Self::replace_text_block`]. `bounds` moves it:
+    /// for text set at an angle, the box it is drawn turned from (its
+    /// `frame`), moved on the page.
+    #[allow(clippy::too_many_arguments)]
     fn rewrite_text_block(
         &mut self,
         element_ids: &[u32],
         text: Option<String>,
         bounds: Option<PdfCanvasBounds>,
         scan: Option<ScanColors>,
+        formats: &[super::blocks::PdfTextFormat],
+        layout: Option<super::blocks::PdfTextLayout>,
     ) -> Result<PdfCanvasBatchEditOutcome> {
+        let (page_index, _) = self.resolve_selection(element_ids)?;
+        let page_position = self.page_position(page_index)?;
+        let turned = {
+            let page = &self.pages[page_position];
+            let wanted: HashSet<u32> = element_ids.iter().copied().collect();
+            let angle = page
+                .elements
+                .iter()
+                .find(|element| wanted.contains(&element.id))
+                .map(|element| element.rotation_degrees)
+                .unwrap_or(0.0);
+            super::blocks::turned_text(page).into_iter().find(|turned| {
+                let near = (turned.turn.degrees - angle.rem_euclid(360.0)).rem_euclid(360.0);
+                near.min(360.0 - near) <= 0.5
+                    && element_ids
+                        .iter()
+                        .all(|id| turned.page.elements.iter().any(|element| element.id == *id))
+            })
+        };
+        let Some(turned) = turned else {
+            let (new_ids, before) =
+                self.rewrite_block_here(element_ids, text, bounds, scan, formats, layout)?;
+            self.record_state(before, true);
+            return self.batch_outcome(page_index, &new_ids, 0.0, 0.0, None, None);
+        };
+
+        // Text at an angle is rewritten in its own frame, where it runs level:
+        // the page is swapped for that frame's view of it for the rewrite, and
+        // what the rewrite changed there is set back on the page turned.
+        let before = self.state();
+        let turn = turned.turn;
+        let level_before: HashSet<u32> = turned
+            .page
+            .elements
+            .iter()
+            .map(|element| element.id)
+            .collect();
+        let frames_before = turned.page.text_frames.clone();
+        let level_bounds = match bounds {
+            Some(asked) => {
+                let block = super::blocks::detect_level_blocks(&turned.page)
+                    .into_iter()
+                    .find(|block| {
+                        block.element_ids.len() == element_ids.len()
+                            && element_ids.iter().all(|id| block.element_ids.contains(id))
+                    })
+                    .ok_or_else(|| {
+                        CoreError::Encode(
+                            "that text has changed since it was selected; select it again"
+                                .to_string(),
+                        )
+                    })?;
+                let placed = turn.place(block.clone());
+                let (dx, dy) =
+                    turn.level_step(asked.left - placed.frame.left, asked.top - placed.frame.top);
+                Some(PdfCanvasBounds {
+                    left: block.bounds.left + dx,
+                    top: block.bounds.top + dy,
+                    width: asked.width,
+                    height: asked.height,
+                })
+            }
+            None => None,
+        };
+        let real = std::mem::replace(&mut self.pages[page_position], turned.page);
+        let rewritten =
+            self.rewrite_block_here(element_ids, text, level_bounds, scan, formats, layout);
+        let level_after = std::mem::replace(&mut self.pages[page_position], real);
+        let (new_ids, _) = rewritten?;
+
+        let page = &mut self.pages[page_position];
+        let level_now: HashSet<u32> = level_after
+            .elements
+            .iter()
+            .map(|element| element.id)
+            .collect();
+        page.elements.retain(|element| {
+            !level_before.contains(&element.id) || level_now.contains(&element.id)
+        });
+        let mut z_index = page
+            .elements
+            .iter()
+            .map(|element| element.z_index)
+            .max()
+            .unwrap_or(-1);
+        let mut added: Vec<&PdfCanvasElement> = level_after
+            .elements
+            .iter()
+            .filter(|element| !level_before.contains(&element.id))
+            .collect();
+        added.sort_by_key(|element| element.z_index);
+        for element in added {
+            let mut placed = if element.kind == PdfCanvasElementKind::VectorPath {
+                turn.turn_path(element, super::blocks::Turn::page)
+            } else {
+                turn.page_run(element)
+            };
+            z_index = z_index.saturating_add(1);
+            placed.z_index = z_index;
+            page.elements.push(placed);
+        }
+        for tag in frames_before.keys() {
+            if !level_after.text_frames.contains_key(tag) {
+                page.text_frames.remove(tag);
+            }
+        }
+        for (tag, frame) in &level_after.text_frames {
+            if frames_before.get(tag) != Some(frame) {
+                page.text_frames.insert(
+                    *tag,
+                    super::blocks::PdfTextFrame {
+                        turn: turn.degrees,
+                        ..frame.clone()
+                    },
+                );
+            }
+        }
+        page.invalidate_index();
+        self.refresh_page_text(page_position);
+        self.recompute_text_ranges()?;
+        self.record_state(before, true);
+        self.batch_outcome(page_index, &new_ids, 0.0, 0.0, None, None)
+    }
+
+    /// Plan and make a block's rewrite on the page as it stands, without
+    /// recording it: the ids of what now draws the block, and the state to
+    /// record the change against.
+    #[allow(clippy::too_many_arguments)]
+    fn rewrite_block_here(
+        &mut self,
+        element_ids: &[u32],
+        text: Option<String>,
+        bounds: Option<PdfCanvasBounds>,
+        scan: Option<ScanColors>,
+        formats: &[super::blocks::PdfTextFormat],
+        layout: Option<super::blocks::PdfTextLayout>,
+    ) -> Result<(Vec<u32>, CanvasState)> {
         use super::blocks::{PdfTextAlignment, PdfTextFrame, ASCENT};
         use super::standard::StandardFace;
 
@@ -2006,7 +3240,7 @@ impl PdfCanvas {
             None => block.text.clone(),
         };
         // On a scan, what a retype leaves unchanged at the start stays the
-        // scan's own pixels — not covered, not redrawn — so a character the
+        // scan's own pixels, not covered, not redrawn, so a character the
         // recognition misread, or a symbol no font here draws the way the
         // document printed it, is not replaced by the misreading.
         let keep = match (scan.as_ref(), retyped, bounds) {
@@ -2016,7 +3250,7 @@ impl PdfCanvas {
             _ => None,
         };
 
-        let (drafts, styles, frame, old_tag) = {
+        let (drafts, styles, frame, old_tag, rule_sources) = {
             let page = &self.pages[page_position];
             let old_tag = page
                 .elements
@@ -2039,35 +3273,108 @@ impl PdfCanvas {
                 alignment: block.alignment,
                 first_line_indent: block.first_line_indent,
                 hard_breaks: Vec::new(),
+                turn: 0.0,
             });
             if let Some(bounds) = bounds {
                 frame.baseline += bounds.top - block.bounds.top;
                 frame.left = bounds.left;
                 frame.width = bounds.width.max(1.0);
             }
+            // How the block as a whole is set, where an editor changed it.
+            // Before the frame is measured or grown below, because both of
+            // those work from the edge the text is set against: a block just
+            // made right-aligned has to grow leftwards from this point on.
+            if let Some(layout) = layout {
+                if let Some(alignment) = layout.alignment {
+                    frame.alignment = alignment;
+                }
+                if let Some(indent) = layout.first_line_indent.filter(|indent| indent.is_finite()) {
+                    frame.first_line_indent =
+                        (indent.clamp(-10_000.0, 10_000.0) * 100.0).round() / 100.0;
+                }
+                if let Some(height) = layout
+                    .line_height
+                    .filter(|height| height.is_finite() && *height > 0.0)
+                {
+                    frame.line_height = (height.clamp(0.1, 10_000.0) * 100.0).round() / 100.0;
+                }
+            }
 
-            // One style per distinct font, size and colour among the runs.
+            // What the page says about each run beyond its own text state: how
+            // far above its line it sits, how far apart its letters are set,
+            // and the lines drawn with it. Recognised words say none of it;
+            // their look is read off the scan below.
+            let line_of: HashMap<u32, f64> = block
+                .lines
+                .iter()
+                .flat_map(|line| line.element_ids.iter().map(|id| (*id, line.baseline)))
+                .collect();
+            let letter_gaps = if scan.is_none() {
+                measured_letter_gaps(page, &block)
+            } else {
+                HashMap::new()
+            };
+            let (text_lines, rule_sources) = if scan.is_none() {
+                lines_drawn_with(page, &block)
+            } else {
+                (HashMap::new(), Vec::new())
+            };
+
+            // One style per distinct way of drawing among the runs.
             let mut styles: Vec<BlockStyle> = Vec::new();
             let mut style_of: HashMap<u32, usize> = HashMap::new();
             for id in &block.element_ids {
                 let Some(element) = page.elements.iter().find(|element| element.id == *id) else {
                     continue;
                 };
-                // A run drawn inside a form names its font in the form's own
-                // resources, which the page's font table knows nothing about.
-                let font_name = if element.source_stream.is_some() {
-                    None
-                } else {
-                    element.font_name.clone()
+                // The document's own font, by the name the whole document
+                // knows it by: a run in a form names its font in the form's
+                // resources, which mean nothing on the page.
+                let font_name = match element.text_style.font_key.as_deref() {
+                    Some(key) if self.source_fonts.contains_key(key) => Some(format!("={key}")),
+                    _ if element.origin == PdfCanvasElementOrigin::PdfContent => None,
+                    _ => element.font_name.clone(),
                 };
+                let size = super::blocks::run_size(element);
+                // Rounded throughout, so runs that differ only in a producer's
+                // last decimal place are one style rather than a dozen.
+                let round = |value: f64, step: f64| (value / step).round() * step;
+                let rise = line_of
+                    .get(id)
+                    .map(|baseline| baseline - super::blocks::element_baseline(element))
+                    .filter(|rise| rise.abs() >= 0.04 * size)
+                    .map_or(0.0, |rise| round(rise, 0.01));
+                let mut text = PdfTextRunStyle {
+                    font_key: None,
+                    letter_spacing: round(
+                        element.text_style.letter_spacing
+                            + letter_gaps.get(id).copied().unwrap_or(0.0),
+                        0.001,
+                    ),
+                    word_spacing: round(element.text_style.word_spacing, 0.001),
+                    horizontal_scale: 1.0,
+                    rise,
+                    render_mode: element.text_style.render_mode,
+                    stroke_color: element.text_style.stroke_color,
+                    stroke_width: round(element.text_style.stroke_width, 0.01),
+                    underline: None,
+                    strikethrough: None,
+                    structure: None,
+                    anchored: false,
+                };
+                if let Some((underline, strikethrough)) = text_lines.get(id) {
+                    text.underline = underline.clone();
+                    text.strikethrough = strikethrough.clone();
+                }
                 let style = BlockStyle {
                     font_name,
-                    size: super::blocks::run_size(element),
+                    size,
                     color: element.color,
-                    // Rounded, so runs that differ only in a producer's last
-                    // decimal place are one style rather than a dozen.
-                    skew: (element.skew * 1000.0).round() / 1000.0,
-                    stretch: set_run_stretch(page, element, &self.fonts),
+                    skew: round(element.skew, 0.001),
+                    stretch: round(set_run_stretch(element), 0.001),
+                    embolden: round(element.embolden, 0.01),
+                    text,
+                    opacity: round(element.opacity, 0.001),
                 };
                 let index = match styles.iter().position(|known| *known == style) {
                     Some(index) => index,
@@ -2080,39 +3387,48 @@ impl PdfCanvas {
             }
             if styles.is_empty() {
                 styles.push(BlockStyle {
-                    font_name: block.font_name.clone(),
+                    font_name: block.font_key.as_ref().map(|key| format!("={key}")),
                     size: block.font_size,
                     color: block.color,
                     skew: 0.0,
                     stretch: 1.0,
+                    embolden: 0.0,
+                    text: PdfTextRunStyle::default(),
+                    opacity: 1.0,
                 });
             }
             // Recognised words have no face or colour of their own; they were
             // read off pixels. The new text is set in the face that draws them
-            // most as the scan shows them — family, weight, lean — as narrow or
+            // most as the scan shows them, family, weight, lean, as narrow or
             // as wide as their letters ran, at the size they were printed at,
             // in the ink they were printed in.
             if let Some(colors) = scan.as_ref() {
-                let (font_name, stretch) = match printed_type(page, &block, colors, &self.fonts) {
-                    Some(printed) => (printed.face.font_name(), printed.stretch),
-                    None => {
-                        // Nothing that could be drawn and compared: strokes a
-                        // seventh of an em or thicker were printed bold — a
-                        // regular sans stem is under a tenth, a bold one about a
-                        // seventh.
-                        let bold = colors
-                            .stroke
-                            .is_some_and(|stroke| stroke / block.font_size.max(0.1) > 0.115);
-                        let name = format!("@{}", StandardFace::HelveticaBold.base_font());
-                        (bold.then_some(name), 1.0)
-                    }
-                };
+                let (font_name, stretch, embolden) =
+                    match printed_type(page, &block, colors, &self.fonts) {
+                        Some(printed) => {
+                            (printed.face.font_name(), printed.stretch, printed.embolden)
+                        }
+                        None => {
+                            // Nothing that could be drawn and compared: strokes a
+                            // seventh of an em or thicker were printed bold: a
+                            // regular sans stem is under a tenth, a bold one about a
+                            // seventh.
+                            let bold = colors
+                                .stroke
+                                .is_some_and(|stroke| stroke / block.font_size.max(0.1) > 0.115);
+                            let name = format!("@{}", StandardFace::HelveticaBold.base_font());
+                            (bold.then_some(name), 1.0, 0.0)
+                        }
+                    };
                 styles = vec![BlockStyle {
                     font_name,
                     size: block.font_size,
                     color: Some(colors.ink),
                     skew: 0.0,
                     stretch,
+                    embolden,
+                    text: PdfTextRunStyle::default(),
+                    opacity: 1.0,
                 }];
                 style_of = block.element_ids.iter().map(|id| (*id, 0)).collect();
             }
@@ -2124,10 +3440,38 @@ impl PdfCanvas {
                 .collect();
             let new_chars: Vec<char> = new_text.chars().collect();
             let fallback = style_of.get(&block.id).copied().unwrap_or(0);
-            let styled = inherit_styles(&old_chars, &old_styles, &new_chars, fallback);
+            let mut styled = inherit_styles(&old_chars, &old_styles, &new_chars, fallback);
+            // Formatting asked for over the new text, where it differs from
+            // what each character inherited.
+            let largest = |styled: &[(char, usize)], styles: &[BlockStyle]| {
+                styled
+                    .iter()
+                    .map(|(_, style)| styles[*style].size)
+                    .fold(0.0_f64, f64::max)
+            };
+            let was_largest = largest(&styled, &styles);
+            self.apply_formats(&mut styled, &mut styles, formats);
+            // Type set larger needs its lines further apart, and type set
+            // smaller leaves a hole between them. Unless a line height was
+            // asked for outright, the block's pitch follows the size of its
+            // largest text, which is what it was set from to begin with.
+            let now_largest = largest(&styled, &styles);
+            if layout.and_then(|layout| layout.line_height).is_none()
+                && was_largest > 0.01
+                && now_largest > 0.01
+                && (now_largest - was_largest).abs() > 0.01
+            {
+                frame.line_height =
+                    ((frame.line_height * now_largest / was_largest) * 100.0).round() / 100.0;
+            }
 
-            let fonts = page.source_id.and_then(|id| self.source_fonts.get(&id));
-            let resolver = FaceResolver::new(&styles, fonts, &self.fonts, Hint::of(&new_text));
+            let mut resolver = FaceResolver::new(
+                &styles,
+                &self.source_fonts,
+                &self.fonts,
+                Hint::of(&new_text),
+            );
+            resolver.settle_substitutes(&styled);
             let mut missing: Vec<char> = Vec::new();
             for (character, style) in &styled {
                 if !character.is_whitespace()
@@ -2213,7 +3557,7 @@ impl PdfCanvas {
             // and this frame sets text with the widths of the faces that will
             // draw it. The two rarely agree to the point: a space a producer
             // drew as a narrow gap measures a full space here. A line that
-            // filled its box then comes out a hair too wide and wraps — on a
+            // filled its box then comes out a hair too wide and wraps: on a
             // move that changed nothing but where the block sits, which is how
             // this was found. So until a new width is asked for, every line the
             // block already has fits its frame.
@@ -2242,6 +3586,9 @@ impl PdfCanvas {
                             .filter_map(|id| page.elements.iter().find(|element| element.id == *id))
                             .collect();
                         let mut width = indent;
+                        // The space set after the line's last letter is not
+                        // part of what the line measures.
+                        let mut after_last = 0.0;
                         for (position, element) in runs.iter().enumerate() {
                             let style = style_of.get(&element.id).copied().unwrap_or(fallback);
                             let mut text = element.text.as_deref().unwrap_or_default();
@@ -2266,8 +3613,11 @@ impl PdfCanvas {
                                 .chars()
                                 .map(|character| resolver.advance(style, character))
                                 .sum::<f64>();
+                            if !text.is_empty() {
+                                after_last = styles[style].text.letter_spacing.max(0.0);
+                            }
                         }
-                        width
+                        width - after_last
                     })
                     .fold(0.0, f64::max);
                 // Widened from the edge the text is set against: right-aligned
@@ -2287,11 +3637,11 @@ impl PdfCanvas {
             // A one-line block grows as it is typed into before it wraps, the
             // way a text box in any editor does: to the right for left-aligned
             // text, out from its centre for a centred title, leftwards for text
-            // set against the right margin — never past the page's margins or
+            // set against the right margin, never past the page's margins or
             // into the next thing on its row.
             //
-            // A block whose lines each stand alone — a name over a name, an
-            // amount over its tax — grows the same way, by its widest line.
+            // A block whose lines each stand alone: a name over a name, an
+            // amount over its tax: grows the same way, by its widest line.
             let lines_stand_alone = block.lines.len() == block.text.split('\n').count();
             if !framed
                 && bounds.is_none()
@@ -2301,9 +3651,17 @@ impl PdfCanvas {
                 let natural: f64 = styled
                     .split(|(character, _)| *character == '\n')
                     .map(|line| {
+                        let after_last = line
+                            .iter()
+                            .rev()
+                            .find(|(character, _)| !character.is_whitespace())
+                            .map_or(0.0, |(_, style)| {
+                                styles[*style].text.letter_spacing.max(0.0)
+                            });
                         line.iter()
                             .map(|(character, style)| resolver.advance(*style, *character))
                             .sum::<f64>()
+                            - after_last
                     })
                     .fold(0.0, f64::max);
                 if natural > frame.width {
@@ -2314,10 +3672,22 @@ impl PdfCanvas {
                             frame.width = natural.min(room).max(frame.width);
                         }
                         PdfTextAlignment::Center => {
+                            // Out from the centre while there is room on both
+                            // sides; along the row, away from whatever stands
+                            // on one side, once there is not.
                             let center = frame.left + frame.width / 2.0;
-                            let half_room = (center - margin).min(page.width - margin - center);
-                            let width = natural.min(2.0 * half_room).max(frame.width);
-                            frame.left = center - width / 2.0;
+                            let (lowest, highest) = row_limits(page, &block, &blocks, margin);
+                            let width = natural
+                                .min((highest - lowest).max(frame.width))
+                                .max(frame.width);
+                            let mut left = center - width / 2.0;
+                            if left < lowest {
+                                left = lowest;
+                            }
+                            if left + width > highest {
+                                left = (highest - width).max(lowest.min(frame.left));
+                            }
+                            frame.left = left;
                             frame.width = width;
                         }
                         PdfTextAlignment::Right => {
@@ -2336,9 +3706,10 @@ impl PdfCanvas {
             // from where the kept pixels end, since they cannot move; the
             // paragraphs after it are set the way the block sets them.
             let advance = |style: usize, character: char| resolver.advance(style, character);
+            let trailing = |style: usize| styles[style].text.letter_spacing;
             let (lines, laid_text, first_line) = match &keep {
                 None => (
-                    super::reflow::lay_out(
+                    super::reflow::lay_out_with(
                         &styled,
                         super::reflow::Frame {
                             left: frame.left,
@@ -2349,6 +3720,7 @@ impl PdfCanvas {
                             first_line_indent: frame.first_line_indent,
                         },
                         &advance,
+                        &trailing,
                     ),
                     new_text.clone(),
                     0,
@@ -2379,7 +3751,7 @@ impl PdfCanvas {
                         ) {
                             frame.width = width;
                         }
-                        lines = super::reflow::lay_out(
+                        lines = super::reflow::lay_out_with(
                             opening,
                             super::reflow::Frame {
                                 left: frame.left,
@@ -2390,10 +3762,11 @@ impl PdfCanvas {
                                 first_line_indent: indent,
                             },
                             &advance,
+                            &trailing,
                         );
                     }
                     if let Some(after) = after {
-                        let mut more = super::reflow::lay_out(
+                        let mut more = super::reflow::lay_out_with(
                             after,
                             super::reflow::Frame {
                                 left: frame.left,
@@ -2404,6 +3777,7 @@ impl PdfCanvas {
                                 first_line_indent: 0.0,
                             },
                             &advance,
+                            &trailing,
                         );
                         // After the kept line's own paragraph, a break; after a
                         // kept break, the break is already the kept block's.
@@ -2427,10 +3801,43 @@ impl PdfCanvas {
                         .map(|(index, _)| (index + first_line) as u32),
                 )
                 .collect();
+            // A word wider than the frame has a line to itself and stands out
+            // of it to the right. The frame is widened to hold it: a frame
+            // that does not hold its own runs is read as one the page moved
+            // out from under, and the block fell apart. The W-9's "–" box
+            // retyped longer read back as a list marker, its last word joined
+            // to the label below.
+            let reach = lines
+                .iter()
+                .filter_map(|line| line.pieces.last())
+                .map(|piece| {
+                    piece.x + piece.width - trailing(piece.style).clamp(0.0, piece.width.max(0.0))
+                })
+                .fold(f64::NEG_INFINITY, f64::max);
+            if reach > frame.left + frame.width + 0.01 {
+                frame.width = reach - frame.left;
+            }
 
             let mut drafts: Vec<TextDraft> = Vec::new();
             for (line_number, line) in lines.iter().enumerate() {
-                for piece in &line.pieces {
+                // How far apart a reader takes the line's letters to be set,
+                // in ems: on a line of nothing but one-letter words, ". . . .
+                // 5", the gaps between them are all it has to go on.
+                let letter_gap = super::blocks::letter_gap_of(
+                    &line
+                        .pieces
+                        .iter()
+                        .map(|piece| {
+                            (
+                                piece.text.as_str(),
+                                piece.x,
+                                piece.x + piece.width,
+                                styles[piece.style].size,
+                            )
+                        })
+                        .collect::<Vec<_>>(),
+                );
+                for (index, piece) in line.pieces.iter().enumerate() {
                     // A word the document's font can only partly draw is split
                     // where the face changes, each part placed where it falls.
                     let mut x = piece.x;
@@ -2454,15 +3861,42 @@ impl PdfCanvas {
                                     face,
                                     x,
                                     width,
-                                    baseline: line.baseline,
+                                    // A superscript stays up, a subscript down.
+                                    baseline: line.baseline - styles[piece.style].text.rise,
                                     style: piece.style,
                                     line: line_number as u32,
+                                    spaces_after: String::new(),
                                 });
                             }
                         }
                         x += width;
                     }
-                    if let Some(done) = current.take() {
+                    if let Some(mut done) = current.take() {
+                        // One space is what the gap to the next word already
+                        // says. More are written after the word, so the text
+                        // reads back with every one of them: in a face that
+                        // can draw a space, or the save would refuse. So is
+                        // one where the gap is hardly wider than a gap between
+                        // letters, which no reader can tell from none: Figma's
+                        // Manrope sets its space a fifth of an em, and "Royal
+                        // Fuchsia" came back "RoyalFuchsia"; the W-9 squeezes
+                        // one space to half its width. A line read as set a
+                        // letter at a time needs its spaces wider by as much
+                        // as its letters stand apart.
+                        let spaces = piece.spaces_after.chars().count();
+                        let narrow = line.pieces.get(index + 1).is_some_and(|next| {
+                            let size = styles[piece.style]
+                                .size
+                                .min(styles[next.style].size)
+                                .max(0.1);
+                            next.x - (piece.x + piece.width)
+                                <= 1.1 * (super::blocks::WORD_GAP + letter_gap) * size
+                        });
+                        if (spaces >= 2 || (spaces == 1 && narrow))
+                            && resolver.face_draws(&done.face, ' ')
+                        {
+                            done.spaces_after = piece.spaces_after.clone();
+                        }
                         drafts.push(done);
                     }
                 }
@@ -2491,7 +3925,22 @@ impl PdfCanvas {
                 frame.left = left;
                 frame.width = (right - left).max(1.0);
             }
-            (drafts, styles, frame, old_tag)
+            if std::env::var_os("DBG_DRAFTS").is_some() {
+                for draft in &drafts {
+                    let face = match &draft.face {
+                        Face::Source(key) => format!("source {key}"),
+                        Face::Standard(face) => format!("standard {}", face.base_font()),
+                        Face::Embedded(face) => format!("embedded {}", face.0.key()),
+                    };
+                    let style = &styles[draft.style];
+                    eprintln!(
+                        "DBG_DRAFTS {:?} x {:.2} w {:.2} style {} after {:?} {face} size {:.3} stretch {:.4} ls {:.4} ws {:.4}",
+                        draft.text, draft.x, draft.width, draft.style, draft.spaces_after,
+                        style.size, style.stretch, style.text.letter_spacing, style.text.word_spacing
+                    );
+                }
+            }
+            (drafts, styles, frame, old_tag, rule_sources)
         };
 
         let before = self.state();
@@ -2510,8 +3959,8 @@ impl PdfCanvas {
                     let page = &self.pages[page_position];
                     (page.width, page.height)
                 };
-                // The words' box and whatever of their ink runs past it — the
-                // edge of a letter the recognition box cut through — padded.
+                // The words' box and whatever of their ink runs past it: the
+                // edge of a letter the recognition box cut through: padded.
                 let pad = 0.12 * block.font_size;
                 let inked = colors.ink_bounds.unwrap_or(block.bounds);
                 let (ink_left, ink_top) = (
@@ -2600,17 +4049,21 @@ impl PdfCanvas {
             }
             None => Vec::new(),
         };
-        // Lines drawn with the words — an underline, a line struck through:
-        // read off the scan, or carried from the ones an earlier rewrite drew
-        // with this block, which go with its old runs.
+        // Lines drawn with the words: an underline, a line struck through.
+        // On a scan they run under every line of the block: read off the scan,
+        // or carried from the ones an earlier rewrite drew with this block,
+        // which go with its old runs. Anywhere else each run carries its own,
+        // found with the runs' other styles above.
         let rule_marks: Vec<u32> = old_tag
             .map(|old| {
                 self.pages[page_position]
                     .elements
                     .iter()
                     .filter(|element| {
-                        element.kind == PdfCanvasElementKind::Image
-                            && element.origin == PdfCanvasElementOrigin::User
+                        matches!(
+                            element.kind,
+                            PdfCanvasElementKind::Image | PdfCanvasElementKind::VectorPath
+                        ) && element.origin == PdfCanvasElementOrigin::User
                             && element.block_index == Some(old)
                     })
                     .map(|element| element.id)
@@ -2621,7 +4074,9 @@ impl PdfCanvas {
             Some(colors) => printed_rules(&block, colors),
             None => Vec::new(),
         };
-        let rules = if read_rules.is_empty() {
+        let rules = if scan.is_none() {
+            Vec::new()
+        } else if read_rules.is_empty() {
             let mut carried: Vec<Rule> = Vec::new();
             for mark in self.pages[page_position]
                 .elements
@@ -2638,6 +4093,7 @@ impl PdfCanvas {
                 let rule = Rule {
                     offset: mark.bounds.top - line.baseline,
                     thickness: mark.bounds.height,
+                    right: f64::NEG_INFINITY,
                 };
                 if !carried.iter().any(|known| {
                     (known.offset - rule.offset).abs() < 0.1 * block.font_size.max(0.1)
@@ -2664,16 +4120,17 @@ impl PdfCanvas {
             kept.whole.len() + usize::from(kept.part.is_some())
         });
         let mut created = Vec::with_capacity(drafts.len());
+        let mut created_styles = Vec::with_capacity(drafts.len());
         for (word, draft) in drafts.into_iter().enumerate() {
             let style = &styles[draft.style];
-            let font_name = match &draft.face {
-                Face::Source(name) => Some(name.clone()),
-                Face::Standard(face) => Some(format!("@{}", face.base_font())),
-                Face::Embedded(face) => Some(format!("+{}", face.0.key())),
+            let (font_name, font_key) = match &draft.face {
+                Face::Source(key) => (Some(format!("={key}")), Some(key.clone())),
+                Face::Standard(face) => (Some(format!("@{}", face.base_font())), None),
+                Face::Embedded(face) => (Some(format!("+{}", face.0.key())), None),
             };
             z_index = z_index.saturating_add(1);
             let id = self.take_element_id()?;
-            created.push(block_text_element(BlockTextElement {
+            let mut element = block_text_element(BlockTextElement {
                 id,
                 page_index,
                 text: draft.text,
@@ -2691,13 +4148,113 @@ impl PdfCanvas {
                 line: draft.line,
                 word: (word + kept_count) as u32,
                 skew: style.skew,
-            }));
+                embolden: style.embolden,
+                text_style: PdfTextRunStyle {
+                    font_key,
+                    horizontal_scale: style.stretch,
+                    ..style.text.clone()
+                },
+            });
+            element.opacity = style.opacity;
+            element.text_suffix = draft.spaces_after;
+            created.push(element);
+            created_styles.push(draft.style);
         }
 
-        // The lines drawn with the words, with each line's new words, in their
-        // ink, as far as they reach — and on the line the kept pixels end on,
-        // from where their own lines were covered.
+        // Each run's own lines, under or through the words that carry them:
+        // one line across neighbouring words that carry the same one, as a
+        // word processor underlines the space between two underlined words
+        // and stops at the first word that is not.
         let mut rule_elements = Vec::new();
+        {
+            struct Span {
+                /// The last run the line was drawn with, by its place in
+                /// `created`.
+                last: usize,
+                left: f64,
+                right: f64,
+                baseline: f64,
+                rule: PdfTextLine,
+            }
+            let mut spans: Vec<Span> = Vec::new();
+            let mut previous_on_line: HashMap<u32, usize> = HashMap::new();
+            for (index, (element, style)) in created.iter().zip(&created_styles).enumerate() {
+                if element
+                    .text
+                    .as_deref()
+                    .is_none_or(|text| text.trim().is_empty())
+                {
+                    continue;
+                }
+                let text = &styles[*style].text;
+                let previous = previous_on_line.insert(element.line_index.unwrap_or(0), index);
+                // On the line the run is set on, not the one it is raised to.
+                let baseline = element.bounds.top + element.bounds.height * ASCENT + text.rise;
+                // The space after the last letter is not ink.
+                let right = element.bounds.right() - text.letter_spacing.max(0.0);
+                for rule in [&text.underline, &text.strikethrough].into_iter().flatten() {
+                    let continues = previous.and_then(|previous| {
+                        spans.iter_mut().find(|span| {
+                            span.last == previous
+                                && (span.rule.offset - rule.offset).abs()
+                                    < 0.05 * element.bounds.height
+                                && span.rule.color == rule.color
+                        })
+                    });
+                    match continues {
+                        Some(span) => {
+                            span.last = index;
+                            span.left = span.left.min(element.bounds.left);
+                            span.right = span.right.max(right);
+                            span.rule.thickness = span.rule.thickness.max(rule.thickness);
+                        }
+                        None => spans.push(Span {
+                            last: index,
+                            left: element.bounds.left,
+                            right,
+                            baseline,
+                            rule: rule.clone(),
+                        }),
+                    }
+                }
+            }
+            for Span {
+                left,
+                right,
+                baseline,
+                rule,
+                ..
+            } in spans
+            {
+                if right <= left {
+                    continue;
+                }
+                z_index = z_index.saturating_add(1);
+                let thickness = rule.thickness.max(0.01);
+                let mut mark = rule_element(
+                    self.take_element_id()?,
+                    page_index,
+                    PdfCanvasBounds {
+                        left,
+                        top: baseline + rule.offset - thickness / 2.0,
+                        width: right - left,
+                        height: thickness,
+                    },
+                    rule.color.unwrap_or(PdfCanvasColor {
+                        red: 0.0,
+                        green: 0.0,
+                        blue: 0.0,
+                    }),
+                    z_index,
+                );
+                mark.block_index = Some(tag);
+                rule_elements.push(mark);
+            }
+        }
+
+        // The lines drawn with a scan's words, with each line's new words, in
+        // their ink, as far as they reach, and on the line the kept pixels end
+        // on, from where their own lines were covered.
         if !rules.is_empty() {
             let color = styles
                 .first()
@@ -2707,12 +4264,6 @@ impl PdfCanvas {
                     green: 0.0,
                     blue: 0.0,
                 });
-            let byte = |value: f64| (value.clamp(0.0, 1.0) * 255.0).round() as u8;
-            let ink = super::image::solid_color_image(
-                byte(color.red),
-                byte(color.green),
-                byte(color.blue),
-            )?;
             let mut lines: std::collections::BTreeMap<u32, (f64, f64, f64)> =
                 std::collections::BTreeMap::new();
             for element in &created {
@@ -2732,18 +4283,31 @@ impl PdfCanvas {
                 entry.0 = entry.0.min(element.bounds.left);
                 entry.1 = entry.1.max(element.bounds.right());
             }
+            let kept_line = keep
+                .as_ref()
+                .filter(|kept| !kept.fresh_line)
+                .map(|kept| kept.line as u32);
             if let Some(kept) = keep.as_ref().filter(|kept| !kept.fresh_line) {
                 if let Some(entry) = lines.get_mut(&(kept.line as u32)) {
                     entry.0 = entry.0.min(kept.cover_from);
                 }
             }
-            for (left, right, baseline) in lines.into_values() {
+            for (line, (left, right, baseline)) in lines {
                 if right <= left {
                     continue;
                 }
                 for rule in &rules {
+                    // Where the scan's own line stays, under kept words on
+                    // the line it was read from, the drawn one goes on from
+                    // its end: begun at the new words, it left a gap the
+                    // width of the space before them.
+                    let left = if kept_line == Some(line) && line == 0 && rule.right.is_finite() {
+                        left.min(rule.right)
+                    } else {
+                        left
+                    };
                     z_index = z_index.saturating_add(1);
-                    let mut mark = cover_element(
+                    let mut mark = rule_element(
                         self.take_element_id()?,
                         page_index,
                         PdfCanvasBounds {
@@ -2752,7 +4316,7 @@ impl PdfCanvas {
                             width: right - left,
                             height: rule.thickness.max(0.01),
                         },
-                        ink.clone(),
+                        color,
                         z_index,
                     );
                     mark.block_index = Some(tag);
@@ -2765,14 +4329,20 @@ impl PdfCanvas {
         let part = match keep.as_ref().and_then(|kept| kept.part.as_ref()) {
             Some(kept_part) => {
                 let original = self.element(kept_part.id)?.clone();
+                // The whole word, where it came from the file, is taken out of
+                // it; the part is a word of its own, written anew.
                 Some(PdfCanvasElement {
                     id: self.take_element_id()?,
                     text: Some(kept_part.text.clone()),
+                    text_prefix: String::new(),
                     text_suffix: String::new(),
                     bounds: kept_part.bounds,
                     block_index: Some(tag),
                     line_index: Some(kept_part.line as u32),
                     word_index: Some(keep.as_ref().map_or(0, |kept| kept.whole.len()) as u32),
+                    source_operation: None,
+                    source_string: None,
+                    source_stream: None,
                     ..original
                 })
             }
@@ -2800,6 +4370,7 @@ impl PdfCanvas {
         page.elements.retain(|element| {
             (!wanted.contains(&element.id) || kept_whole.contains_key(&element.id))
                 && !rule_marks.contains(&element.id)
+                && !rule_sources.contains(&element.id)
         });
         for element in page.elements.iter_mut() {
             if let Some((line, word)) = kept_whole.get(&element.id) {
@@ -2829,8 +4400,7 @@ impl PdfCanvas {
         page.invalidate_index();
         self.refresh_page_text(page_position);
         self.recompute_text_ranges()?;
-        self.record_state(before, true);
-        self.batch_outcome(page_index, &new_ids, 0.0, 0.0, None, None)
+        Ok((new_ids, before))
     }
 
     pub fn replace_element_text(
@@ -2891,7 +4461,7 @@ impl PdfCanvas {
         // A rotated or sheared object is not described by its bounding box, so
         // asking it to *rotate* by dragging that box has no answer: the shape
         // the box would have to hold is not the shape it holds now. Moving and
-        // resizing are a different matter — the box map is an axis-aligned
+        // resizing are a different matter: the box map is an axis-aligned
         // scale and translation, which carries the real corners faithfully and
         // lands their bounding box exactly where the drag put it. That case is
         // allowed below; only a rotation change is refused, and `set_element_quad`
@@ -2908,7 +4478,7 @@ impl PdfCanvas {
         // An annotation's placement is its `/Rect`, which is axis-aligned in
         // page space and has nowhere to record an angle. The appearance's
         // matrix could hold one, but a viewer that regenerates the appearance
-        // from the annotation's own properties would draw it straight again —
+        // from the annotation's own properties would draw it straight again,
         // so a rotated highlight would be rotated in some readers and not in
         // others, which is worse than not offering it.
         if current.kind == PdfCanvasElementKind::Annotation && normalized_rotation != 0.0 {
@@ -2929,8 +4499,8 @@ impl PdfCanvas {
                     .to_string(),
             ));
         }
-        // A vector path read from a PDF is refused because its drawing state —
-        // colour, dash, clipping, blend — is not modelled, so redrawing it
+        // A vector path read from a PDF is refused because its drawing state:
+        // colour, dash, clipping, blend: is not modelled, so redrawing it
         // elsewhere could change how it looks. A drawing Titan made itself is
         // the exception: every stroke, its width and its colour are known
         // exactly, because Titan is what produced them.
@@ -3028,7 +4598,7 @@ impl PdfCanvas {
     /// A `/Widget` is not a mark on the page: it is where a form field is
     /// drawn, owned by the document's `/AcroForm`. Moving one leaves the field
     /// somewhere the form does not expect, and removing one leaves a field with
-    /// nowhere to appear — a fillable form quietly missing a box.
+    /// nowhere to appear: a fillable form quietly missing a box.
     fn require_editable_annotation(&self, element: &PdfCanvasElement) -> Result<()> {
         let page_position = self.page_position(element.page_index)?;
         self.require_annotatable_page(page_position)?;
@@ -3073,7 +4643,7 @@ impl PdfCanvas {
         });
         if survivor {
             return Err(CoreError::Encode(
-                "page deletion is refused because a surviving page has /Annots or /AA entries that may target the removed page"
+                "page deletion is refused because a surviving page has an action or script that may lead to the removed page"
                     .to_string(),
             ));
         }
@@ -3740,7 +5310,7 @@ impl PdfCanvas {
             self.require_replaceable_page(page_position)?;
         }
         // A mark's replies belong to the mark. Leaving them behind would show
-        // the reader answers to a comment that is gone — so the thread goes as
+        // the reader answers to a comment that is gone, so the thread goes as
         // one action, and comes back as one on undo.
         let replies: Vec<u32> = self.pages[page_position]
             .elements
@@ -3800,8 +5370,8 @@ impl PdfCanvas {
             duplicate.kind == PdfCanvasElementKind::VectorPath && duplicate.ink.is_some();
         // A mark Titan made is described completely by the element, so a copy
         // is drawn from the same description. One that came with the file is a
-        // dictionary Titan did not write, holding keys it does not model —
-        // replies, popups, a form field's value — and copying those blindly
+        // dictionary Titan did not write, holding keys it does not model:
+        // replies, popups, a form field's value, and copying those blindly
         // makes a second annotation claiming to be the first.
         let copyable_annotation =
             duplicate.kind == PdfCanvasElementKind::Annotation && duplicate.annotation.is_some();
@@ -3847,8 +5417,8 @@ impl PdfCanvas {
             self.require_replaceable_page(page_position)?;
         }
         // An image needs *something* to draw the copy from: a resource to point
-        // a second `Do` at, pixels Titan itself added, or — for an image
-        // written inline in the drawing program — the original `BI … EI` run to
+        // a second `Do` at, pixels Titan itself added, or, for an image
+        // written inline in the drawing program: the original `BI … EI` run to
         // re-emit. A Form has only the first of those.
         if matches!(
             duplicate.kind,
@@ -3867,7 +5437,7 @@ impl PdfCanvas {
         duplicate.bounds.left += 8.0;
         duplicate.bounds.top += 8.0;
         // The offset is a pure translation, which every affine placement can
-        // express — so a rotated or sheared object copies faithfully as long as
+        // express, so a rotated or sheared object copies faithfully as long as
         // its corners move with its box.
         if let Some(quad) = &mut duplicate.source_quad {
             for point in quad.iter_mut() {
@@ -3903,6 +5473,7 @@ impl PdfCanvas {
         Ok(self.edit_outcome(page_index, Some(duplicate)))
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn add_text_element(
         &mut self,
         page_index: u32,
@@ -3911,6 +5482,7 @@ impl PdfCanvas {
         font_name: Option<String>,
         font_size: f64,
         rotation_degrees: f64,
+        color: Option<PdfCanvasColor>,
     ) -> Result<PdfCanvasEditOutcome> {
         validate_canvas_text(&text)?;
         self.preflight_text(&text, font_name.as_deref())?;
@@ -3920,6 +5492,20 @@ impl PdfCanvas {
                 "PDF canvas font size must be between 0.1 and 10000 points".to_string(),
             ));
         }
+        // The box says *where* the text goes, not how wide its letters are.
+        //
+        // The writer stretches every run to fill its own box, which is exact
+        // for text read from a document: that box came from the producer's
+        // own glyph positions, so the scale lands on 100% and the spacing is
+        // reproduced to the point. For text somebody has just typed the box is
+        // whatever rectangle they dragged, so a short phrase in a wide box was
+        // drawn smeared across it, and then snapped back to its own shape the
+        // first time it was moved, because a move re-measures. Every other
+        // path in this file sets a run's box to what it measures; this one now
+        // does too, so what is typed is drawn in the face's own proportions
+        // and stays that way.
+        let (bounds, font_size) =
+            self.measured_text_bounds(page_index, bounds, &text, font_size)?;
         if font_name
             .as_deref()
             .is_some_and(|name| name.is_empty() || name.len() > 256 || name.contains('\0'))
@@ -3952,6 +5538,8 @@ impl PdfCanvas {
             .unwrap_or(0)
             .saturating_add(1);
         let element = PdfCanvasElement {
+            embolden: 0.0,
+            text_style: PdfTextRunStyle::default(),
             id,
             page_index,
             kind: PdfCanvasElementKind::Text,
@@ -3968,7 +5556,10 @@ impl PdfCanvas {
             text_suffix: String::new(),
             font_name,
             font_size: Some(font_size),
-            color: None,
+            // Unstated is the PDF default, which is black. A colour given here
+            // is what the text is written in, and a later rewrite keeps it the
+            // way it keeps any other run's colour.
+            color,
             invisible: false,
             confidence: None,
             language: None,
@@ -4080,6 +5671,8 @@ impl PdfCanvas {
             .unwrap_or(-1)
             .saturating_add(1);
         let element = PdfCanvasElement {
+            embolden: 0.0,
+            text_style: PdfTextRunStyle::default(),
             id,
             page_index,
             kind: PdfCanvasElementKind::Image,
@@ -4603,6 +6196,7 @@ impl PdfCanvas {
             font_name,
             font_size,
             rotation_degrees,
+            Some(color),
         )?;
         let id = outcome
             .element
@@ -4692,7 +6286,7 @@ impl PdfCanvas {
         Ok(())
     }
 
-    /// Draw freehand strokes onto a page — a signature, an initial, a tick.
+    /// Draw freehand strokes onto a page: a signature, an initial, a tick.
     ///
     /// `strokes` are in displayed page coordinates, one list of points per
     /// continuous movement of the finger or pen. A stroke of a single point is
@@ -4724,6 +6318,8 @@ impl PdfCanvas {
             .unwrap_or(-1)
             .saturating_add(1);
         let element = PdfCanvasElement {
+            embolden: 0.0,
+            text_style: PdfTextRunStyle::default(),
             id,
             page_index,
             kind: PdfCanvasElementKind::VectorPath,
@@ -4889,7 +6485,7 @@ impl PdfCanvas {
     /// or squiggle.
     ///
     /// `regions` are the rectangles the marked text occupies in displayed page
-    /// coordinates — one per line of a selection, which is what makes a
+    /// coordinates: one per line of a selection, which is what makes a
     /// highlight follow the words rather than boxing the paragraph.
     pub fn add_markup_annotation(
         &mut self,
@@ -4967,7 +6563,7 @@ impl PdfCanvas {
     /// Draw a rectangle, an ellipse, a line or an arrow.
     ///
     /// `from` and `to` are the opposite corners of a rectangle or ellipse, and
-    /// the two ends of a line or arrow — an arrowhead is drawn at `to`, so
+    /// the two ends of a line or arrow: an arrowhead is drawn at `to`, so
     /// which way round they are given is what the arrow points at.
     #[allow(clippy::too_many_arguments)]
     pub fn add_shape_annotation(
@@ -5019,7 +6615,7 @@ impl PdfCanvas {
     /// Put a box of text on the page as an annotation.
     ///
     /// Unlike [`Self::add_text_element`] this does not touch the page's drawing
-    /// program, so it works on a page Titan will not redraw — and it stays a
+    /// program, so it works on a page Titan will not redraw, and it stays a
     /// separate, removable object rather than becoming part of the page.
     ///
     /// `callout` turns it into a labelled pointer: the first point is the tip,
@@ -5199,7 +6795,7 @@ impl PdfCanvas {
         )
     }
 
-    /// Stamp a short phrase — "Approved", "Draft", "Paid" — inside a border.
+    /// Stamp a short phrase, "Approved", "Draft", "Paid", inside a border.
     pub fn add_stamp_annotation(
         &mut self,
         page_index: u32,
@@ -5326,6 +6922,8 @@ impl PdfCanvas {
             .unwrap_or(-1)
             .saturating_add(1);
         let element = PdfCanvasElement {
+            embolden: 0.0,
+            text_style: PdfTextRunStyle::default(),
             id,
             page_index,
             kind: PdfCanvasElementKind::Annotation,
@@ -5420,7 +7018,7 @@ impl PdfCanvas {
     ///
     /// For a mark Titan made this is just a new style. For one that came with
     /// the file it is more: a mark's colour lives in its dictionary *and* in a
-    /// picture Titan did not draw, and every reader shows the picture — so the
+    /// picture Titan did not draw, and every reader shows the picture, so the
     /// mark has to be read back out of the keys that describe its shape and
     /// drawn again. That is only honest for the kinds Titan can draw, which is
     /// why a `/Stamp` or an `/Ink` is refused: its picture is a picture, and
@@ -5502,6 +7100,8 @@ impl PdfCanvas {
             .unwrap_or(-1)
             .saturating_add(1);
         let element = PdfCanvasElement {
+            embolden: 0.0,
+            text_style: PdfTextRunStyle::default(),
             id,
             page_index,
             kind: PdfCanvasElementKind::Annotation,
@@ -5543,7 +7143,7 @@ impl PdfCanvas {
             annotation_index: None,
             // Mirrored onto the element as well as into the mark, because this
             // is what a UI reads to draw a thread and what the delete rule
-            // looks at — a field only the writer can see is one they would
+            // looks at: a field only the writer can see is one they would
             // both miss.
             reply_to,
             source_style: None,
@@ -5643,6 +7243,50 @@ impl PdfCanvas {
         self.recompute_text_ranges()?;
         self.record_state(before, true);
         Ok(self.edit_outcome(at, None))
+    }
+
+    /// Delete a page for an extraction or a split, taking with it what led to
+    /// it.
+    ///
+    /// Deleting a page by hand refuses while a bookmark, a named destination
+    /// or a link still leads to it, so nothing goes unasked. Choosing which
+    /// pages to keep is the asking: a bookmark into a page left out cannot come
+    /// along. Such a bookmark keeps its title and its children and loses only
+    /// its destination; a named destination to the page goes, and so does
+    /// every link to the page or to that name.
+    pub fn delete_page_for_extraction(&mut self, page_index: u32) -> Result<PdfCanvasEditOutcome> {
+        let names: Vec<String> = self
+            .navigation
+            .named_destinations
+            .iter()
+            .filter(|destination| destination.page_index == Some(page_index))
+            .map(|destination| destination.name.clone())
+            .collect();
+        let leads_here = |target: &Option<PdfCanvasLinkTarget>| match target {
+            Some(PdfCanvasLinkTarget::Page { page_index: to }) => *to == page_index,
+            Some(PdfCanvasLinkTarget::Named(name)) => names.contains(name),
+            _ => false,
+        };
+        let links: Vec<u32> = self
+            .pages
+            .iter()
+            .flat_map(|page| &page.elements)
+            .filter(|element| leads_here(&element.link_target))
+            .map(|element| element.id)
+            .collect();
+        for link in links {
+            self.delete_element(link)?;
+        }
+        for bookmark in &mut self.navigation.bookmarks {
+            if leads_here(&bookmark.target) {
+                bookmark.target = None;
+                bookmark.target_modified = true;
+            }
+        }
+        for name in &names {
+            self.navigation.delete_named_destination(name)?;
+        }
+        self.delete_page(page_index)
     }
 
     pub fn delete_page(&mut self, page_index: u32) -> Result<PdfCanvasEditOutcome> {
@@ -5768,7 +7412,7 @@ impl PdfCanvas {
     /// Turn a page on the screen, in quarter turns clockwise.
     ///
     /// Cheaper and safer than every other page operation, because it changes
-    /// **only the page dictionary's `/Rotate`** — nothing on the page is
+    /// **only the page dictionary's `/Rotate`**: nothing on the page is
     /// redrawn, no content stream is touched, and the geometry of everything
     /// drawn on it is untouched. That is why it works on pages a resize is
     /// refused on: a scanned page that came out of the feeder sideways is
@@ -5786,7 +7430,7 @@ impl PdfCanvas {
         }
         let position = self.page_position(page_index)?;
         // The page still needs an object of its own for the dictionary to be
-        // replaced — but not the content replacement a resize needs.
+        // replaced, but not the content replacement a resize needs.
         if self.pages[position].source_id.is_none()
             && self.pages[position].mode != PdfCanvasPageMode::EditableBlank
         {
@@ -5860,55 +7504,49 @@ impl PdfCanvas {
             self.require_replaceable_page(position)?;
         }
 
-        let ids = self.atomic_sequence(true, |canvas| {
-            let mut ids = Vec::new();
-            for page_index in &pages {
-                let position = canvas.page_position(*page_index)?;
-                let recognized: Vec<(PdfCanvasBounds, String, f64, f64)> = canvas.pages[position]
+        // The recognised words themselves are marked as the layer the file
+        // carries: the save writes each where it is, in mode 3, so the glyphs
+        // are positioned and selectable but never painted and the scan
+        // underneath is unchanged. They stay the scan's words to edit, and the
+        // file keeps up with every edit made to them after, rather than
+        // holding a copy of them as they were when they were written.
+        let is_word = |element: &PdfCanvasElement| {
+            element.origin == PdfCanvasElementOrigin::Ocr
+                && element.kind == PdfCanvasElementKind::OcrText
+                && element
+                    .text
+                    .as_deref()
+                    .is_some_and(|text| !text.trim().is_empty())
+        };
+        let mut positions = Vec::new();
+        let mut ids = Vec::new();
+        for page_index in &pages {
+            let position = self.page_position(*page_index)?;
+            positions.push(position);
+            ids.extend(
+                self.pages[position]
                     .elements
                     .iter()
-                    .filter(|element| element.origin == PdfCanvasElementOrigin::Ocr)
-                    .filter_map(|element| {
-                        element.text.as_ref().map(|text| {
-                            (
-                                element.bounds,
-                                text.clone(),
-                                element.font_size.unwrap_or(element.bounds.height.max(1.0)),
-                                element.rotation_degrees,
-                            )
-                        })
-                    })
-                    .collect();
-                for (bounds, text, font_size, rotation_degrees) in recognized {
-                    let outcome = canvas.add_text_element(
-                        *page_index,
-                        bounds,
-                        text,
-                        None,
-                        font_size,
-                        rotation_degrees,
-                    )?;
-                    let id = outcome
-                        .element
-                        .expect("an added text object has an element")
-                        .id;
-                    canvas.change_element(id, |element| {
-                        element.decoration_kind = Some(PdfDocumentDecorationKind::OcrLayer);
-                        // Mode 3: the glyphs are positioned and selectable but
-                        // never painted, so the scan underneath is unchanged.
-                        element.invisible = true;
-                        Ok(())
-                    })?;
-                    ids.push(id);
+                    .filter(|element| is_word(element))
+                    .map(|element| element.id),
+            );
+        }
+        if ids.is_empty() {
+            return Err(CoreError::Encode(
+                "the recognized pages produced no words to write".to_string(),
+            ));
+        }
+        let before = self.state();
+        for position in positions {
+            for element in self.pages[position].elements.iter_mut() {
+                if is_word(element) {
+                    element.decoration_kind = Some(PdfDocumentDecorationKind::OcrLayer);
+                    element.invisible = true;
                 }
             }
-            if ids.is_empty() {
-                return Err(CoreError::Encode(
-                    "the recognized pages produced no words to write".to_string(),
-                ));
-            }
-            Ok(ids)
-        })?;
+            self.pages[position].invalidate_index();
+        }
+        self.record_state(before, true);
         self.document_outcome(pages, &ids)
     }
 
@@ -6170,6 +7808,7 @@ impl PdfCanvas {
         CanvasState {
             pages: self.pages.clone(),
             navigation: self.navigation.clone(),
+            metadata: self.metadata.clone(),
         }
     }
 
@@ -6207,7 +7846,7 @@ impl PdfCanvas {
     ///
     /// A structural change stores the page list before *and* after it, so one
     /// entry on a large scanned document can be tens of megabytes. A thousand
-    /// of those is an out-of-memory kill on a phone — and losing the oldest
+    /// of those is an out-of-memory kill on a phone, and losing the oldest
     /// undo steps is a far better outcome than losing the whole session.
     ///
     /// The newest entry is always kept, however large: an undo stack that
@@ -6264,7 +7903,7 @@ impl PdfCanvas {
                     // emptied the cache and nothing between here and there
                     // queries it, so no test can tell whether this line is
                     // present. It is kept because that is a property of where
-                    // the other call sits, not of this branch — the moment a
+                    // the other call sits, not of this branch: the moment a
                     // lookup appears in between, the restored list needs it.
                     self.pages[page_position].invalidate_index();
                     self.pages[page_position].text = restore_text;
@@ -6280,10 +7919,12 @@ impl PdfCanvas {
                 let target = if forward { after } else { before };
                 self.pages = target.pages.clone();
                 self.navigation = target.navigation.clone();
+                self.metadata = target.metadata.clone();
                 self.normalize_page_indices();
                 if let Err(error) = self.recompute_text_ranges() {
                     self.pages = restore.pages;
                     self.navigation = restore.navigation;
+                    self.metadata = restore.metadata;
                     self.recompute_text_ranges()?;
                     return Err(error);
                 }
@@ -6310,8 +7951,8 @@ impl PdfCanvas {
 
     /// Discard recognition results so the pages can be recognized again.
     ///
-    /// A first pass can be wrong — the wrong language, a page that was upside
-    /// down, an engine that has since improved — and without this the results
+    /// A first pass can be wrong: the wrong language, a page that was upside
+    /// down, an engine that has since improved, and without this the results
     /// were final for the life of the open document. Recognition is a derived
     /// read result rather than an edit, so clearing it does not touch history
     /// or mark the document dirty, exactly like applying it.
@@ -6593,14 +8234,16 @@ impl PdfCanvas {
         // own ink where the scan can be read, so a retyped word comes out as
         // tall as the one it replaces and sitting where it sat.
         let scan = scans.get(&page_index);
-        let typed: Vec<(PdfCanvasBounds, f64)> = staged
+        let typed: Vec<(PdfCanvasBounds, f64, Option<PdfCanvasColor>)> = staged
             .iter()
             .map(|item| recognised_type_box(item, scan, &self.fonts))
             .collect();
         let mut created = Vec::with_capacity(staged.len());
-        for (item, (bounds, font_size)) in staged.into_iter().zip(typed) {
+        for (item, (bounds, font_size, ink)) in staged.into_iter().zip(typed) {
             let id = self.take_element_id()?;
             created.push(PdfCanvasElement {
+                embolden: 0.0,
+                text_style: PdfTextRunStyle::default(),
                 id,
                 page_index,
                 kind: PdfCanvasElementKind::OcrText,
@@ -6617,7 +8260,9 @@ impl PdfCanvas {
                 text_suffix: item.text_suffix,
                 font_name: None,
                 font_size: Some(font_size),
-                color: None,
+                // The ink the word was printed in, so an editor shows it in
+                // that colour: nothing else says what colour it is.
+                color: ink,
                 invisible: true,
                 confidence: item.confidence,
                 language: item.language,
@@ -6679,7 +8324,7 @@ impl PdfCanvas {
     ///
     /// The ranges are worked out in full before any are written, so a document
     /// too large to address cannot leave half the pages renumbered against the
-    /// other half — offsets that disagree with the text send every later edit
+    /// other half: offsets that disagree with the text send every later edit
     /// to the wrong characters.
     fn recompute_text_ranges(&mut self) -> Result<()> {
         let ranges = text_ranges(&self.pages)?;
@@ -6813,8 +8458,8 @@ pub struct ScanPixels {
     pub image: PdfCanvasBounds,
 }
 
-/// A recognised word's type box — `size` tall, set on its baseline the way any
-/// run of text is — and its size.
+/// A recognised word's type box: `size` tall, set on its baseline the way any
+/// run of text is, and its size.
 ///
 /// A recognition box holds a word's ink, and how much of an em that is depends
 /// on its letters and on the face. The ink's height is read off the scan where
@@ -6826,21 +8471,37 @@ fn recognised_type_box(
     item: &PendingOcrElement,
     scan: Option<&ScanPixels>,
     fonts: &FontSet,
-) -> (PdfCanvasBounds, f64) {
+) -> (PdfCanvasBounds, f64, Option<PdfCanvasColor>) {
     let word = item.bounds;
-    let unmeasured = (word, word.height.max(1.0));
-    if item.rotation_degrees.abs() > 0.01 {
+    let inked = scan.and_then(|scan| ink_rows(scan, word));
+    let ink = inked.map(|(_, _, ink)| ink);
+    let unmeasured = (word, word.height.max(1.0), ink);
+    // A recogniser reports almost every word a fraction of a degree off
+    // level, which is its estimate, not the print. The ink of a word tipped
+    // that little reaches a little higher at one end and lower at the other
+    // than a level word's: that much is taken off what is measured, half from
+    // each side. A word tipped further than a quarter of its height across its
+    // width is measured by its box.
+    let tilt = normalize_degrees(item.rotation_degrees);
+    let tilt = tilt.min(360.0 - tilt);
+    let drift = if tilt < 45.0 {
+        word.width * tilt.to_radians().tan()
+    } else {
+        f64::INFINITY
+    };
+    if drift > 0.25 * word.height {
         return unmeasured;
     }
     let Some((above, below)) = super::reach::text_reach(&item.text, fonts) else {
         return unmeasured;
     };
-    let (ink_top, ink_bottom) = scan
-        .and_then(|scan| ink_rows(scan, word))
+    let (ink_top, ink_bottom) = inked
+        .map(|(top, bottom, _)| (top, bottom))
         .unwrap_or((word.top, word.bottom()));
+    let (ink_top, ink_bottom) = (ink_top + drift / 2.0, ink_bottom - drift / 2.0);
     let size = (ink_bottom - ink_top) / (above - below);
-    // A measurement far from the box it came from was read off something else
-    // — a rule, a stamp, a neighbouring line.
+    // A measurement far from the box it came from was read off something else:
+    // a rule, a stamp, a neighbouring line.
     if !(size.is_finite() && size >= word.height * 0.5 && size <= word.height * 4.0) {
         return unmeasured;
     }
@@ -6853,12 +8514,14 @@ fn recognised_type_box(
             height: size,
         },
         size,
+        ink,
     )
 }
 
 /// The first and last rows of ink of the word at `word` on a scan, in page
-/// points, including ink the recognition box cut through.
-fn ink_rows(scan: &ScanPixels, word: PdfCanvasBounds) -> Option<(f64, f64)> {
+/// points, including ink the recognition box cut through, and the ink's
+/// colour.
+fn ink_rows(scan: &ScanPixels, word: PdfCanvasBounds) -> Option<(f64, f64, PdfCanvasColor)> {
     let colors = sample_scan_colors(&scan.rgb, scan.width, scan.height, scan.image, word);
     let area = colors.ink_bounds?;
     let paper = [colors.paper.red, colors.paper.green, colors.paper.blue].map(|c| c * 255.0);
@@ -6898,7 +8561,7 @@ fn ink_rows(scan: &ScanPixels, word: PdfCanvasBounds) -> Option<(f64, f64)> {
         }
         y += pixel_height;
     }
-    Some((first?, last?))
+    Some((first?, last?, colors.ink))
 }
 
 struct PendingOcrElement {
@@ -6929,9 +8592,15 @@ fn page_elements(
     let content = page_content(document, page);
     let operations = parse_content(&content);
     let text_structure = text_structure(extracted);
+    // The page's own text, by where its operation is in the page's stream.
+    // Text drawn inside a form carries a place in the *form's* stream, which
+    // is numbered from zero as the page's is: keyed together, a page operation
+    // that drew nothing of its own: the second half of a mark written as its
+    // own `TJ`: took a letter from a form at the same place, and one that
+    // drew text could lose it to the form's. Form text is walked below.
     let mut text_by_source: HashMap<(usize, usize), &TextItem> = HashMap::new();
     for item in &extracted.items {
-        if let Some(source) = item.source {
+        if let (Some(source), None) = (item.source, item.source_stream) {
             text_by_source.insert(source, item);
         }
     }
@@ -7297,6 +8966,7 @@ fn page_elements(
                     if let Some(element) = out.last_mut() {
                         element.color = text_fill(item);
                         element.skew = item.skew;
+                        apply_source_run_style(element, item, page.user_unit);
                     }
                     z_index = z_index.saturating_add(1);
                 }
@@ -7306,7 +8976,7 @@ fn page_elements(
         let current_group = group_metadata.iter().rev().flatten().next().copied();
         let current_decoration = decoration_metadata.iter().rev().flatten().next().copied();
         // The innermost scope names the layer this object belongs to, but any
-        // enclosing scope that is off still hides it — visibility is an AND
+        // enclosing scope that is off still hides it: visibility is an AND
         // down the whole stack, so `hidden` is an OR over it.
         let current_layer = layer_metadata.iter().rev().flatten().next();
         let layer_hidden = layer_metadata.iter().flatten().any(|scope| scope.hidden);
@@ -7353,12 +9023,12 @@ fn page_elements(
     // to be selectable and searchable either way. Whether it is *editable*
     // depends on the form, not on the nesting:
     //
-    //   * drawn exactly once — its stream serves this one place, so rewriting
+    //   * drawn exactly once: its stream serves this one place, so rewriting
     //     it changes nothing else. The item carries the form's object id and
     //     the operation index inside that form's stream, and the writer patches
     //     there. Producers that wrap a whole page in one form are the reason
     //     this matters: locking it made those files entirely uneditable.
-    //   * drawn anywhere else as well — its bytes are shared, so an edit would
+    //   * drawn anywhere else as well: its bytes are shared, so an edit would
     //     change every other use. Locked, as before.
     //
     // Either way the `Do` element that invoked it stays in `out` as the
@@ -7390,10 +9060,13 @@ fn page_elements(
         if let Some(element) = out.last_mut() {
             element.locked = item.source.is_none();
             element.skew = item.skew;
-            // Without this, every paragraph in a form — which is every
-            // paragraph, for producers that wrap the whole page in one — came
+            // Without this, every paragraph in a form, which is every
+            // paragraph, for producers that wrap the whole page in one: came
             // back black when it was rewritten.
             element.color = text_fill(item);
+            // The page's own walk never sees a form's graphics states.
+            element.opacity = item.fill_alpha;
+            apply_source_run_style(element, item, page.user_unit);
         }
         z_index = z_index.saturating_add(1);
     }
@@ -7407,7 +9080,121 @@ fn page_elements(
         z_index,
         &mut out,
     );
+    read_recognised_layer(&mut out);
     (out, text_frames)
+}
+
+/// Words a file carries as its scan's searchable layer, read back as the
+/// scan's recognised words, so they are edited as they were before the save.
+///
+/// A save writes recognised words as text nothing paints, marked as the
+/// layer; scanner apps and other recognisers write the same shape unmarked:
+/// a picture, and over it the words as invisible text. Either way the words
+/// are the picture's, and are edited the way recognised words are: covering
+/// their pixels and setting the new text over the cover. Each keeps its place
+/// in the file, so what a rewrite removes is taken out of the file's text too,
+/// and the space written after a word is its separator, outside its box.
+fn read_recognised_layer(elements: &mut [PdfCanvasElement]) {
+    let pictures: Vec<PdfCanvasBounds> = elements
+        .iter()
+        .filter(|element| element.kind == PdfCanvasElementKind::Image)
+        .map(|element| element.bounds)
+        .collect();
+    for element in elements.iter_mut() {
+        if element.kind != PdfCanvasElementKind::Text
+            || element.origin != PdfCanvasElementOrigin::PdfContent
+            || element.locked
+        {
+            continue;
+        }
+        let marked = element.decoration_kind == Some(PdfDocumentDecorationKind::OcrLayer);
+        let over_picture = element.invisible
+            && element.decoration_kind.is_none()
+            && element.annotation_kind.is_none()
+            && pictures.iter().any(|picture| {
+                let (x, y) = (
+                    element.bounds.left + element.bounds.width / 2.0,
+                    element.bounds.top + element.bounds.height / 2.0,
+                );
+                picture.contains(PdfCanvasPoint { x, y })
+            });
+        if !marked && !over_picture {
+            continue;
+        }
+        let Some(text) = element.text.clone() else {
+            continue;
+        };
+        let word = text.trim();
+        if word.is_empty() {
+            continue;
+        }
+        let total = text.chars().count().max(1);
+        let leading = text.chars().take_while(|c| c.is_whitespace()).count();
+        let trailing = text.chars().rev().take_while(|c| c.is_whitespace()).count();
+        // The separators' share of the run's advance, at a space's width in
+        // the standard sans, is taken off the box: a word's box is its ink.
+        let size = element.font_size.unwrap_or(element.bounds.height).max(0.1);
+        if element.rotation_degrees.abs() < 0.01 && leading + trailing < total {
+            let space = (0.278 * size).min(element.bounds.width / total as f64);
+            let lead = leading as f64 * space;
+            let trail = trailing as f64 * space;
+            if element.bounds.width - lead - trail > 0.5 * element.bounds.width {
+                element.bounds.left += lead;
+                element.bounds.width -= lead + trail;
+            }
+        }
+        element.text_prefix = text.chars().take(leading).collect();
+        element.text_suffix = text.chars().skip(total - trailing).collect();
+        element.text = Some(word.to_string());
+        element.kind = PdfCanvasElementKind::OcrText;
+        element.origin = PdfCanvasElementOrigin::Ocr;
+        element.decoration_kind = Some(PdfDocumentDecorationKind::OcrLayer);
+        element.invisible = true;
+    }
+}
+
+/// Give a run read from the file everything its text state says about how it
+/// is drawn.
+///
+/// A run filled and stroked in one colour is type drawn heavier than its
+/// face, which the canvas already knows as `embolden`; any other outline is an
+/// outline, and keeps its own colour and width.
+fn apply_source_run_style(element: &mut PdfCanvasElement, item: &TextItem, user_unit: f64) {
+    let rgb = |channels: Option<[f64; 3]>| {
+        channels.map(|[red, green, blue]| PdfCanvasColor { red, green, blue })
+    };
+    let render_mode = item.render_mode.clamp(0, 7) as u8;
+    let stroke_color = rgb(item.stroke);
+    let stroke_width = (item.line_width * user_unit).max(0.0);
+    let emboldened = matches!(render_mode, 2 | 6)
+        && stroke_color.is_some()
+        && stroke_color
+            == element.color.or(Some(PdfCanvasColor {
+                red: 0.0,
+                green: 0.0,
+                blue: 0.0,
+            }));
+    if emboldened {
+        element.embolden = stroke_width;
+    }
+    element.text_style = PdfTextRunStyle {
+        font_key: item.font_key.clone(),
+        letter_spacing: item.letter_spacing * user_unit,
+        word_spacing: item.space_spacing * user_unit,
+        horizontal_scale: item.stretch,
+        rise: item.rise * user_unit,
+        render_mode: if emboldened {
+            render_mode - 2
+        } else {
+            render_mode
+        },
+        stroke_color: if emboldened { None } else { stroke_color },
+        stroke_width: if emboldened { 0.0 } else { stroke_width },
+        underline: None,
+        strikethrough: None,
+        structure: item.structure.clone(),
+        anchored: item.anchored,
+    };
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -7435,6 +9222,8 @@ fn push_element(
         .map(|value| (Some(value.0), Some(value.1), Some(value.2)))
         .unwrap_or((None, None, None));
     out.push(PdfCanvasElement {
+        embolden: 0.0,
+        text_style: PdfTextRunStyle::default(),
         id,
         page_index: page.index as u32,
         kind,
@@ -7569,6 +9358,8 @@ fn append_annotations(
             style,
         );
         out.push(PdfCanvasElement {
+            embolden: 0.0,
+            text_style: PdfTextRunStyle::default(),
             id,
             page_index: page.index as u32,
             kind: PdfCanvasElementKind::Annotation,
@@ -7708,7 +9499,7 @@ fn destination_target(
 
 /// The reader's own words on an annotation, whichever key holds them.
 ///
-/// Only `/Contents` is offered back for editing — `/T` is the author's name and
+/// Only `/Contents` is offered back for editing: `/T` is the author's name and
 /// `/Subj` a fixed label, and neither is the comment. They are read as a
 /// fallback so an annotation carrying one is not shown as empty.
 fn annotation_text(document: &PdfDocument, dict: &Dictionary) -> Option<String> {
@@ -7834,7 +9625,7 @@ fn membership_layers<'a>(
 ///
 /// `/VE` wins when it is present and well formed, as the specification
 /// requires. Otherwise `/P` combines the member groups, defaulting to `AnyOn`
-/// both when the key is absent and when it names a policy this does not know —
+/// both when the key is absent and when it names a policy this does not know,
 /// which is what a reader that ignored the key would do.
 fn membership_hidden(
     document: &PdfDocument,
@@ -7985,6 +9776,12 @@ fn read_titan_text_block_metadata(operation: &Operation) -> Option<TextBlockMeta
         .and_then(Object::as_array)
         .map(|values| values.iter().filter_map(whole).collect())
         .unwrap_or_default();
+    // A block set at an angle: its frame is in its own level frame.
+    let turn = dictionary
+        .get("TitanTurn")
+        .and_then(Object::as_f64)
+        .filter(|turn| turn.is_finite())
+        .map_or(0.0, |turn| turn.rem_euclid(360.0));
     Some((
         tag,
         line,
@@ -7997,6 +9794,7 @@ fn read_titan_text_block_metadata(operation: &Operation) -> Option<TextBlockMeta
             alignment,
             first_line_indent: *first_line_indent,
             hard_breaks,
+            turn,
         },
     ))
 }
@@ -8124,7 +9922,7 @@ fn operation_matrix(operation: &Operation) -> Option<Matrix> {
 /// The operand *count* names the space, which is what makes `sc`/`scn` usable
 /// without resolving `/ColorSpace`: one number is grey, three are RGB, four are
 /// CMYK. Anything else is a separation, an indexed palette or a pattern, whose
-/// value cannot be known without the resource — those return `None` and leave
+/// value cannot be known without the resource: those return `None` and leave
 /// the previous colour in force rather than guessing at black.
 /// The colour a text run is filled with, as the text walk read it in the
 /// stream that drew the run. Black stays unstated, as it always has, and so
@@ -8167,7 +9965,7 @@ fn operation_color(operation: &Operation) -> Option<PdfCanvasColor> {
 ///
 /// Text inside a form already reaches the payload: the text pass walks into
 /// forms and emits those runs with their `source_stream` set. Nothing else did,
-/// so a form's shapes and pictures were invisible to a canvas — the form was a
+/// so a form's shapes and pictures were invisible to a canvas: the form was a
 /// single opaque box.
 ///
 /// Elements are pushed with the form's object id as their `source_stream`,
@@ -8304,7 +10102,7 @@ fn form_child_elements(
                         });
                         // Visible, not movable. A form's placement comes from
                         // its matrix and the operation that invokes it, so an
-                        // object inside one cannot be moved on its own — the
+                        // object inside one cannot be moved on its own: the
                         // writer refuses it, and offering the edit anyway is
                         // how a canvas promises something the save breaks.
                         element.locked = true;
@@ -8432,12 +10230,12 @@ impl ScanColors {
 }
 
 /// Read the paper and ink of the words at `block` from an RGB image drawn at
-/// `image` — both in page points.
+/// `image`, both in page points.
 ///
 /// Paper is the colour most of a ring just outside the words is: a scan's grey
 /// or cream, not an assumed white, so a cover over retyped words does not show
 /// as a white patch. Ink is the average of the pixels inside the words that
-/// stand furthest from the paper, whichever way — dark type on light paper,
+/// stand furthest from the paper, whichever way: dark type on light paper,
 /// or light type on a dark band.
 pub fn sample_scan_colors(
     rgb: &[u8],
@@ -8510,7 +10308,7 @@ pub fn sample_scan_colors(
 
     // Ink: the pixels inside the words that stand clearly apart from the
     // paper, on whichever side there are more of, and of those the most
-    // extreme third — the cores of the strokes, not their anti-aliased edges.
+    // extreme third: the cores of the strokes, not their anti-aliased edges.
     let across = (block.width / image.width * width as f64).max(1.0);
     let down = (block.height / image.height * height as f64).max(1.0);
     let step_x = block.width / across.min(240.0);
@@ -8584,8 +10382,8 @@ pub fn sample_scan_colors(
     // The box grown while ink touches its edge, a column or row of pixels at a
     // time, and never further than half an em across or a third of one up and
     // down. Across, it stops at the first clean column: the letter the box cut
-    // through ends there, and whatever follows — a colon, the seconds of a time
-    // recognition did not read — is not the box's. Up and down it stops at two
+    // through ends there, and whatever follows: a colon, the seconds of a time
+    // recognition did not read: is not the box's. Up and down it stops at two
     // clean rows, so the dot of an i stays with its stem.
     let grow = |start: f64, step: f64, reach: f64, stop: usize, inked_at: &dyn Fn(f64) -> bool| {
         let mut edge = start;
@@ -8650,8 +10448,8 @@ pub fn sample_scan_colors(
         (runs.len() >= 8 && block.height / pixel_height >= 10.0).then(|| runs[runs.len() / 2]);
 
     // The ink pixel by pixel over the grown box and as far around it as the
-    // box could grow — which is further than a cover's margin reaches, so the
-    // margin can be kept off ink too — unless that is more pixels than a block
+    // box could grow, which is further than a cover's margin reaches, so the
+    // margin can be kept off ink too, unless that is more pixels than a block
     // of words could ever cover.
     let column_at = |x: f64| ((x - image.left) / pixel_width).floor();
     let row_at = |y: f64| ((y - image.top) / pixel_height).floor();
@@ -8740,8 +10538,8 @@ impl InkMask {
     }
 
     /// Where the ink across `area`'s rows starts and ends: its first and last
-    /// inked columns, followed outwards while the ink runs on past its edges —
-    /// a letter the recognition box cut through — for up to half its height.
+    /// inked columns, followed outwards while the ink runs on past its edges:
+    /// a letter the recognition box cut through, for up to half its height.
     pub fn ink_across(&self, area: PdfCanvasBounds) -> Option<(f64, f64)> {
         let (first, last, top, bottom) = self.span(area)?;
         let reach = (area.height * 0.5 / self.pixel_width).ceil() as usize;
@@ -8768,7 +10566,7 @@ impl InkMask {
     }
 
     /// Where paper running from `from` towards `to`, across the rows from `top`
-    /// to `bottom`, first meets ink: the near edge of the first inked column —
+    /// to `bottom`, first meets ink: the near edge of the first inked column,
     /// or `to`, when there is none on the way or no pixels are known there.
     pub fn clear_across(&self, top: f64, bottom: f64, from: f64, to: f64) -> f64 {
         let area = PdfCanvasBounds {
@@ -8842,7 +10640,7 @@ impl InkMask {
     }
 
     /// The pixels the ink of the word at `area` covers, as indices into the
-    /// mask — first and last column, then first and last row: across as
+    /// mask: first and last column, then first and last row: across as
     /// [`Self::ink_across`] reads it, and up and down as far as ink reaches in
     /// those columns within a seventh of the area's height past it.
     pub fn ink_box(&self, area: PdfCanvasBounds) -> Option<(usize, usize, usize, usize)> {
@@ -8897,6 +10695,8 @@ fn cover_element(
     z_index: i32,
 ) -> PdfCanvasElement {
     PdfCanvasElement {
+        embolden: 0.0,
+        text_style: PdfTextRunStyle::default(),
         id,
         page_index,
         kind: PdfCanvasElementKind::Image,
@@ -9319,15 +11119,20 @@ fn page_has_recognizable_graphics(page: &PdfCanvasPage) -> bool {
 
 /// Bounds that already hold real text on this page.
 ///
-/// Recognition runs over the whole page — cropping to the picture would mean
-/// teaching both native engines about regions — so the words it returns for
+/// Recognition runs over the whole page: cropping to the picture would mean
+/// teaching both native engines about regions, so the words it returns for
 /// areas that are already text have to be dropped here instead. Keeping them
 /// would put a second, invisible copy of every visible word on the page, and
 /// every later search would find each one twice.
 fn existing_text_bounds(page: &PdfCanvasPage) -> Vec<PdfCanvasBounds> {
+    // Words the file already carries as a searchable layer are text there too.
     page.elements
         .iter()
-        .filter(|element| element.kind == PdfCanvasElementKind::Text)
+        .filter(|element| {
+            element.kind == PdfCanvasElementKind::Text
+                || (element.kind == PdfCanvasElementKind::OcrText
+                    && element.source_operation.is_some())
+        })
         .map(|element| element.bounds)
         .collect()
 }
@@ -9457,7 +11262,7 @@ impl PdfCanvasElement {
 /// Where a line aimed at `toward` leaves the box.
 ///
 /// A callout is drawn from the thing being pointed at to the note about it, and
-/// it has to stop at the note's edge — carried on to the centre it would be
+/// it has to stop at the note's edge: carried on to the centre it would be
 /// drawn straight through the words.
 fn edge_point(bounds: PdfCanvasBounds, toward: PdfCanvasPoint) -> PdfCanvasPoint {
     let centre = (
@@ -9554,12 +11359,20 @@ struct BlockStyle {
     /// How much wider than its face draws it the text is set: below one for
     /// type narrower than the face, as a scan's often is.
     stretch: f64,
+    /// How much heavier than its face the text is set: the width, in points,
+    /// of a stroke in its own colour round its glyphs.
+    embolden: f64,
+    /// Spacing, rise, outline and the lines drawn with the text. Its font key
+    /// is left empty: `font_name` names the font.
+    text: PdfTextRunStyle,
+    /// How opaque the text is drawn.
+    opacity: f64,
 }
 
 /// What draws one character of a rewritten block.
 #[derive(Debug, Clone, PartialEq)]
 enum Face {
-    /// The document's own font, by its resource name.
+    /// The document's own font, by its key.
     Source(String),
     /// A standard face every viewer supplies.
     Standard(super::standard::StandardFace),
@@ -9618,7 +11431,7 @@ fn shape_fallback_widths(drafts: &mut [TextDraft], size_of: &dyn Fn(usize) -> f6
 /// The drafts are laid out from the left in the order the text was typed. A
 /// line holding right-to-left text is split wherever the direction changes,
 /// each part at its own place, and every right-to-left stretch is mirrored
-/// where it stands. The drafts stay in typed order — only their places move —
+/// where it stands. The drafts stay in typed order, only their places move,
 /// so the save draws them in typed order, and reading the page back recovers
 /// the text as it was typed.
 fn order_for_reading(
@@ -9715,6 +11528,8 @@ fn order_for_reading(
                                 baseline: draft.baseline,
                                 style: draft.style,
                                 line: draft.line,
+                                // Mirrored parts have no one word after them.
+                                spaces_after: String::new(),
                             },
                             level,
                         ));
@@ -9739,6 +11554,14 @@ fn order_for_reading(
     out
 }
 
+/// A document font a style draws with: its key, the font, and the codes of
+/// every character it can really draw.
+type SourceFont<'a> = (
+    String,
+    &'a super::font::Font,
+    std::sync::Arc<HashMap<String, u32>>,
+);
+
 /// A piece of laid-out text in one face, waiting for its object id.
 struct TextDraft {
     text: String,
@@ -9747,20 +11570,47 @@ struct TextDraft {
     width: f64,
     baseline: f64,
     style: usize,
+    /// Spaces written after the piece: see [`super::reflow::Piece`].
+    spaces_after: String,
     line: u32,
 }
 
 /// The fonts one style can draw with, and their encodings, looked up once.
 struct StyleFonts<'a> {
-    source: Option<(String, &'a super::font::Font, HashMap<String, u32>)>,
+    /// The document's own font, by key, with the characters it really draws.
+    source: Option<SourceFont<'a>>,
     standard: super::standard::StandardFace,
     standard_map: HashMap<String, u32>,
     size: f64,
     stretch: f64,
-    /// A face the style names from the fonts the canvas falls back on — the
-    /// device's own, or one registered — which draws what it can before the
+    /// Extra space after every glyph, and after every space, in points.
+    letter_spacing: f64,
+    word_spacing: f64,
+    /// A face the style names from the fonts the canvas falls back on: the
+    /// device's own, or one registered, which draws what it can before the
     /// standard face.
     own: Option<std::sync::Arc<EmbeddedFont>>,
+    /// The one face that draws everything in this style the document's own
+    /// font cannot, where one face can ([`FaceResolver::settle_substitutes`]).
+    substitute: Option<Face>,
+}
+
+/// The open font library's face for a document font: its own family, or a
+/// family drawn to its widths, in its weight and slant. Fetched or not.
+///
+/// A font's family is what its program says, else its PostScript name with
+/// the style taken off ("Poppins-Bold" is Poppins).
+pub(crate) fn library_face_for_font(
+    fonts: &FontSet,
+    font: &super::font::Font,
+) -> Option<&'static super::library::LibraryFace> {
+    let library = fonts.library()?;
+    let named = super::face::name_style(&font.base_font).family;
+    let family = [Some(font.family()), named]
+        .into_iter()
+        .flatten()
+        .find_map(|name| library.family(&name))?;
+    family.face_for(font.is_bold(), font.is_italic())
 }
 
 /// Decides, per character, which face draws it and how far it advances.
@@ -9772,9 +11622,11 @@ struct FaceResolver<'a> {
 }
 
 impl<'a> FaceResolver<'a> {
+    /// `fonts` are the document's own, by font key; a style names one as
+    /// `=key`.
     fn new(
         styles: &[BlockStyle],
-        fonts: Option<&'a HashMap<String, super::font::Font>>,
+        fonts: &'a HashMap<String, super::font::Font>,
         fallback: &'a FontSet,
         hint: Hint,
     ) -> Self {
@@ -9787,12 +11639,21 @@ impl<'a> FaceResolver<'a> {
                 let named_face = name
                     .and_then(|name| name.strip_prefix('@'))
                     .and_then(StandardFace::from_base_font);
-                let source = match (name, named_face) {
-                    (Some(name), None) => fonts
-                        .and_then(|fonts| fonts.get_key_value(name))
-                        .map(|(name, font)| (name.clone(), font, font.reverse_map())),
-                    _ => None,
-                };
+                let source = name
+                    .and_then(|name| name.strip_prefix('='))
+                    .and_then(|key| fonts.get_key_value(key))
+                    .map(|(key, font)| {
+                        // A font with no object of its own cannot be given
+                        // characters it has not declared.
+                        let map = if super::text::parse_font_key(key)
+                            .is_some_and(|(_, name)| name.is_some())
+                        {
+                            font.declared_drawing_map()
+                        } else {
+                            font.drawing_map()
+                        };
+                        (key.clone(), font, map)
+                    });
                 let standard = named_face
                     .or_else(|| {
                         source
@@ -9806,9 +11667,12 @@ impl<'a> FaceResolver<'a> {
                     standard_map: super::font::Font::standard(standard).reverse_map(),
                     size: style.size,
                     stretch: style.stretch,
+                    letter_spacing: style.text.letter_spacing,
+                    word_spacing: style.text.word_spacing,
                     own: name
                         .and_then(|name| name.strip_prefix('+'))
                         .and_then(|key| fallback.by_key(key)),
+                    substitute: None,
                 }
             })
             .collect();
@@ -9816,6 +11680,74 @@ impl<'a> FaceResolver<'a> {
             styles,
             fallback,
             hint,
+        }
+    }
+
+    /// Settle, for each style, one face for every character of the new text
+    /// the style's own font cannot draw.
+    ///
+    /// Chosen character by character, a word the document's font could only
+    /// partly draw came out in three faces: "Olúyẹdé" set its ú and é in
+    /// Helvetica, because the standard face has them, and its ẹ in a fallback
+    /// font, because it has not. A reader sees that as a word in pieces. So
+    /// the substitute is chosen for all of them at once: the standard face the
+    /// style resembles when it has every one, which keeps a serif document's
+    /// letters serif; else the first fallback font that has every one. Only
+    /// when no one face has them all is each drawn by the first that can.
+    fn settle_substitutes(&mut self, styled: &[(char, usize)]) {
+        let fallback = self.fallback;
+        for (index, fonts) in self.styles.iter_mut().enumerate() {
+            let mut missing: Vec<char> = styled
+                .iter()
+                .filter(|(character, style)| {
+                    *style == index && !character.is_whitespace() && !character.is_control()
+                })
+                .map(|(character, _)| *character)
+                .filter(|character| {
+                    let key = character.to_string();
+                    let in_source = fonts
+                        .source
+                        .as_ref()
+                        .is_some_and(|(_, _, map)| map.contains_key(&key));
+                    let in_own = fonts
+                        .own
+                        .as_ref()
+                        .is_some_and(|font| font.glyph_for(*character as u32).is_some());
+                    !in_source && !in_own
+                })
+                .collect();
+            missing.sort_unstable();
+            missing.dedup();
+            if missing.is_empty() {
+                continue;
+            }
+            // The document font's own family from the open font library, or a
+            // face drawn to its widths, once fetched: the letters a subset
+            // lacks in the design the rest of the word is in.
+            if let Some(font) = fonts
+                .source
+                .as_ref()
+                .and_then(|(_, font, _)| library_face_for_font(fallback, font))
+                .and_then(|face| face.font())
+                .filter(|font| {
+                    missing
+                        .iter()
+                        .all(|character| font.glyph_for(*character as u32).is_some())
+                })
+            {
+                fonts.substitute = Some(Face::Embedded(FallbackFace(font)));
+                continue;
+            }
+            fonts.substitute = if missing
+                .iter()
+                .all(|character| fonts.standard_map.contains_key(&character.to_string()))
+            {
+                Some(Face::Standard(fonts.standard))
+            } else {
+                fallback
+                    .for_text(&missing.iter().collect::<String>())
+                    .map(|font| Face::Embedded(FallbackFace(font)))
+            };
         }
     }
 
@@ -9832,6 +11764,11 @@ impl<'a> FaceResolver<'a> {
                 return Some(Face::Embedded(FallbackFace(font.clone())));
             }
         }
+        if let Some(substitute) = &fonts.substitute {
+            if self.face_draws(substitute, character) {
+                return Some(substitute.clone());
+            }
+        }
         if fonts.standard_map.contains_key(&key) {
             return Some(Face::Standard(fonts.standard));
         }
@@ -9839,6 +11776,21 @@ impl<'a> FaceResolver<'a> {
             return Some(Face::Embedded(FallbackFace(font)));
         }
         None
+    }
+
+    /// Whether a face this resolver chose can draw `character` itself.
+    fn face_draws(&self, face: &Face, character: char) -> bool {
+        match face {
+            Face::Source(key) => self.styles.iter().any(|fonts| {
+                fonts.source.as_ref().is_some_and(|(known, _, map)| {
+                    known == key && map.contains_key(&character.to_string())
+                })
+            }),
+            Face::Standard(face) => super::font::Font::standard(*face)
+                .reverse_map()
+                .contains_key(&character.to_string()),
+            Face::Embedded(face) => face.0.glyph_for(character as u32).is_some(),
+        }
     }
 
     /// The character's advance in points.
@@ -9851,7 +11803,7 @@ impl<'a> FaceResolver<'a> {
             Some(Face::Source(_)) => fonts
                 .source
                 .as_ref()
-                .and_then(|(_, font, map)| map.get(&key).map(|code| font.width(*code)))
+                .and_then(|(_, font, map)| map.get(&key).map(|code| font.drawing_width(*code)))
                 .unwrap_or(0.0),
             Some(Face::Standard(face)) => fonts
                 .standard_map
@@ -9871,7 +11823,12 @@ impl<'a> FaceResolver<'a> {
         if character == ' ' && thousandths < 150.0 {
             thousandths = fonts.standard.width(32);
         }
-        thousandths / 1000.0 * fonts.size * fonts.stretch
+        let spacing = if character == ' ' {
+            fonts.letter_spacing + fonts.word_spacing
+        } else {
+            fonts.letter_spacing
+        };
+        thousandths / 1000.0 * fonts.size * fonts.stretch + spacing
     }
 }
 
@@ -9879,7 +11836,7 @@ impl<'a> FaceResolver<'a> {
 /// in for.
 ///
 /// Every word the edit left alone keeps its style exactly, wherever it now
-/// sits — found as the longest common subsequence of words, so a bold phrase
+/// sits: found as the longest common subsequence of words, so a bold phrase
 /// in the middle of a paragraph stays bold however much was typed before and
 /// after it. Anything typed takes the style of the text before it, the way a
 /// cursor carries the formatting it sits in.
@@ -10024,7 +11981,81 @@ fn room_to_the_right(
             right = right.min(other.bounds.left - 2.0);
         }
     }
+    for (left, _) in obstacles_beside(page, block) {
+        if left >= block.bounds.right() - 0.5 {
+            right = right.min(left - 2.0);
+        }
+    }
     (right - block.bounds.left).max(block.bounds.width)
+}
+
+/// How far along its row a block can reach either way: to the page's margins,
+/// short of the text and the objects beside it.
+fn row_limits(
+    page: &PdfCanvasPage,
+    block: &super::blocks::PdfTextBlock,
+    blocks: &[super::blocks::PdfTextBlock],
+    margin: f64,
+) -> (f64, f64) {
+    let mut lowest = margin;
+    let mut highest = page.width - margin;
+    let beside = blocks
+        .iter()
+        .filter(|other| {
+            other.id != block.id
+                && other.bounds.top < block.bounds.bottom()
+                && other.bounds.bottom() > block.bounds.top
+        })
+        .map(|other| (other.bounds.left, other.bounds.right()))
+        .chain(obstacles_beside(page, block));
+    for (left, right) in beside {
+        if right <= block.bounds.left + 0.5 {
+            lowest = lowest.max(right + 2.0);
+        } else if left >= block.bounds.right() - 0.5 {
+            highest = highest.min(left - 2.0);
+        }
+    }
+    (
+        lowest.min(block.bounds.left),
+        highest.max(block.bounds.right()),
+    )
+}
+
+/// The left and right edges of what else the page draws on a block's row:
+/// an icon, a picture, a rule: that text growing along the row must stop
+/// short of. A shape the block sits inside, as a band behind a title does, is
+/// its ground, not in its way.
+fn obstacles_beside(page: &PdfCanvasPage, block: &super::blocks::PdfTextBlock) -> Vec<(f64, f64)> {
+    let inside = |bounds: &PdfCanvasBounds| {
+        bounds.left <= block.bounds.left + 0.5
+            && bounds.right() >= block.bounds.right() - 0.5
+            && bounds.top <= block.bounds.top + 0.5
+            && bounds.bottom() >= block.bounds.bottom() - 0.5
+    };
+    page.elements
+        .iter()
+        .filter(|element| {
+            matches!(
+                element.kind,
+                PdfCanvasElementKind::Image | PdfCanvasElementKind::VectorPath
+            ) && !element.layer_hidden
+                && !element.underlay
+                && !block.element_ids.contains(&element.id)
+                // The lines the block's own words carry move with them.
+                && element.block_index.is_none_or(|tag| {
+                    !page
+                        .elements
+                        .iter()
+                        .any(|run| block.element_ids.contains(&run.id) && run.block_index == Some(tag))
+                })
+        })
+        .map(|element| element.bounds)
+        .filter(|bounds| {
+            let same_row = bounds.top < block.bounds.bottom() && bounds.bottom() > block.bounds.top;
+            same_row && !inside(bounds) && bounds.width < page.width * 0.9
+        })
+        .map(|bounds| (bounds.left, bounds.right()))
+        .collect()
 }
 
 /// A face a rewrite can set recognised words in.
@@ -10048,11 +12079,14 @@ impl PrintedFace {
 
 /// How a block of recognised words was printed: the face that draws them most
 /// as the scan shows them, and how much wider than that face draws them the
-/// words' letters ran — below one for type narrower than the face.
+/// words' letters ran: below one for type narrower than the face.
 #[derive(Debug, Clone)]
 struct PrintedType {
     face: PrintedFace,
     stretch: f64,
+    /// How much heavier than the face the words were printed: the width, in
+    /// points, of the stroke that thickens its letters to the scan's.
+    embolden: f64,
 }
 
 /// A recognised word, and the pixels of the scan its ink covers: first and last
@@ -10061,16 +12095,16 @@ type WordInk<'t> = (&'t str, (usize, usize, usize, usize));
 
 /// Measure how the recognised words of `block` were printed.
 ///
-/// The words are drawn in every face a rewrite could set them in — the
+/// The words are drawn in every face a rewrite could set them in: the
 /// standard sans, serif and monospace, each regular, bold, leaning and both,
-/// then the faces the document and the device set text in by default — at the
+/// then the faces the document and the device set text in by default: at the
 /// block's size, and each drawing of a word is stretched onto the scan's own
 /// pixels of it. Two things are read off that, apart, so neither can stand in
 /// for the other:
 ///
 /// - the shape, letter by letter: each letter of the drawing is laid over the
 ///   same letter of the scan, box to box, and the two compared once the
-///   thinner is thickened to the other — so a face is judged by the shapes of
+///   thinner is thickened to the other, so a face is judged by the shapes of
 ///   its letters, not by its spacing or by being as heavy as the scan. The
 ///   middle comparison stands for the face, so one misread letter does not
 ///   decide it. The family and lean with the best-shaped face win;
@@ -10089,53 +12123,12 @@ fn printed_type(
 
     let mask = colors.mask.as_ref()?;
     let size = block.font_size;
-    if !(size.is_finite() && size > 0.0 && mask.pixel_width > 0.0 && mask.pixel_height > 0.0) {
-        return None;
-    }
-
-    // The words' ink on the scan, each as the box of pixels it covers. The
-    // longest few say the most about the face and cost the least to compare.
-    let mut words: Vec<WordInk<'_>> = Vec::new();
-    for id in &block.element_ids {
-        let Some(word) = page.elements.iter().find(|element| element.id == *id) else {
-            continue;
-        };
-        let text = word.text.as_deref().unwrap_or_default().trim();
-        if word.origin != PdfCanvasElementOrigin::Ocr
-            || word.rotation_degrees.abs() > 0.01
-            || text.is_empty()
-            || super::writer::encode_cp1252(text).is_err()
-        {
-            continue;
-        }
-        if let Some(ink) = mask.ink_box(word.bounds) {
-            words.push((text, ink));
-        }
-    }
-    words.sort_by_key(|(text, _)| std::cmp::Reverse(text.chars().count()));
-    words.truncate(4);
-    if words.is_empty() {
-        return None;
-    }
+    let (words, scans) = scanned_words(page, block, mask)?;
     let texts: Vec<&str> = words.iter().map(|(text, _)| *text).collect();
     let scan_width: f64 = words
         .iter()
         .map(|(_, (first, last, _, _))| (last + 1 - first) as f64 * mask.pixel_width)
         .sum();
-    // Each word's pixels as a grid of its own.
-    let scans: Vec<(usize, usize, Vec<bool>)> = words
-        .iter()
-        .map(|(_, (left, right, top, bottom))| {
-            let (width, height) = (right + 1 - left, bottom + 1 - top);
-            let cells: Vec<bool> = (0..height)
-                .flat_map(|row| {
-                    (0..width)
-                        .map(move |column| mask.inked[(top + row) * mask.columns + left + column])
-                })
-                .collect();
-            (width, height, cells)
-        })
-        .collect();
     let mut scan_runs: Vec<usize> = scans
         .iter()
         .flat_map(|(width, height, cells)| crossing_runs(cells, *width, *height))
@@ -10160,13 +12153,33 @@ fn printed_type(
     .into_iter()
     .map(PrintedFace::Standard)
     .collect();
-    faces.extend(
-        fonts
-            .default_faces()
-            .into_iter()
-            .filter(|font| texts.iter().all(|text| font.covers(text)))
-            .map(PrintedFace::Embedded),
-    );
+    let defaults: Vec<std::sync::Arc<EmbeddedFont>> = fonts
+        .default_faces()
+        .into_iter()
+        .filter(|font| texts.iter().all(|text| font.covers(text)))
+        .collect();
+    faces.extend(defaults.iter().cloned().map(PrintedFace::Embedded));
+    // How far either side may be thickened to meet the other: the difference
+    // between the lightest and the heaviest strokes a face comes in.
+    let reach = ((0.08 * size / mask.pixel_width).ceil() as usize).clamp(1, 8);
+    // The open font library's faces whose letters look more like the scan's
+    // than any standard face's do, judged from their pictures, where they have
+    // been fetched: drawn and compared in full like the rest, a family and
+    // lean at a time.
+    let library_faces: Vec<(PrintedFace, String)> = fonts
+        .library()
+        .map(|library| library_shortlist(library, &texts, &scans, reach, &defaults))
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|face| {
+            let font = face.font()?;
+            let group = format!("library {} {}", face.family, face.italic);
+            texts
+                .iter()
+                .all(|text| font.covers(text))
+                .then_some((PrintedFace::Embedded(font), group))
+        })
+        .collect();
 
     // A word to a line, three ems apart, on a page as wide as the longest word
     // could run; drawn as finely as the scan's own pixels, and no finer than
@@ -10179,20 +12192,23 @@ fn printed_type(
     if page_width * scale * page_height * scale > 16_000_000.0 {
         return None;
     }
-    // How far either side may be thickened to meet the other: the difference
-    // between the lightest and the heaviest strokes a face comes in.
-    let reach = ((0.08 * size / mask.pixel_width).ceil() as usize).clamp(1, 8);
-
     struct Measured {
         face: PrintedFace,
         /// The faces of one family and lean share this.
         group: String,
         shape: f64,
-        weight: f64,
+        /// How thick its strokes run across, in points, stretched as the
+        /// scan's are.
+        stroke: f64,
         stretch: f64,
     }
     let mut measured: Vec<Measured> = Vec::new();
-    for face in faces {
+    let every = faces.into_iter().map(|face| (face, None)).chain(
+        library_faces
+            .into_iter()
+            .map(|(face, group)| (face, Some(group))),
+    );
+    for (face, library_group) in every {
         let sample = match &face {
             PrintedFace::Standard(standard) => {
                 super::writer::SampleFace::Standard(standard.base_font())
@@ -10276,11 +12292,11 @@ fn printed_type(
         shapes.sort_by(f64::total_cmp);
         let shape = shapes[shapes.len() / 2];
         drawn_runs.sort_unstable();
-        let weight = match drawn_runs.get(drawn_runs.len() / 2) {
-            Some(&stroke) if stroke > 0 => (scan_stroke as f64 / stroke as f64).ln().abs(),
-            _ => f64::INFINITY,
+        let Some(&drawn_stroke) = drawn_runs.get(drawn_runs.len() / 2) else {
+            continue;
         };
-        let group = match &face {
+        let stroke = drawn_stroke as f64 * mask.pixel_width;
+        let group = library_group.unwrap_or_else(|| match &face {
             PrintedFace::Standard(standard) => format!(
                 "standard {} {} {}",
                 standard.is_serif(),
@@ -10288,29 +12304,333 @@ fn printed_type(
                 standard.is_italic()
             ),
             PrintedFace::Embedded(font) => format!("embedded {}", font.key()),
-        };
+        });
         measured.push(Measured {
             face,
             group,
             shape,
-            weight,
+            stroke,
             stretch: scan_width / width,
         });
     }
 
+    // The family and lean drawn most like the scan. Of its faces, the heaviest
+    // whose strokes are no thicker than the scan's, thickened by the rest, as
+    // a PDF draws text heavier with a stroke round its fill, or, when every
+    // face of it is heavier, the lightest as it is. Strokes less than a pixel
+    // of the scan apart are one weight.
+    let scan_stroke_points = scan_stroke as f64 * mask.pixel_width;
+    // A family no lighter than its lightest face.
+    let likeness = |candidate: &Measured| {
+        let lightest = measured
+            .iter()
+            .filter(|other| other.group == candidate.group)
+            .map(|other| other.stroke)
+            .fold(f64::INFINITY, f64::min);
+        candidate.shape
+            - HEAVIER_THAN_PRINTED
+                * heavier_than_printed(lightest, scan_stroke_points, mask.pixel_width)
+    };
     let family = &measured
         .iter()
-        .max_by(|a, b| a.shape.total_cmp(&b.shape))?
+        .max_by(|a, b| likeness(a).total_cmp(&likeness(b)))?
         .group;
-    measured
+    let of_family = || {
+        measured
+            .iter()
+            .filter(move |candidate| &candidate.group == family)
+    };
+    let (chosen, embolden) = match of_family()
+        .filter(|candidate| candidate.stroke <= scan_stroke_points + mask.pixel_width)
+        .max_by(|a, b| a.stroke.total_cmp(&b.stroke))
+    {
+        Some(lighter) => (lighter, scan_stroke_points - lighter.stroke),
+        None => (
+            of_family().min_by(|a, b| a.stroke.total_cmp(&b.stroke))?,
+            0.0,
+        ),
+    };
+    let embolden = if embolden < mask.pixel_width {
+        0.0
+    } else {
+        embolden
+    };
+    Some(PrintedType {
+        face: chosen.face.clone(),
+        stretch: (chosen.stretch * 1000.0).round() / 1000.0,
+        embolden: (embolden * 100.0).round() / 100.0,
+    })
+    .filter(|printed| (0.5..=2.0).contains(&printed.stretch))
+}
+
+/// A block's recognised words as the scan shows them: the longest few, each
+/// with the box of pixels its ink covers and those pixels as a grid of its
+/// own. The longest words say the most about a face and cost the least to
+/// compare. `None` when no word can be read off the scan.
+#[allow(clippy::type_complexity)]
+fn scanned_words<'p>(
+    page: &'p PdfCanvasPage,
+    block: &super::blocks::PdfTextBlock,
+    mask: &InkMask,
+) -> Option<(Vec<WordInk<'p>>, Vec<(usize, usize, Vec<bool>)>)> {
+    let size = block.font_size;
+    if !(size.is_finite() && size > 0.0 && mask.pixel_width > 0.0 && mask.pixel_height > 0.0) {
+        return None;
+    }
+    let mut words: Vec<WordInk<'p>> = Vec::new();
+    for id in &block.element_ids {
+        let Some(word) = page.elements.iter().find(|element| element.id == *id) else {
+            continue;
+        };
+        let text = word.text.as_deref().unwrap_or_default().trim();
+        // A recogniser reads almost every word a fraction of a degree off
+        // level: the user's certificate's name at 0.22°. Its letters are the
+        // same letters until the tilt moves its baseline a tenth of its
+        // height from one end to the other; only past that are its pixels
+        // not the shapes they are compared with.
+        let tilt = normalize_degrees(word.rotation_degrees);
+        let tilt = tilt.min(360.0 - tilt);
+        let tipped =
+            tilt >= 45.0 || word.bounds.width * tilt.to_radians().tan() > 0.1 * word.bounds.height;
+        if word.origin != PdfCanvasElementOrigin::Ocr
+            || tipped
+            || text.is_empty()
+            || super::writer::encode_cp1252(text).is_err()
+        {
+            continue;
+        }
+        if let Some(ink) = mask.ink_box(word.bounds) {
+            words.push((text, ink));
+        }
+    }
+    words.sort_by_key(|(text, _)| std::cmp::Reverse(text.chars().count()));
+    words.truncate(4);
+    if words.is_empty() {
+        return None;
+    }
+    let scans = words
         .iter()
-        .filter(|candidate| &candidate.group == family)
-        .min_by(|a, b| a.weight.total_cmp(&b.weight))
-        .map(|chosen| PrintedType {
-            face: chosen.face.clone(),
-            stretch: (chosen.stretch * 1000.0).round() / 1000.0,
+        .map(|(_, (left, right, top, bottom))| {
+            let (width, height) = (right + 1 - left, bottom + 1 - top);
+            let cells: Vec<bool> = (0..height)
+                .flat_map(|row| {
+                    (0..width)
+                        .map(move |column| mask.inked[(top + row) * mask.columns + left + column])
+                })
+                .collect();
+            (width, height, cells)
         })
-        .filter(|printed| (0.5..=2.0).contains(&printed.stretch))
+        .collect();
+    Some((words, scans))
+}
+
+/// `cells` at a `factor`th of their size across and down: a cell is ink where
+/// a third of the pixels under it are, so a hairline stays.
+fn shrink_cells(
+    cells: &[bool],
+    width: usize,
+    height: usize,
+    factor: usize,
+) -> (usize, usize, Vec<bool>) {
+    let (columns, rows) = (width.div_ceil(factor), height.div_ceil(factor));
+    let mut out = Vec::with_capacity(columns * rows);
+    for row in 0..rows {
+        for column in 0..columns {
+            let (mut ink, mut all) = (0usize, 0usize);
+            for y in row * factor..((row + 1) * factor).min(height) {
+                for x in column * factor..((column + 1) * factor).min(width) {
+                    all += 1;
+                    ink += usize::from(cells[y * width + x]);
+                }
+            }
+            out.push(all > 0 && ink * 3 >= all);
+        }
+    }
+    (columns, rows, out)
+}
+
+/// How many families of the library a scan's words may send for at once.
+const SHORTLIST: usize = 3;
+
+/// How much less like a scan a family counts for each time over its lightest
+/// face's strokes are heavier than the scan's.
+///
+/// Type is thickened to meet a heavier scan, never thinned to meet a lighter
+/// one, and letter shapes compared with either side thickened to meet the
+/// other say nothing about weight: a heavy display face's letters fill the
+/// boxes a light sans's do. Without this, a certificate's light sans was
+/// retyped in Titan One.
+const HEAVIER_THAN_PRINTED: f64 = 0.25;
+
+/// How much heavier than a scan's strokes a face's are, as a share of the
+/// scan's: none within `slack` (the grain either is measured at).
+fn heavier_than_printed(face: f64, printed: f64, slack: f64) -> f64 {
+    (face - printed - slack).max(0.0) / printed.max(slack).max(f64::EPSILON)
+}
+
+/// How much better than the best face already to hand a library face's letters
+/// must match a scan's to be worth fetching: a face drawn no better than
+/// Helvetica is no reason to fetch one.
+const SHORTLIST_MARGIN: f64 = 0.02;
+
+/// The library's faces worth fetching to set a scan's words in: of every
+/// family and lean whose letters are pictured, the few whose pictures, put
+/// together into the scan's words, lie over the scan's own pixels better than
+/// those of anything the words can be set in without a fetch: the standard
+/// faces, and `defaults`, the faces [`printed_type`] draws them in besides.
+/// Each is judged from its pictures by the rule [`printed_type`] then chooses
+/// by, so what it would turn down is not fetched. Every weight of each chosen
+/// family's lean is named, since which weight the words were printed in is
+/// read off the scan only once they are drawn.
+fn library_shortlist(
+    library: &'static super::library::FontLibrary,
+    texts: &[&str],
+    scans: &[(usize, usize, Vec<bool>)],
+    reach: usize,
+    defaults: &[std::sync::Arc<EmbeddedFont>],
+) -> Vec<&'static super::library::LibraryFace> {
+    use super::library::FaceShapes;
+    use super::standard::StandardFace;
+
+    // Compared at the grain of the letter pictures, or a little finer: a
+    // scan's pixels past that say nothing the pictures can be matched with,
+    // and a large word's cost a great deal (the certificate's name took three
+    // seconds at its own 180 pixels a line).
+    let grain_rows = 3 * super::library::SIDE;
+    let factor = scans
+        .iter()
+        .map(|(_, rows, _)| rows.div_ceil(grain_rows))
+        .max()
+        .unwrap_or(1)
+        .max(1);
+    let shrunk: Vec<(usize, usize, Vec<bool>)>;
+    let (scans, reach) = if factor > 1 {
+        shrunk = scans
+            .iter()
+            .map(|(width, height, cells)| shrink_cells(cells, *width, *height, factor))
+            .collect();
+        (shrunk.as_slice(), reach.div_ceil(factor).max(1))
+    } else {
+        (scans, reach)
+    };
+
+    // How thick the scan's strokes run across.
+    let middle = |mut runs: Vec<usize>| {
+        runs.sort_unstable();
+        runs.get(runs.len() / 2).map(|run| *run as f64)
+    };
+    let printed = middle(
+        scans
+            .iter()
+            .flat_map(|(width, height, cells)| crossing_runs(cells, *width, *height))
+            .collect(),
+    );
+    // A face's pictures put together into the scan's words: how alike their
+    // letters' shapes are, and how thick its strokes run across.
+    let measure = |shapes: &FaceShapes| -> Option<(f64, Option<f64>)> {
+        if !texts.iter().all(|text| shapes.has_all(text)) {
+            return None;
+        }
+        let mut overlaps: Vec<f64> = Vec::new();
+        let mut runs: Vec<usize> = Vec::new();
+        for (text, (columns, rows, cells)) in texts.iter().zip(scans) {
+            let drawn = shapes.word_cells(text, *columns, *rows)?;
+            overlaps.extend(letter_overlaps(cells, &drawn, *columns, *rows, reach));
+            runs.extend(crossing_runs(&drawn, *columns, *rows));
+        }
+        if overlaps.is_empty() {
+            return None;
+        }
+        overlaps.sort_by(f64::total_cmp);
+        Some((overlaps[overlaps.len() / 2], middle(runs)))
+    };
+    // A family and lean as `printed_type` counts it: by its best-shaped face,
+    // less the weight its lightest face is heavier than the scan's by more
+    // than a pixel of it. A cell of the pictures used to be let off instead,
+    // several of the scan's pixels on small type: heavy families passed here
+    // that the choice then turned down for their weight, and were fetched for
+    // nothing (Press Start 2P for a certificate's light 15-point sans).
+    let likeness = |faces: &[(f64, Option<f64>)]| -> Option<f64> {
+        let shape = faces.iter().map(|(shape, _)| *shape).reduce(f64::max)?;
+        let lightest = faces
+            .iter()
+            .filter_map(|(_, stroke)| *stroke)
+            .reduce(f64::min);
+        let heavier = match (lightest, printed) {
+            (Some(face), Some(printed)) => heavier_than_printed(face, printed, 1.0),
+            _ => 0.0,
+        };
+        Some(shape - HEAVIER_THAN_PRINTED * heavier)
+    };
+    // What the words can be set in without a fetch, judged the same way from
+    // pictures of their letters, so the two are compared like for like: each
+    // standard family and lean in both its weights, and the faces the device
+    // and the document offer.
+    let standard = [
+        [StandardFace::Helvetica, StandardFace::HelveticaBold],
+        [
+            StandardFace::HelveticaOblique,
+            StandardFace::HelveticaBoldOblique,
+        ],
+        [StandardFace::TimesRoman, StandardFace::TimesBold],
+        [StandardFace::TimesItalic, StandardFace::TimesBoldItalic],
+        [StandardFace::Courier, StandardFace::CourierBold],
+        [
+            StandardFace::CourierOblique,
+            StandardFace::CourierBoldOblique,
+        ],
+    ]
+    .into_iter()
+    .filter_map(|family| {
+        let faces: Vec<(f64, Option<f64>)> = family
+            .into_iter()
+            .filter_map(|face| library.standard_shapes(face.base_font()))
+            .filter_map(|shapes| measure(&shapes))
+            .collect();
+        likeness(&faces)
+    })
+    .chain(defaults.iter().filter_map(|font| {
+        let shapes = library.embedded_shapes(font)?;
+        likeness(&[measure(&shapes)?])
+    }))
+    .fold(0.0_f64, f64::max);
+
+    let mut scored: Vec<(f64, &'static super::library::LibraryFamily, bool)> = Vec::new();
+    for family in library.families() {
+        for italic in [false, true] {
+            let Some(face) = family
+                .faces
+                .iter()
+                .filter(|face| face.italic == italic && library.has_shapes(&face.id))
+                .min_by_key(|face| face.weight.abs_diff(400))
+            else {
+                continue;
+            };
+            // The face pictured is the lightest of its lean the library
+            // carries: the one nearest a regular weight, and none is lighter.
+            let Some(value) = library
+                .shapes(&face.id)
+                .and_then(measure)
+                .and_then(|measured| likeness(&[measured]))
+            else {
+                continue;
+            };
+            if value > standard + SHORTLIST_MARGIN {
+                scored.push((value, family, italic));
+            }
+        }
+    }
+    scored.sort_by(|a, b| b.0.total_cmp(&a.0));
+    scored
+        .into_iter()
+        .take(SHORTLIST)
+        .flat_map(|(_, family, italic)| {
+            family
+                .faces
+                .iter()
+                .filter(move |face| face.italic == italic)
+        })
+        .collect()
 }
 
 /// How alike the letters of two grids of one size are: each grid is split
@@ -10374,7 +12694,7 @@ fn letter_overlaps(
         .collect()
 }
 
-/// The cells of one letter — columns `left` to `right` of a grid — cropped to
+/// The cells of one letter, columns `left` to `right` of a grid, cropped to
 /// the rows its ink reaches, with the crop's width and height.
 fn letter_cells(
     cells: &[bool],
@@ -10392,8 +12712,8 @@ fn letter_cells(
     Some((crop, right + 1 - left, bottom + 1 - top))
 }
 
-/// The best overlap of two grids of one size — cells both cover, for cells
-/// either covers — with either side thickened by up to `reach` cells.
+/// The best overlap of two grids of one size: cells both cover, for cells
+/// either covers, with either side thickened by up to `reach` cells.
 fn thickened_overlap(
     first: &[bool],
     second: &[bool],
@@ -10430,8 +12750,8 @@ fn thickened_overlap(
     over(first, second).max(over(second, first))
 }
 
-/// For each cell of a grid, how many cells away the nearest inked one is —
-/// counting a diagonal step as one — capped a little past any thickening
+/// For each cell of a grid, how many cells away the nearest inked one is:
+/// counting a diagonal step as one: capped a little past any thickening
 /// compared.
 fn ink_distances(cells: &[bool], width: usize, height: usize) -> Vec<usize> {
     const FAR: usize = 64;
@@ -10499,13 +12819,17 @@ fn crossing_runs(cells: &[bool], width: usize, height: usize) -> Vec<usize> {
     runs
 }
 
-/// A line drawn with recognised words — an underline, or a line struck
+/// A line drawn with recognised words: an underline, or a line struck
 /// through them: where its top runs from their baseline, downwards positive,
 /// and how thick it is, in page points.
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Rule {
     offset: f64,
     thickness: f64,
+    /// Where it ends on the right, on the scan: a line drawn on from it starts
+    /// there. Minus infinity for one an earlier rewrite drew, which has no
+    /// line on the scan to meet.
+    right: f64,
 }
 
 /// The lines drawn with a block's first line of recognised words, as the scan
@@ -10536,31 +12860,32 @@ fn printed_rules(block: &super::blocks::PdfTextBlock, colors: &ScanColors) -> Ve
     let Some((first, last, top, bottom)) = mask.span(search).filter(|_| ink_width > 0.0) else {
         return Vec::new();
     };
-    let crossed: Vec<bool> = (top..=bottom)
-        .map(|row| {
-            // The longest run of ink across this row.
-            let (mut longest, mut longest_start) = (0usize, 0usize);
-            let mut start: Option<usize> = None;
-            for column in first..=last + 1 {
-                let inked = column <= last && mask.inked[row * mask.columns + column];
-                match (inked, start) {
-                    (true, None) => start = Some(column),
-                    (false, Some(from)) => {
-                        if column - from > longest {
-                            (longest, longest_start) = (column - from, from);
-                        }
-                        start = None;
+    // Where the longest run of ink across a row runs, when it crosses most
+    // of the words' width without reaching far past it.
+    let crossing = |row: usize| -> Option<(f64, f64)> {
+        let (mut longest, mut longest_start) = (0usize, 0usize);
+        let mut start: Option<usize> = None;
+        for column in first..=last + 1 {
+            let inked = column <= last && mask.inked[row * mask.columns + column];
+            match (inked, start) {
+                (true, None) => start = Some(column),
+                (false, Some(from)) => {
+                    if column - from > longest {
+                        (longest, longest_start) = (column - from, from);
                     }
-                    _ => {}
+                    start = None;
                 }
+                _ => {}
             }
-            let from = mask.left + longest_start as f64 * mask.pixel_width;
-            let to = from + longest as f64 * mask.pixel_width;
-            to - from >= 0.8 * ink_width
-                && from >= ink_left - 0.5 * size
-                && to <= ink_right + 0.5 * size
-        })
-        .collect();
+        }
+        let from = mask.left + longest_start as f64 * mask.pixel_width;
+        let to = from + longest as f64 * mask.pixel_width;
+        (to - from >= 0.8 * ink_width
+            && from >= ink_left - 0.5 * size
+            && to <= ink_right + 0.5 * size)
+            .then_some((from, to))
+    };
+    let crossed: Vec<bool> = (top..=bottom).map(|row| crossing(row).is_some()).collect();
     let mut rules = Vec::new();
     let mut row = 0;
     while row < crossed.len() {
@@ -10572,65 +12897,43 @@ fn printed_rules(block: &super::blocks::PdfTextBlock, colors: &ScanColors) -> Ve
         while row < crossed.len() && crossed[row] {
             row += 1;
         }
-        let thickness = (row - start) as f64 * mask.pixel_height;
+        // A band the edge of the rows searched cuts runs on past it. The
+        // certificate's rule under its name sits just below them, and was
+        // measured one row thick: the line drawn on from it came out thinner.
+        let (mut upper, mut lower) = (top + start, top + row);
+        if start == 0 {
+            while upper > 0 && crossing(upper - 1).is_some() {
+                upper -= 1;
+            }
+        }
+        if row == crossed.len() {
+            while lower < mask.rows && crossing(lower).is_some() {
+                lower += 1;
+            }
+        }
+        let thickness = (lower - upper) as f64 * mask.pixel_height;
         if thickness <= 0.15 * size && ink_height >= 3.0 * thickness {
             rules.push(Rule {
-                offset: mask.top + (top + start) as f64 * mask.pixel_height - line.baseline,
+                offset: mask.top + upper as f64 * mask.pixel_height - line.baseline,
                 thickness,
+                right: (upper..lower)
+                    .filter_map(crossing)
+                    .map(|(_, to)| to)
+                    .fold(f64::NEG_INFINITY, f64::max),
             });
         }
     }
     rules
 }
 
-/// The stretch a run an earlier rewrite set was set with — how much wider
-/// than its standard face draws its text the run's box is — so setting it
-/// again keeps type matched to a narrow scan as narrow. One for anything else.
-fn set_run_stretch(page: &PdfCanvasPage, element: &PdfCanvasElement, fonts: &FontSet) -> f64 {
-    use super::standard::StandardFace;
-
-    let rewritten = element.origin == PdfCanvasElementOrigin::User
-        && element.kind == PdfCanvasElementKind::Text
-        && element
-            .block_index
-            .is_some_and(|tag| page.text_frames.contains_key(&tag));
-    let (true, Some(name), Some(text), Some(size)) = (
-        rewritten,
-        element.font_name.as_deref(),
-        element.text.as_deref(),
-        element.font_size,
-    ) else {
-        return 1.0;
-    };
-    // How wide the run's own face draws its text, as a rewrite measured it:
-    // a standard face by its widths, a face from the fonts the canvas falls
-    // back on as it shapes the text.
-    let natural = if let Some(face) = name
-        .strip_prefix('@')
-        .and_then(StandardFace::from_base_font)
-    {
-        let map = super::font::Font::standard(face).reverse_map();
-        let mut total = 0.0;
-        for character in text.chars() {
-            let Some(code) = map.get(&character.to_string()) else {
-                return 1.0;
-            };
-            total += face.width(*code) / 1000.0 * size;
-        }
-        total
-    } else if let Some(font) = name.strip_prefix('+').and_then(|key| fonts.by_key(key)) {
-        match super::shape::shape(&font, text) {
-            Some(run) => run.width / 1000.0 * size,
-            None => return 1.0,
-        }
-    } else {
-        return 1.0;
-    };
-    if natural <= 0.0 {
-        return 1.0;
-    }
-    let stretch = (element.bounds.width / natural * 100.0).round() / 100.0;
-    if (stretch - 1.0).abs() < 0.015 || !(0.5..=2.0).contains(&stretch) {
+/// How much wider than its face draws it a run is set: condensed type, or
+/// type an earlier rewrite matched to a narrow scan, stays as narrow when it is
+/// set again. A file's run says so in its text state; a run a rewrite set
+/// records the stretch it was set with. A stretch no one would set on purpose
+/// is a producer's rounding, and reads as none.
+fn set_run_stretch(element: &PdfCanvasElement) -> f64 {
+    let stretch = element.text_style.horizontal_scale;
+    if !stretch.is_finite() || (stretch - 1.0).abs() < 0.015 || !(0.25..=4.0).contains(&stretch) {
         1.0
     } else {
         stretch
@@ -10679,7 +12982,7 @@ struct KeptPart {
 /// The characters the old and new text begin with in common are kept as far as
 /// the scan allows: words they cover whole stay as they are, and a recognised
 /// word they cover in part is cut where the scan shows its letters part after
-/// them — found by counting the gaps between its letters, or failing that the
+/// them: found by counting the gaps between its letters, or failing that the
 /// gap nearest to where a sans face would end them. A word with no such gap is
 /// redrawn whole. `None` when nothing is kept.
 fn kept_scan_prefix(
@@ -10980,6 +13283,11 @@ fn room_to_the_left(
             left = left.max(other.bounds.right() + 2.0);
         }
     }
+    for (_, right) in obstacles_beside(page, block) {
+        if right <= block.bounds.left + 0.5 {
+            left = left.max(right + 2.0);
+        }
+    }
     (block.bounds.right() - left).max(block.bounds.width)
 }
 
@@ -10997,6 +13305,251 @@ struct BlockTextElement {
     line: u32,
     word: u32,
     skew: f64,
+    embolden: f64,
+    text_style: PdfTextRunStyle,
+}
+
+/// A line drawn with a block's text, an underline, a line through it, as a
+/// filled rectangle tagged with nothing yet; the rewrite gives it its block.
+///
+/// A path rather than a picture: it stays sharp at any zoom, and a file that
+/// is saved and opened again reads it as the line under its words it is.
+fn rule_element(
+    id: u32,
+    page_index: u32,
+    bounds: PdfCanvasBounds,
+    color: PdfCanvasColor,
+    z_index: i32,
+) -> PdfCanvasElement {
+    let corners = [
+        (bounds.left, bounds.top),
+        (bounds.right(), bounds.top),
+        (bounds.right(), bounds.bottom()),
+        (bounds.left, bounds.bottom()),
+    ];
+    let mut element = block_text_element(BlockTextElement {
+        id,
+        page_index,
+        text: String::new(),
+        font_name: None,
+        font_size: bounds.height,
+        color: None,
+        bounds,
+        z_index,
+        block: 0,
+        line: 0,
+        word: 0,
+        skew: 0.0,
+        embolden: 0.0,
+        text_style: PdfTextRunStyle::default(),
+    });
+    element.kind = PdfCanvasElementKind::VectorPath;
+    element.text = None;
+    element.font_size = None;
+    element.block_index = None;
+    element.line_index = None;
+    element.word_index = None;
+    element.path_points = corners
+        .iter()
+        .map(|(x, y)| PdfCanvasPoint { x: *x, y: *y })
+        .collect();
+    element.path_paint = Some(PdfCanvasPathPaint {
+        fill: Some(color),
+        stroke: None,
+        line_width: 0.0,
+    });
+    element
+}
+
+/// How far apart each run's letters are set, beyond what its own text state
+/// says: the even gap a producer placed each letter of a word with.
+///
+/// Measured over every pair of letters of one word that share a font and a
+/// size, and read as the middle of those gaps, so a pair a producer kerned
+/// closer does not count, and neither does a single odd gap. A style with
+/// fewer than two such pairs says nothing.
+fn measured_letter_gaps(
+    page: &PdfCanvasPage,
+    block: &super::blocks::PdfTextBlock,
+) -> HashMap<u32, f64> {
+    let element = |id: u32| page.elements.iter().find(|element| element.id == id);
+    let style_of = |element: &PdfCanvasElement| {
+        (
+            super::blocks::font_identity(element),
+            (super::blocks::run_size(element) * 10.0).round() as i64,
+        )
+    };
+    let mut gaps: HashMap<(Option<String>, i64), Vec<f64>> = HashMap::new();
+    for line in &block.lines {
+        for (first, second, gap) in &line.joins {
+            let (Some(first), Some(second)) = (element(*first), element(*second)) else {
+                continue;
+            };
+            if style_of(first) != style_of(second) {
+                continue;
+            }
+            gaps.entry(style_of(first)).or_default().push(*gap);
+        }
+    }
+    let spacing: HashMap<(Option<String>, i64), f64> = gaps
+        .into_iter()
+        .filter(|(_, gaps)| gaps.len() >= 2)
+        .filter_map(|((font, size), mut gaps)| {
+            gaps.sort_by(f64::total_cmp);
+            let gap = gaps[gaps.len() / 2];
+            let em = size as f64 / 10.0;
+            tracking_is_real(gap, &gaps, em).then_some(((font, size), gap))
+        })
+        .collect();
+    block
+        .element_ids
+        .iter()
+        .filter_map(|id| {
+            let element = element(*id)?;
+            let gap = *spacing.get(&style_of(element))?;
+            Some((*id, gap))
+        })
+        .collect()
+}
+
+/// Whether the middle gap `gap` of a style's letter pairs is tracking the
+/// producer set, rather than noise in how the positions were written.
+///
+/// A gap of a hundredth of an em or more always is. A smaller one is kept when
+/// it is beyond what the width tables can resolve: they give advances in whole
+/// thousandths of an em, so less than one and a half of those is within their
+/// rounding, and the pairs agree on it: most of them lie within half the gap
+/// of it. Positions rounded as they were written scatter around nothing and
+/// fail that; a producer's even tracking of a few thousandths passes, and it
+/// matters, because it is spent on every letter: three thousandths of an em
+/// across a line of thirty letters moves its last word by a whole point.
+fn tracking_is_real(gap: f64, gaps: &[f64], em: f64) -> bool {
+    if em <= 0.0 || !gap.is_finite() {
+        return false;
+    }
+    if gap.abs() >= 0.01 * em {
+        return true;
+    }
+    if gap.abs() < 0.0015 * em {
+        return false;
+    }
+    let agreeing = gaps
+        .iter()
+        .filter(|other| (**other - gap).abs() <= gap.abs() / 2.0)
+        .count();
+    agreeing * 4 >= gaps.len() * 3
+}
+
+/// The lines drawn with a block's runs: underlines and lines through them,
+/// and the page objects that draw those lines.
+///
+/// A line belongs to text when it is thin and level, sits where an underline
+/// or a strike sits against a line of the block: from just above the
+/// baseline to a third of an em below it, or around the middle of the lower
+/// case, and runs under words without running far past them. A rule that
+/// starts after a heading ends, a border round a cell, or a line across the
+/// column is none of those. Each run the line runs under carries it; a run it
+/// misses does not.
+#[allow(clippy::type_complexity)]
+fn lines_drawn_with(
+    page: &PdfCanvasPage,
+    block: &super::blocks::PdfTextBlock,
+) -> (
+    HashMap<u32, (Option<PdfTextLine>, Option<PdfTextLine>)>,
+    Vec<u32>,
+) {
+    let mut carried: HashMap<u32, (Option<PdfTextLine>, Option<PdfTextLine>)> = HashMap::new();
+    let mut sources = Vec::new();
+    let candidates: Vec<&PdfCanvasElement> = page
+        .elements
+        .iter()
+        .filter(|element| {
+            element.kind == PdfCanvasElementKind::VectorPath
+                && !element.locked
+                && element.ink.is_none()
+                && element.path_paint.is_some()
+                && element.rotation_degrees.abs() < 0.01
+                && element.bounds.width > 2.0 * element.bounds.height
+        })
+        .collect();
+    if candidates.is_empty() {
+        return (carried, sources);
+    }
+    for line in &block.lines {
+        let runs: Vec<&PdfCanvasElement> = line
+            .element_ids
+            .iter()
+            .filter_map(|id| page.elements.iter().find(|element| element.id == *id))
+            .filter(|element| {
+                element
+                    .text
+                    .as_deref()
+                    .is_some_and(|text| !text.trim().is_empty())
+            })
+            .collect();
+        let Some(size) = runs
+            .iter()
+            .map(|run| super::blocks::run_size(run))
+            .max_by(f64::total_cmp)
+        else {
+            continue;
+        };
+        for candidate in &candidates {
+            let bounds = candidate.bounds;
+            let paint = candidate.path_paint.as_ref().expect("filtered on paint");
+            // A stroked path is as thick as its pen; a filled one as its box.
+            let thickness = if paint.fill.is_none() && paint.stroke.is_some() {
+                paint.line_width.max(bounds.height)
+            } else {
+                bounds.height
+            };
+            if thickness > 0.2 * size || thickness <= 0.0 {
+                continue;
+            }
+            let centre = bounds.top + bounds.height / 2.0;
+            let offset = centre - line.baseline;
+            let under = (-0.05 * size..=0.35 * size).contains(&offset);
+            let through = (-0.45 * size..=-0.12 * size).contains(&offset);
+            if !under && !through {
+                continue;
+            }
+            // The runs whose middle the line passes under.
+            let covered: Vec<&&PdfCanvasElement> = runs
+                .iter()
+                .filter(|run| {
+                    let middle = run.bounds.left + run.bounds.width / 2.0;
+                    middle >= bounds.left && middle <= bounds.right()
+                })
+                .collect();
+            let (Some(first), Some(last)) = (covered.first(), covered.last()) else {
+                continue;
+            };
+            // Not far past the words it marks, either way.
+            let slack = 0.6 * size;
+            if bounds.left < first.bounds.left - slack
+                || bounds.right() > last.bounds.right() + slack
+            {
+                continue;
+            }
+            let rule = PdfTextLine {
+                offset: (offset * 100.0).round() / 100.0,
+                thickness: (thickness * 100.0).round() / 100.0,
+                color: paint.fill.or(paint.stroke),
+            };
+            for run in covered {
+                let entry = carried.entry(run.id).or_insert((None, None));
+                if under {
+                    entry.0 = Some(rule.clone());
+                } else {
+                    entry.1 = Some(rule.clone());
+                }
+            }
+            if !sources.contains(&candidate.id) {
+                sources.push(candidate.id);
+            }
+        }
+    }
+    (carried, sources)
 }
 
 fn block_text_element(spec: BlockTextElement) -> PdfCanvasElement {
@@ -11053,6 +13606,8 @@ fn block_text_element(spec: BlockTextElement) -> PdfCanvasElement {
         source_string: None,
         source_stream: None,
         skew: spec.skew,
+        embolden: spec.embolden,
+        text_style: spec.text_style,
     }
 }
 
@@ -11498,7 +14053,7 @@ fn quad_bounds(points: &[PdfCanvasPoint]) -> Option<PdfCanvasBounds> {
 ///
 /// A PDF `cm` is affine, so it can carry a source rectangle to any
 /// parallelogram and to nothing else. A general quadrilateral needs a
-/// perspective transform, which the content stream cannot express — such a
+/// perspective transform, which the content stream cannot express: such a
 /// shape is refused rather than approximated.
 fn parallelogram_quad(points: &[PdfCanvasPoint]) -> bool {
     let Some([first, second, third, fourth]) = points.get(..4) else {
@@ -11519,7 +14074,7 @@ fn parallelogram_quad(points: &[PdfCanvasPoint]) -> bool {
 /// Carry a quad through the map that takes one box to another.
 ///
 /// Only valid when the two boxes differ by an axis-aligned scale and
-/// translation — no rotation. That map commutes with taking a bounding box, so
+/// translation: no rotation. That map commutes with taking a bounding box, so
 /// the moved quad's own bounds land exactly on `after` and the canvas never has
 /// to snap the selection to something the user did not drag.
 fn map_quad_between_bounds(
@@ -11760,7 +14315,7 @@ mod tests {
     #[test]
     fn the_element_index_agrees_with_a_brute_force_scan() {
         // A wrong index does not make the app slow, it selects the wrong
-        // object — so it is checked against the scan it replaces.
+        // object, so it is checked against the scan it replaces.
         let page = indexed_page(600);
         assert!(page.elements.len() > 512, "below the indexing threshold");
         assert_hits_match_scan(&page, "building the page");
@@ -11828,6 +14383,7 @@ mod tests {
                 None,
                 12.0,
                 0.0,
+                None,
             )
             .expect("text can be added");
         assert_hits_match_scan(&canvas.pages[0], "an add");
@@ -11966,10 +14522,12 @@ mod tests {
                     before: Box::new(CanvasState {
                         pages: vec![page.clone()],
                         navigation: canvas.navigation.clone(),
+                        metadata: None,
                     }),
                     after: Box::new(CanvasState {
                         pages: vec![page.clone()],
                         navigation: canvas.navigation.clone(),
+                        metadata: None,
                     }),
                 },
                 true,

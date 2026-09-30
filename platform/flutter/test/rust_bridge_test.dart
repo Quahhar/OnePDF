@@ -2,7 +2,7 @@
 // Rust library and comes back.
 //
 // The Rust test suite proves the core is correct and `flutter build` proves the
-// library links. Neither proves the *bridge* works — that the generated
+// library links. Neither proves the *bridge* works: that the generated
 // bindings marshal the right types, that a `Result<_, String>` surfaces as a
 // Dart exception, that UTF-16 offsets mean the same thing on both sides. A
 // mismatch there compiles and links perfectly and fails at runtime, so it needs
@@ -12,7 +12,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 import 'dart:io';
 
-// ignore: invalid_use_of_internal_member — loading a specific .so is exactly
+// ignore: invalid_use_of_internal_member: loading a specific .so is exactly
 // what a host-side bridge test needs to do.
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated_io.dart'
     show ExternalLibrary;
@@ -101,7 +101,7 @@ void main() {
     // Fail loudly: a missing host library used to make this whole file
     // vanish silently, which is the one thing a bridge test must not do.
     test('host Rust library is built', () {
-      fail('no host librust_lib_titan.so — run `cargo build` in rust/');
+      fail('no host librust_lib_titan.so; run `cargo build` in rust/');
     });
     return;
   }
@@ -114,7 +114,7 @@ void main() {
     // Documents live in a Rust-side registry; a leak here would make
     // openDocumentCount() meaningless for every later test. Handles are issued
     // in increasing order and never reused, so a fixed ceiling silently stops
-    // cleaning up once the suite has opened that many — walk until the registry
+    // cleaning up once the suite has opened that many: walk until the registry
     // reports empty instead, with a bound only to avoid an infinite loop.
     for (var id = 0; openDocumentCount() > 0 && id < 100000; id++) {
       try {
@@ -540,7 +540,7 @@ void main() {
   // The reader half: everything Phases 4 to 7 parse. `titan-features.xlsx` is
   // hand-built by `make_fixtures.py` to carry a chart, a pivot cache and an
   // external link at once, so these assert real values rather than checking
-  // that an absent thing is absent — which passes just as happily when the
+  // that an absent thing is absent, which passes just as happily when the
   // decode across the boundary is broken.
   group('xlsx workbook features', () {
     Future<int> featured() async => openDocument(
@@ -587,7 +587,7 @@ void main() {
         expect(heading.vertical, 'top');
         expect(heading.wrap, isTrue);
         expect(heading.indent, 2);
-        // Left, right, top, bottom — and the right edge is deliberately unset,
+        // Left, right, top, bottom, and the right edge is deliberately unset,
         // so a reader that fills all four from one style fails here.
         expect(heading.borders, hasLength(4));
         expect(heading.borders[0], 'thin');
@@ -698,7 +698,7 @@ void main() {
         // around them.
         final bars = drawing.shapes.where((s) => s.kind == 'rect').toList();
         expect(bars.length, greaterThanOrEqualTo(3));
-        // Geometry, not a raster — every shape has to land inside the canvas.
+        // Geometry, not a raster, every shape has to land inside the canvas.
         for (final shape in drawing.shapes) {
           expect(shape.x, greaterThanOrEqualTo(-1.0));
           expect(shape.x, lessThanOrEqualTo(401.0));
@@ -785,7 +785,7 @@ void main() {
       );
       expect(solved.first.number, closeTo(20.0, 1e-6));
 
-      // And one undo takes it back, the way Excel's Cancel does — however
+      // And one undo takes it back, the way Excel's Cancel does, however
       // many trial values the search needed on the way.
       expect(sheetCanUndo(id: id), isTrue);
       sheetUndo(id: id);
@@ -846,7 +846,7 @@ void main() {
       expect(answers.map((a) => a.number), [1.0, 4.0, 9.0, 16.0]);
       expect(answers.every((a) => a.kind == TitanCellKind.number), isTrue);
 
-      // The input is back where it started — a data table that leaves its last
+      // The input is back where it started: a data table that leaves its last
       // trial value has changed the model it was asked to report on.
       final input = sheetViewport(
         id: id,
@@ -1018,7 +1018,7 @@ void main() {
         origin: TitanTrustOrigin.untrusted,
       );
       // A truncated container has no directory, so this one reports nothing
-      // rather than failing — a trust check must never stop a file opening.
+      // rather than failing: a trust check must never stop a file opening.
       expect(report.sealed, anyOf(isNull, 'encrypted'));
       expect(report.activeContent, isFalse);
     });
@@ -2016,7 +2016,7 @@ void main() {
   group('pdf whole-file operations', () {
     test('signature detection crosses the bridge', () async {
       // Detection, never verification: `AGENTS.md` §5 keeps cryptographic
-      // signatures out of scope, and this is the part that needs none of it —
+      // signatures out of scope, and this is the part that needs none of it ,
       // a UI has to be able to warn, before the first edit, that saving makes
       // viewers report the document as changed since it was signed.
       final unsigned = File(
@@ -2202,7 +2202,7 @@ void main() {
 
     test('an image element hands its own pixels across the bridge', () async {
       // K2. The payload a canvas needs to show a thumbnail without rasterising
-      // a whole page — and a struct with a String, bytes and two ints is
+      // a whole page, and a struct with a String, bytes and two ints is
       // exactly the shape that marshals wrong when it marshals wrong at all.
       final image = Uint8List.fromList(_png(8, 6, const [10, 200, 60]));
       final made = await imagesToPdfDocument(
@@ -2365,7 +2365,7 @@ void main() {
   });
 
   // Printing and PDF export (SHIP.md task 10). The page setup crosses the
-  // bridge as one flat struct of switches, and the export comes back as bytes —
+  // bridge as one flat struct of switches, and the export comes back as bytes ,
   // marshalling neither has been exercised anywhere else.
   group('printing', () {
     test('a page setup round-trips and changes the page count', () async {
@@ -2459,7 +2459,7 @@ void main() {
     );
   });
 
-  group('sheet authoring — SHIP.md section H', () {
+  group('sheet authoring, SHIP.md section H', () {
     Future<int> features() async {
       final bytes = File(
         'rust/tests/fixtures/titan-features.xlsx',
@@ -2583,7 +2583,7 @@ void main() {
         id: id,
         sheet: 0,
         parent: parent,
-        text: 'Yes — checked today.',
+        text: 'Yes, checked today.',
         displayName: 'Analyst',
       );
       sheetResolveComment(id: id, sheet: 0, comment: parent, resolved: true);
@@ -2703,7 +2703,7 @@ void main() {
       sheetRenameTable(id: id, table: table, name: 'Sales');
       expect(sheetTables(id: id)[table].name, 'Sales');
 
-      // Typing under a table extends it — the reason tables exist.
+      // Typing under a table extends it: the reason tables exist.
       sheetSetCell(id: id, sheet: 0, row: 3, column: 0, input: 'East');
       expect(sheetTables(id: id)[table].range.bottom, 3);
 

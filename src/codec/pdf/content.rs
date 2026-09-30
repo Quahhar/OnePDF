@@ -1,4 +1,4 @@
-//! Content streams — the program that draws a page.
+//! Content streams: the program that draws a page.
 //!
 //! A page's content is postfix: operands first, then the operator. `1 0 0 1 72
 //! 720 Tm` sets the text matrix; `(Hello) Tj` shows a string. Parsing is
@@ -10,13 +10,13 @@
 //! with no length anywhere. Those bytes are arbitrary binary: they contain
 //! parentheses, `<<`, and byte sequences that look exactly like operators. A
 //! parser that does not stop at `ID` and skip to `EI` will read them as
-//! operands and produce nonsense — usually a burst of invented text — for the
+//! operands and produce nonsense, usually a burst of invented text, for the
 //! rest of the page.
 
 //! # Tolerant to view, strict to rewrite
 //!
 //! Those two jobs want opposite things. Showing a damaged page should recover
-//! whatever it can — every real viewer does, and refusing to display a file the
+//! whatever it can, every real viewer does, and refusing to display a file the
 //! user can see elsewhere is useless. But *rewriting* a program Titan only
 //! partly understood is how content disappears: an unterminated `BI` swallows
 //! the rest of the page as image data, and replacing that stream would drop
@@ -33,7 +33,7 @@ use super::object::{is_whitespace, Lexer, Object, Token};
 pub struct Operation {
     pub operator: String,
     pub operands: Vec<Object>,
-    /// Byte span of each *string* operand, in the order they appear — including
+    /// Byte span of each *string* operand, in the order they appear, including
     /// the strings inside a `TJ` array.
     ///
     /// This is what makes editing possible without regenerating the page: a
@@ -77,7 +77,7 @@ pub fn parse_content_strict(data: &[u8]) -> Result<Vec<Operation>> {
     let program = parse_program(data);
     match program.integrity {
         Some(problem) => Err(CoreError::Encode(format!(
-            "this page's drawing program {problem}, so Titan will not rewrite it — the parts it could not read would be lost from the new revision"
+            "this page's drawing program {problem}, so Titan will not rewrite it: the parts it could not read would be lost from the new revision"
         ))),
         None => Ok(program.operations),
     }
@@ -199,7 +199,7 @@ fn parse_program(data: &[u8]) -> ContentProgram {
         }
     }
 
-    // Operands with no operator after them are a statement cut in half — most
+    // Operands with no operator after them are a statement cut in half: most
     // often a stream truncated mid-write.
     if !operands.is_empty() {
         note("ends part-way through a drawing operation");
@@ -215,7 +215,7 @@ fn parse_program(data: &[u8]) -> ContentProgram {
 ///
 /// The end is `EI` delimited by whitespace, but the image data can contain that
 /// sequence by chance. The check that makes this reliable in practice is that
-/// what follows a real `EI` is more content-stream syntax — so a candidate is
+/// what follows a real `EI` is more content-stream syntax, so a candidate is
 /// only accepted when the bytes after it are plausible operators rather than
 /// more binary.
 ///
@@ -261,7 +261,7 @@ fn skip_inline_image(data: &[u8], from: usize) -> Option<usize> {
 }
 
 /// Whether what follows looks like content-stream syntax rather than more
-/// binary — the test that tells a real `EI` from one inside pixel data.
+/// binary: the test that tells a real `EI` from one inside pixel data.
 fn looks_like_content(rest: &[u8]) -> bool {
     let window = &rest[..rest.len().min(16)];
     if window.is_empty() {

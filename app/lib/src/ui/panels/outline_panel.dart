@@ -4,9 +4,13 @@ import '../../rust/api/pdf_canvas.dart' as pdf;
 import '../../session.dart';
 import '../common.dart';
 
-/// Bookmarks and named destinations — the document's navigation.
+/// Bookmarks and named destinations: the document's navigation.
 class OutlinePanel extends StatefulWidget {
-  const OutlinePanel({super.key, required this.session, required this.onGoToPage});
+  const OutlinePanel({
+    super.key,
+    required this.session,
+    required this.onGoToPage,
+  });
 
   final PdfSession session;
   final ValueChanged<int> onGoToPage;
@@ -24,10 +28,15 @@ class _OutlinePanelState extends State<OutlinePanel> {
         appBar: AppBar(
           title: const Text('Navigation'),
           bottom: const TabBar(
-            tabs: [Tab(text: 'Bookmarks'), Tab(text: 'Destinations')],
+            tabs: [
+              Tab(text: 'Bookmarks'),
+              Tab(text: 'Destinations'),
+            ],
           ),
         ),
-        body: TabBarView(children: [_bookmarks(context), _destinations(context)]),
+        body: TabBarView(
+          children: [_bookmarks(context), _destinations(context)],
+        ),
       ),
     );
   }
@@ -38,12 +47,31 @@ class _OutlinePanelState extends State<OutlinePanel> {
       body: bookmarks.isEmpty
           ? const EmptyState('No bookmarks yet.', icon: Icons.bookmark_border)
           : ListView.builder(
-              itemCount: bookmarks.length,
+              // One row past the list, for the note at the top saying what
+              // these are. They read like the page's own headings and are not:
+              // deleting one takes the entry out of the contents and leaves
+              // every word of the document where it was.
+              itemCount: bookmarks.length + 1,
               itemBuilder: (context, index) {
-                final bookmark = bookmarks[index];
+                if (index == 0) {
+                  return Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                    child: Text(
+                      'Bookmarks are a table of contents: each one jumps to a '
+                      'place in the document. Deleting one removes the entry, '
+                      'not the text it points at. To change the words, close '
+                      'this and tap them on the page.',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  );
+                }
+                final bookmark = bookmarks[index - 1];
                 final depth = _depth(bookmarks, bookmark);
                 return ListTile(
-                  contentPadding: EdgeInsets.only(left: 16.0 + depth * 20, right: 8),
+                  contentPadding: EdgeInsets.only(
+                    left: 16.0 + depth * 20,
+                    right: 8,
+                  ),
                   leading: const Icon(Icons.bookmark_outline),
                   title: Text(bookmark.title),
                   subtitle: Text(_targetLabel(bookmark.target)),
@@ -52,7 +80,8 @@ class _OutlinePanelState extends State<OutlinePanel> {
                     if (page != null) widget.onGoToPage(page);
                   },
                   trailing: PopupMenuButton<String>(
-                    onSelected: (value) => _bookmarkAction(context, value, bookmark),
+                    onSelected: (value) =>
+                        _bookmarkAction(context, value, bookmark),
                     itemBuilder: (context) => [
                       const PopupMenuItem(
                         value: 'rename',
@@ -101,6 +130,7 @@ class _OutlinePanelState extends State<OutlinePanel> {
               open: true,
             ),
           );
+          widget.session.refreshAfterEdit();
           setState(() {});
         },
         icon: const Icon(Icons.add),
@@ -179,7 +209,7 @@ class _OutlinePanelState extends State<OutlinePanel> {
           ),
         );
     }
-    widget.session.invalidate();
+    widget.session.refreshAfterEdit();
     if (mounted) setState(() {});
   }
 
@@ -187,7 +217,10 @@ class _OutlinePanelState extends State<OutlinePanel> {
     final destinations = pdf.pdfNamedDestinations(id: widget.session.id);
     return Scaffold(
       body: destinations.isEmpty
-          ? const EmptyState('No named destinations.', icon: Icons.place_outlined)
+          ? const EmptyState(
+              'No named destinations.',
+              icon: Icons.place_outlined,
+            )
           : ListView.builder(
               itemCount: destinations.length,
               itemBuilder: (context, index) {
@@ -239,7 +272,7 @@ class _OutlinePanelState extends State<OutlinePanel> {
 
   /// A named destination is referred to *by its name*, from links inside this
   /// document and from URLs outside it, so renaming one is the engine's job
-  /// rather than a delete and an add — which would break every reference.
+  /// rather than a delete and an add, which would break every reference.
   Future<void> _destinationAction(
     BuildContext context,
     String action,
@@ -301,7 +334,10 @@ class _OutlinePanelState extends State<OutlinePanel> {
         other.siblingIndex > bookmark.siblingIndex,
   );
 
-  static int _depth(List<pdf.TitanPdfBookmark> all, pdf.TitanPdfBookmark bookmark) {
+  static int _depth(
+    List<pdf.TitanPdfBookmark> all,
+    pdf.TitanPdfBookmark bookmark,
+  ) {
     var depth = 0;
     var parent = bookmark.parentId;
     while (parent != null && depth < 8) {

@@ -1,7 +1,7 @@
 //! Every input a fuzzer found, replayed on stable.
 //!
 //! `SHIP.md` task 13. `rust/fuzz` needs a nightly toolchain and a sanitizer
-//! build, so it cannot be part of the `AGENTS.md` §4 gate — which means a bug
+//! build, so it cannot be part of the `AGENTS.md` §4 gate, which means a bug
 //! it finds is only guarded for as long as somebody keeps running it. This
 //! file closes that gap: the bytes go in
 //! `tests/fixtures/fuzz-regressions/<target>/`, and every `cargo test` from
@@ -22,8 +22,8 @@ use one_pdf::codec::{codec_for, FormatId};
 ///
 /// The fuzzer runs with `-timeout=10`, so anything checked in here was already
 /// under ten seconds when it was minimised. A regression that makes a known
-/// input slow is the *hang* class from task 12 — `=NETWORKDAYS(0,1E15)` never
-/// crashed, it just never finished — and a test that hangs forever reports
+/// input slow is the *hang* class from task 12: `=NETWORKDAYS(0,1E15)` never
+/// crashed, it just never finished, and a test that hangs forever reports
 /// nothing at all.
 const BUDGET: Duration = Duration::from_secs(10);
 

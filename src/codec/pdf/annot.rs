@@ -1,4 +1,4 @@
-//! Annotations — highlights, sticky notes, shapes, text boxes and stamps.
+//! Annotations: highlights, sticky notes, shapes, text boxes and stamps.
 //!
 //! An annotation is **not** part of a page's drawing program. It is a separate
 //! object listed in the page's `/Annots`, carrying its own rectangle, its own
@@ -10,7 +10,7 @@
 //! # Every annotation carries its own picture
 //!
 //! A viewer is *allowed* to draw an annotation from its properties alone, and
-//! they all disagree about what that looks like — some draw nothing at all, and
+//! they all disagree about what that looks like: some draw nothing at all, and
 //! a highlight nobody renders is a highlight the user did not make. So every
 //! annotation Titan writes carries an **appearance stream**: a small Form
 //! XObject holding the exact marks. What the user saw is what every reader
@@ -18,7 +18,7 @@
 //!
 //! # Coordinates
 //!
-//! The appearance is drawn in *display-local* space — origin at the box's
+//! The appearance is drawn in *display-local* space: origin at the box's
 //! bottom-left corner as it appears on screen, x right, y up, measured in the
 //! same points the canvas uses. A leading `cm` maps that into the page's user
 //! space, so a page turned by `/Rotate 90` gets marks that read upright rather
@@ -41,7 +41,7 @@ use crate::core::error::{CoreError, Result};
 /// Resource name for the standard Helvetica inside an appearance stream. The
 /// form has a resource namespace of its own, so a fixed name cannot collide
 /// with anything on the page.
-const STANDARD_FONT: &str = "TtnH";
+pub(crate) const STANDARD_FONT: &str = "TtnH";
 /// Resource name for the embedded Unicode font inside an appearance stream.
 pub(crate) const EMBEDDED_FONT: &str = "TtnU";
 /// Resource name for the transparency state a highlight blends through.
@@ -73,7 +73,7 @@ pub enum PdfAnnotationKind {
     /// A box of text drawn straight onto the page.
     TextBox,
     Stamp,
-    /// A written answer to another mark. Drawn as nothing — it belongs in the
+    /// A written answer to another mark. Drawn as nothing: it belongs in the
     /// reader's comment list, not on the page, where its icon would sit exactly
     /// on top of the mark it answers.
     Reply,
@@ -128,7 +128,7 @@ impl PdfAnnotationKind {
 /// One piece of an annotation, as fractions of its box.
 ///
 /// Held normalized so that moving, resizing and duplicating an annotation goes
-/// through exactly the same code as every other canvas object — the box moves
+/// through exactly the same code as every other canvas object: the box moves
 /// and the parts move with it. The orientation is the canvas's: `0` is the
 /// box's left or top edge and `1` its right or bottom, with y counting
 /// **down**.
@@ -282,7 +282,7 @@ impl BoxSpace {
         self.from_display.apply(x, y)
     }
 
-    /// A user-space point on screen — the direction adoption reads in.
+    /// A user-space point on screen: the direction adoption reads in.
     fn display(&self, x: f64, y: f64) -> (f64, f64) {
         self.to_display.apply(x, y)
     }
@@ -647,7 +647,7 @@ pub(crate) fn style_of(document: &PdfDocument, dict: &Dictionary) -> PdfAnnotati
 ///
 /// This is what restyling needs and what it costs. A mark's colour lives in its
 /// dictionary *and* in a picture Titan did not draw, so changing one without
-/// the other leaves the two disagreeing — and every reader shows the picture.
+/// the other leaves the two disagreeing, and every reader shows the picture.
 /// Adopting means reading the shape back out of the keys that describe it and
 /// drawing it again, which is only honest for the kinds Titan can draw. A
 /// `/Stamp` is the clear case for refusing: its picture is a picture, and
@@ -857,22 +857,27 @@ pub(crate) fn validate_drawn_text(text: &str, fonts: &FontSet) -> Result<()> {
 // ---------------------------------------------------------------- appearances
 
 #[derive(Default)]
-struct Content(Vec<u8>);
+pub(crate) struct Content(Vec<u8>);
 
 impl Content {
-    fn raw(&mut self, text: &str) {
+    /// The drawing program written so far.
+    pub(crate) fn into_bytes(self) -> Vec<u8> {
+        self.0
+    }
+
+    pub(crate) fn raw(&mut self, text: &str) {
         self.0.extend_from_slice(text.as_bytes());
     }
 
-    fn text(&mut self, text: &str) {
+    pub(crate) fn text(&mut self, text: &str) {
         self.0.extend_from_slice(text.as_bytes());
     }
 
-    fn string(&mut self, bytes: &[u8]) {
+    pub(crate) fn string(&mut self, bytes: &[u8]) {
         write_literal_string(bytes, &mut self.0);
     }
 
-    fn fill_color(&mut self, color: PdfCanvasColor) {
+    pub(crate) fn fill_color(&mut self, color: PdfCanvasColor) {
         self.text(&format!(
             "{} {} {} rg\n",
             pdf_number(color.red),
@@ -881,7 +886,7 @@ impl Content {
         ));
     }
 
-    fn stroke_color(&mut self, color: PdfCanvasColor) {
+    pub(crate) fn stroke_color(&mut self, color: PdfCanvasColor) {
         self.text(&format!(
             "{} {} {} RG\n",
             pdf_number(color.red),
@@ -890,7 +895,7 @@ impl Content {
         ));
     }
 
-    fn rectangle(&mut self, x0: f64, y0: f64, x1: f64, y1: f64) {
+    pub(crate) fn rectangle(&mut self, x0: f64, y0: f64, x1: f64, y1: f64) {
         self.text(&format!(
             "{} {} {} {} re\n",
             pdf_number(x0),
@@ -900,15 +905,15 @@ impl Content {
         ));
     }
 
-    fn move_to(&mut self, x: f64, y: f64) {
+    pub(crate) fn move_to(&mut self, x: f64, y: f64) {
         self.text(&format!("{} {} m\n", pdf_number(x), pdf_number(y)));
     }
 
-    fn line_to(&mut self, x: f64, y: f64) {
+    pub(crate) fn line_to(&mut self, x: f64, y: f64) {
         self.text(&format!("{} {} l\n", pdf_number(x), pdf_number(y)));
     }
 
-    fn curve_to(&mut self, points: [(f64, f64); 3]) {
+    pub(crate) fn curve_to(&mut self, points: [(f64, f64); 3]) {
         self.text(&format!(
             "{} {} {} {} {} {} c\n",
             pdf_number(points[0].0),
@@ -932,7 +937,7 @@ fn draw_text_markup(
     let (width, height) = (space.width(), space.height());
     if kind == PdfAnnotationKind::Highlight {
         // A highlighter darkens what is under it rather than covering it. Drawn
-        // opaque, the words disappear — which is the difference between marking
+        // opaque, the words disappear, which is the difference between marking
         // a page and redacting it.
         let mut state = Dictionary::new();
         state.set("Type", Object::Name("ExtGState".to_string()));
@@ -1201,7 +1206,7 @@ fn draw_polyline(
         content.raw("h\n");
         content.raw(paint_operator(style));
     } else {
-        // A polyline is a line, so it is stroked whatever the fill says — a
+        // A polyline is a line, so it is stroked whatever the fill says: a
         // shape that is not closed has no inside to fill.
         content.raw("S\n");
     }
@@ -1271,7 +1276,7 @@ fn user_points(space: &BoxSpace, points: &[PdfCanvasPoint]) -> Object {
     Object::Array(out)
 }
 
-/// `/RD` — how far the text rectangle sits inside the annotation's rectangle,
+/// `/RD`: how far the text rectangle sits inside the annotation's rectangle,
 /// as `[left, top, right, bottom]` in user space.
 ///
 /// Worked out in user space rather than on screen because those two disagree on
@@ -1421,7 +1426,7 @@ fn region_box(region: AnnotationRegion, width: f64, height: f64) -> (f64, f64, f
 
 /// `/QuadPoints`: four corners per covered region, in user space.
 ///
-/// The spec's order is upper-left, upper-right, lower-left, lower-right — not
+/// The spec's order is upper-left, upper-right, lower-left, lower-right, not
 /// the way round a path is drawn, and getting it wrong makes a highlight vanish
 /// in the readers that regenerate their own appearance.
 fn quad_points(space: &BoxSpace, regions: &[AnnotationRegion]) -> Object {
@@ -1471,7 +1476,7 @@ fn color_array(color: PdfCanvasColor) -> Object {
     ])
 }
 
-fn standard_font_dict() -> Object {
+pub(crate) fn standard_font_dict() -> Object {
     let mut font = Dictionary::new();
     font.set("Type", Object::Name("Font".to_string()));
     font.set("Subtype", Object::Name("Type1".to_string()));
@@ -1480,7 +1485,7 @@ fn standard_font_dict() -> Object {
     Object::Dictionary(font)
 }
 
-/// `/DA` — what a viewer that rebuilds the appearance should use.
+/// `/DA`: what a viewer that rebuilds the appearance should use.
 fn default_appearance(style: PdfAnnotationStyle, font: &AppearanceFont) -> Object {
     Object::String(
         format!(
@@ -1524,13 +1529,99 @@ pub(crate) fn read_text_string(bytes: &[u8]) -> Option<String> {
             .collect();
         return String::from_utf16(&units).ok();
     }
-    String::from_utf8(bytes.to_vec()).ok()
+    // PDF 2.0 added a UTF-8 text string, marked by its own byte-order mark.
+    if let [0xEF, 0xBB, 0xBF, rest @ ..] = bytes {
+        return String::from_utf8(rest.to_vec()).ok();
+    }
+    // Anything else is PDFDocEncoding, which is what the specification says a
+    // text string is when it carries no mark.
+    //
+    // Valid UTF-8 is preferred where the two disagree, because a producer that
+    // writes raw UTF-8 without the mark is a real and common kind of wrong,
+    // while a PDFDocEncoded string that is *also* well-formed multi-byte UTF-8
+    // is close to impossible. `é` written as `C3 A9` is read as `é` rather
+    // than as `Ã©`; written PDFDocEncoded as `E9` it is not valid UTF-8 at all
+    // and is read through the table below.
+    if bytes.iter().any(|byte| *byte >= 0x80) {
+        if let Ok(text) = core::str::from_utf8(bytes) {
+            return Some(text.to_string());
+        }
+    }
+    Some(decode_pdf_doc(bytes))
+}
+
+/// PDFDocEncoding to text (PDF 32000-1 Annex D.2).
+///
+/// # Why this exists
+///
+/// Without it, every text string holding a character outside ASCII that was
+/// not written as UTF-16 failed to decode, and failing to decode meant the
+/// feature around it was refused outright. A CV exported by Canva carried the
+/// bookmark title `2021 – 2026`, whose en dash is the single byte `0x85`; that
+/// one byte made the engine report the document's whole outline as unreadable
+/// and refuse to add a bookmark to it. The same byte in a form field's name,
+/// an annotation's text, a signature's reason or the document's title did the
+/// same thing there.
+///
+/// Every byte maps to something, so this cannot fail. The two codes the
+/// specification leaves undefined are passed through as themselves rather than
+/// dropped: losing a character silently is worse than carrying an odd one.
+fn decode_pdf_doc(bytes: &[u8]) -> String {
+    bytes
+        .iter()
+        .map(|byte| match byte {
+            // Accents, which PDFDocEncoding puts where ASCII has controls.
+            0x18 => '\u{02D8}',
+            0x19 => '\u{02C7}',
+            0x1A => '\u{02C6}',
+            0x1B => '\u{02D9}',
+            0x1C => '\u{02DD}',
+            0x1D => '\u{02DB}',
+            0x1E => '\u{02DA}',
+            0x1F => '\u{02DC}',
+            // Punctuation, symbols and ligatures.
+            0x80 => '\u{2022}',
+            0x81 => '\u{2020}',
+            0x82 => '\u{2021}',
+            0x83 => '\u{2026}',
+            0x84 => '\u{2014}',
+            0x85 => '\u{2013}',
+            0x86 => '\u{0192}',
+            0x87 => '\u{2044}',
+            0x88 => '\u{2039}',
+            0x89 => '\u{203A}',
+            0x8A => '\u{2212}',
+            0x8B => '\u{2030}',
+            0x8C => '\u{201E}',
+            0x8D => '\u{201C}',
+            0x8E => '\u{201D}',
+            0x8F => '\u{2018}',
+            0x90 => '\u{2019}',
+            0x91 => '\u{201A}',
+            0x92 => '\u{2122}',
+            0x93 => '\u{FB01}',
+            0x94 => '\u{FB02}',
+            0x95 => '\u{0141}',
+            0x96 => '\u{0152}',
+            0x97 => '\u{0160}',
+            0x98 => '\u{0178}',
+            0x99 => '\u{017D}',
+            0x9A => '\u{0131}',
+            0x9B => '\u{0142}',
+            0x9C => '\u{0153}',
+            0x9D => '\u{0161}',
+            0x9E => '\u{017E}',
+            0xA0 => '\u{20AC}',
+            // The rest is Latin-1, where the code and the character agree.
+            other => char::from(*other),
+        })
+        .collect()
 }
 
 // ---------------------------------------------------------------------- fonts
 
 /// Which font an appearance stream draws through.
-enum AppearanceFont<'a> {
+pub(crate) enum AppearanceFont<'a> {
     /// Helvetica, which every reader already has. Regular rather than bold even
     /// for a stamp: only Helvetica's own widths are known here, and text
     /// measured with one face and drawn with another overflows its frame.
@@ -1541,14 +1632,14 @@ enum AppearanceFont<'a> {
 }
 
 impl AppearanceFont<'_> {
-    fn resource(&self) -> &'static str {
+    pub(crate) fn resource(&self) -> &'static str {
         match self {
             Self::Standard => STANDARD_FONT,
             Self::Embedded(..) => EMBEDDED_FONT,
         }
     }
 
-    fn width(&self, text: &str, size: f64) -> Result<f64> {
+    pub(crate) fn width(&self, text: &str, size: f64) -> Result<f64> {
         match self {
             Self::Standard => Ok(encode_cp1252(text)?
                 .iter()
@@ -1566,7 +1657,7 @@ impl AppearanceFont<'_> {
         }
     }
 
-    fn encode(&self, text: &str) -> Result<Vec<u8>> {
+    pub(crate) fn encode(&self, text: &str) -> Result<Vec<u8>> {
         match self {
             Self::Standard => encode_cp1252(text),
             Self::Embedded(font, save) => Ok(save.encode(font, &font.map_text(text)?)),
@@ -1575,7 +1666,12 @@ impl AppearanceFont<'_> {
 }
 
 /// Break text into lines that fit, breaking on spaces and on newlines.
-fn wrap(font: &AppearanceFont, text: &str, size: f64, available: f64) -> Result<Vec<String>> {
+pub(crate) fn wrap(
+    font: &AppearanceFont,
+    text: &str,
+    size: f64,
+    available: f64,
+) -> Result<Vec<String>> {
     let mut out = Vec::new();
     for paragraph in text.split('\n') {
         let mut line = String::new();
@@ -1591,4 +1687,105 @@ fn wrap(font: &AppearanceFont, text: &str, size: f64, available: f64) -> Result<
         out.push(line.trim_end().to_string());
     }
     Ok(out)
+}
+
+#[cfg(test)]
+mod text_string_tests {
+    use super::{read_text_string, text_string};
+    use crate::codec::pdf::object::Object;
+
+    #[test]
+    fn plain_ascii_reads_as_itself() {
+        assert_eq!(read_text_string(b"ABOUT ME").as_deref(), Some("ABOUT ME"));
+        assert_eq!(read_text_string(b"").as_deref(), Some(""));
+    }
+
+    #[test]
+    fn a_utf16_string_is_read_through_its_mark() {
+        // FE FF, then "Hi" in UTF-16BE.
+        let bytes = [0xFE, 0xFF, 0x00, b'H', 0x00, b'i'];
+        assert_eq!(read_text_string(&bytes).as_deref(), Some("Hi"));
+    }
+
+    #[test]
+    fn an_en_dash_in_pdfdocencoding_is_an_en_dash() {
+        // The exact bytes from a CV exported by Canva: `2021 – 2026`, where
+        // the dash is the single byte 0x85. Before PDFDocEncoding was
+        // implemented this returned `None`, and one unreadable title made the
+        // engine report the document's whole outline as unreadable and refuse
+        // to add a bookmark to it.
+        let bytes = b"2021 \x85 2026";
+        assert_eq!(read_text_string(bytes).as_deref(), Some("2021 \u{2013} 2026"));
+    }
+
+    #[test]
+    fn the_punctuation_a_word_processor_produces_survives() {
+        // Curly quotes, an em dash, an ellipsis and a bullet: the characters a
+        // title picks up simply by being typed in a word processor.
+        assert_eq!(
+            read_text_string(b"\x8dHe said\x8e \x84 well\x83 \x80 done").as_deref(),
+            Some("\u{201C}He said\u{201D} \u{2014} well\u{2026} \u{2022} done"),
+        );
+    }
+
+    #[test]
+    fn a_latin_1_letter_reads_as_that_letter() {
+        // `é` is 0xE9 in PDFDocEncoding, which is not valid UTF-8 on its own.
+        assert_eq!(read_text_string(b"caf\xe9").as_deref(), Some("caf\u{e9}"));
+        assert_eq!(read_text_string(b"\xdcber").as_deref(), Some("\u{dc}ber"));
+    }
+
+    #[test]
+    fn a_producer_that_wrote_raw_utf8_is_still_understood() {
+        // Not what the specification says, and common all the same. `é` as
+        // C3 A9 reads as `é` rather than as `Ã©`.
+        assert_eq!(read_text_string("café".as_bytes()).as_deref(), Some("café"));
+        assert_eq!(read_text_string("naïve ✓".as_bytes()).as_deref(), Some("naïve ✓"));
+    }
+
+    #[test]
+    fn a_utf8_mark_is_honoured() {
+        let mut bytes = vec![0xEF, 0xBB, 0xBF];
+        bytes.extend_from_slice("café".as_bytes());
+        assert_eq!(read_text_string(&bytes).as_deref(), Some("café"));
+    }
+
+    #[test]
+    fn nothing_a_text_string_can_hold_fails_to_read() {
+        // Every byte maps to something, so a title can never be unreadable,
+        // which is what made a single odd byte disable a whole feature.
+        for byte in 0u8..=255 {
+            let bytes = [b'a', byte, b'z'];
+            assert!(
+                read_text_string(&bytes).is_some(),
+                "byte {byte:#04x} made a text string unreadable",
+            );
+        }
+    }
+
+    #[test]
+    fn what_is_written_reads_back_as_what_was_written() {
+        // The writer and the reader are a pair, and a round trip is the only
+        // check that keeps them one.
+        for original in [
+            "ABOUT ME",
+            "2021 \u{2013} 2026",
+            "caf\u{e9}",
+            "\u{201C}quoted\u{201D}",
+            "\u{4f60}\u{597d}",
+            "Ayokunle Alayande",
+            "",
+        ] {
+            let written = text_string(original);
+            let bytes = match &written {
+                Object::String(bytes, _) => bytes.clone(),
+                other => panic!("a text string was written as {other:?}"),
+            };
+            assert_eq!(
+                read_text_string(&bytes).as_deref(),
+                Some(original),
+                "round trip failed for {original:?}",
+            );
+        }
+    }
 }

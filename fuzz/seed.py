@@ -5,24 +5,24 @@ A coverage-guided fuzzer starting from nothing spends its first hours
 rediscovering what a cross-reference table is; started from 350 real PDFs it
 spends them on the object and filter parsers, which is where the bugs are.
 
-Everything written here is derived, never authored — `fuzz/corpus/` is
+Everything written here is derived, never authored: `fuzz/corpus/` is
 gitignored and this script rebuilds it:
 
     python3 fuzz/seed.py
 
 Sources, both already in the tree:
 
-  * `tests/fixtures/docx-conformance/corpus.zip` — the 350 PDFs LibreOffice
+  * `tests/fixtures/docx-conformance/corpus.zip`: the 350 PDFs LibreOffice
     rendered from its DOCX corpus. The archive carries the `.docx` originals
     too; only the PDFs are read here. Its licence is beside it in COPYING.MPL.
-  * `tests/fixtures/*.pdf` — the hand-authored samples, each one written to
+  * `tests/fixtures/*.pdf`: the hand-authored samples, each one written to
     carry a shape that has broken a parser before: a damaged xref, an object
     stream, an encrypted file, an XFA form, a page tree with inherited
     attributes.
 
 Seeds are capped at 64 KiB from the bulk archive: a fuzzer spending its budget
 mutating byte 900,000 of a 3 MB file is not fuzzing. The cap is deliberately
-*not* applied to the checked-in fixtures — there are a couple of dozen, each
+*not* applied to the checked-in fixtures: there are a couple of dozen, each
 one is a shape rather than bulk, and a cap applied there silently leaves the
 most interesting seeds out.
 """
@@ -56,7 +56,7 @@ def write_seed(target: str, data: bytes) -> bool:
 def seed_from_archive(target: str, archive: Path, suffixes: tuple) -> int:
     """Every entry of `archive` whose name ends in one of `suffixes`."""
     if not archive.exists():
-        raise SystemExit(f"missing corpus {archive} — it is checked in; is this a full clone?")
+        raise SystemExit(f"missing corpus {archive}; it is checked in; is this a full clone?")
     written = 0
     with zipfile.ZipFile(archive) as zf:
         for info in zf.infolist():

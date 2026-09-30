@@ -5,8 +5,8 @@
 //! finished image beats streaming a glyph atlas.
 //!
 //! It is deliberately *not* the only path. [`super::display_list`] stays the
-//! primary output, because an interactive editor wants glyph positions — for
-//! selection, carets and crisp rescaling — not a bitmap. Both are supported;
+//! primary output, because an interactive editor wants glyph positions, for
+//! selection, carets and crisp rescaling, not a bitmap. Both are supported;
 //! neither is imposed.
 
 use cosmic_text::{
@@ -54,7 +54,7 @@ impl RgbaImage {
         ])
     }
 
-    /// Whether anything was drawn — useful as a smoke test that rendering
+    /// Whether anything was drawn: useful as a smoke test that rendering
     /// actually produced ink rather than silently emitting a blank page.
     pub fn is_blank(&self) -> bool {
         if self.pixels.len() < 4 {
@@ -212,7 +212,7 @@ fn rasterize(
     let (origin_x, origin_y) = options.origin;
     let default = rgba_to_color(options.default_color);
 
-    // `draw` hands back solid rectangles of colour — for glyphs these are
+    // `draw` hands back solid rectangles of colour, for glyphs these are
     // single coverage-blended pixels. Blending here rather than overwriting is
     // what makes antialiased edges look right over a coloured background.
     buffer.draw(

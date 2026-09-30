@@ -32,7 +32,7 @@ android {
     // This has to track the app's own compileSdk, not sit below it. AndroidX
     // libraries pulled in transitively (annotation-experimental, exifinterface)
     // declare a minimum compile API, and AGP fails the build when any module
-    // depending on them compiles against less — this module included. The app
+    // depending on them compiles against less: this module included. The app
     // uses Flutter's default of 36; the template's 33 is what broke the build.
     compileSdkVersion 36
 

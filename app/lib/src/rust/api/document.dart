@@ -7,8 +7,8 @@ import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'pdf_canvas.dart';
 
-// These functions are ignored because they are not marked as `pub`: `clamp32`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
+// These functions are ignored because they are not marked as `pub`: `clamp32`, `page_height_of`, `unix_seconds`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
 
 /// Convert a file from one format to another.
 ///
@@ -37,6 +37,35 @@ Future<TitanConvertedDocument> convertDocumentToPdf({
   from: from,
   fontBytes: fontBytes,
 );
+
+/// Turn the open PDF into Word, Excel, PowerPoint, plain text or Markdown.
+///
+/// Reads the document as it is now: unsaved edits included, and the words
+/// recognised on scanned pages this session, so a scan recognised a moment
+/// ago converts to editable text. `notes` says what the target could not hold.
+Future<TitanConvertedDocument> exportPdfDocument({
+  required int id,
+  required TitanPdfExportFormat format,
+}) => RustLib.instance.api.crateApiDocumentExportPdfDocument(
+  id: id,
+  format: format,
+);
+
+/// Which of the formats a PDF can be made from these bytes are, read from
+/// what the file says about itself rather than from its name. `None` for
+/// anything else, including Word and PowerPoint files from Office 97–2003,
+/// which [`office_to_pdf_document`] explains how to convert.
+TitanOfficeFormat? officeDocumentFormat({required List<int> bytes}) =>
+    RustLib.instance.api.crateApiDocumentOfficeDocumentFormat(bytes: bytes);
+
+/// Turn a Word document, a spreadsheet or a presentation into a PDF.
+///
+/// Text is set in the fonts this device has: the phone's own, or the ones
+/// the site serves: matched to the kind of face the document asks for, and
+/// any script is drawn. `notes` says what was left out or substituted.
+Future<TitanConvertedDocument> officeToPdfDocument({
+  required List<int> bytes,
+}) => RustLib.instance.api.crateApiDocumentOfficeToPdfDocument(bytes: bytes);
 
 /// Keep the selected PDF pages in source order.
 ///
@@ -137,7 +166,7 @@ Future<TitanPdfFlattenResult> flattenPdfDocument({
 ///
 /// Destructive by design: the drawing objects are deleted from the page
 /// program, so the text underneath cannot be selected, copied or searched
-/// afterwards. A region must cover an object completely — partial coverage,
+/// afterwards. A region must cover an object completely: partial coverage,
 /// shared Form XObjects, clipping paths and foreign `/PieceInfo` refuse rather
 /// than discarding data outside the selection.
 ///
@@ -186,6 +215,122 @@ Future<TitanPdfSignatureInfo> pdfSignatureInfo({
   password: password,
 );
 
+/// Read what a document says about itself.
+Future<TitanPdfMetadata> pdfDocumentMetadata({
+  required List<int> bytes,
+  String? password,
+}) => RustLib.instance.api.crateApiDocumentPdfDocumentMetadata(
+  bytes: bytes,
+  password: password,
+);
+
+/// Change a document's metadata, returning the new bytes.
+///
+/// Written as an incremental update, so nothing already in the file moves. Any
+/// XMP packet the document carries has its matching properties rewritten too:
+/// setting only `/Info` would leave a reader that prefers XMP: Acrobat, among
+/// others: still showing the old title.
+Future<Uint8List> setPdfDocumentMetadata({
+  required List<int> bytes,
+  String? password,
+  required TitanPdfMetadataEdit edit,
+}) => RustLib.instance.api.crateApiDocumentSetPdfDocumentMetadata(
+  bytes: bytes,
+  password: password,
+  edit: edit,
+);
+
+/// Change what the open document says about itself, as an edit like any
+/// other: it can be undone, it marks the document changed, and it is written
+/// with the next save.
+///
+/// [`set_pdf_document_metadata`] rewrites a file's bytes, which is right for
+/// a file on its own and wrong for one open in an editor: an app that adopted
+/// the new bytes had to reopen them, and so lost everything that could be
+/// undone, the mark that the document was unsaved, and which of the page's
+/// objects the person had drawn.
+void setPdfCanvasMetadata({
+  required int id,
+  required TitanPdfMetadataEdit edit,
+}) => RustLib.instance.api.crateApiDocumentSetPdfCanvasMetadata(
+  id: id,
+  edit: edit,
+);
+
+/// Generate a signing identity and hand back the PKCS#12 file holding it.
+///
+/// # When this is the right thing to use
+///
+/// When the user has no certificate from an authority. The signature it makes
+/// is cryptographically sound: the document is sealed and any later change is
+/// detected, but no reader has heard of the issuer, so every reader reports
+/// it as "validity unknown" rather than valid. A front-end offering this must
+/// say so; the returned certificate's `self_signed` is how it knows.
+///
+/// A certificate from an authority on Adobe's Approved Trust List is what
+/// removes that caveat, and [`sign_pdf_document`] takes one with no change.
+///
+/// Async because generating an RSA key takes seconds and a UI thread that
+/// waits for it has stopped drawing.
+Future<TitanSigningIdentity> generatePdfSigningIdentity({
+  required TitanSigningSubject subject,
+  required int validDays,
+  required String password,
+}) => RustLib.instance.api.crateApiDocumentGeneratePdfSigningIdentity(
+  subject: subject,
+  validDays: validDays,
+  password: password,
+);
+
+/// Read a PKCS#12 file and say whose identity it holds.
+///
+/// Used to check a password and show the user what they are about to sign as,
+/// before anything is written.
+Future<TitanCertificate> readPdfSigningIdentity({
+  required List<int> pkcs12,
+  required String password,
+}) => RustLib.instance.api.crateApiDocumentReadPdfSigningIdentity(
+  pkcs12: pkcs12,
+  password: password,
+);
+
+/// Sign a PDF, returning the signed file.
+///
+/// Bytes to bytes, like every other document-wide operation, and for a reason
+/// particular to this one: a signature covers an exact sequence of bytes, so
+/// the thing signed has to be a file that already exists rather than a session
+/// with edits outstanding. A host signs what it would have saved.
+///
+/// The original bytes come back unchanged at the front of the result.
+Future<Uint8List> signPdfDocument({
+  required List<int> bytes,
+  String? password,
+  required List<int> pkcs12,
+  required String pkcs12Password,
+  required TitanSignatureOptions options,
+}) => RustLib.instance.api.crateApiDocumentSignPdfDocument(
+  bytes: bytes,
+  password: password,
+  pkcs12: pkcs12,
+  pkcs12Password: pkcs12Password,
+  options: options,
+);
+
+/// Check every signature a PDF carries.
+///
+/// Reports the mathematics and nothing else: whether the covered bytes are
+/// unchanged, and whether the signature matches its certificate. Whether the
+/// certificate's issuer is *trustworthy* is a separate question that needs a
+/// trust store this engine does not ship, and each result says plainly which
+/// of the two it answered.
+Future<List<TitanSignatureCheck>> verifyPdfDocumentSignatures({
+  required List<int> bytes,
+  String? password,
+}) => RustLib.instance.api.crateApiDocumentVerifyPdfDocumentSignatures(
+  bytes: bytes,
+  password: password,
+);
+
 /// Set/change/remove Standard-handler protection by explicit full rewrite.
 Future<Uint8List> setPdfSecurity({
   required List<int> bytes,
@@ -224,7 +369,7 @@ int newDocument({required TitanFormat format}) =>
 
 /// Serialise to bytes for Flutter to write.
 ///
-/// This does **not** clear the dirty flag — call [`mark_saved`] only once the
+/// This does **not** clear the dirty flag: call [`mark_saved`] only once the
 /// write has actually succeeded, or a failed save would look like a successful
 /// one.
 Future<TitanEncodedDocument> encodeDocument({required int id}) =>
@@ -298,7 +443,7 @@ String fullText({required int id}) =>
 /// `SHIP.md` task 18. Every refusal in the engine was a correct decision that
 /// no host could see: the codec returned an error string or quietly preserved a
 /// part, and the user found out from a counterparty. This is the call that ends
-/// that — ask before offering *Save*, and show what comes back.
+/// that: ask before offering *Save*, and show what comes back.
 ///
 /// An empty list means the save will do everything asked. A `blocking` entry
 /// means it will not; the rest are warnings about a save that goes ahead.
@@ -323,8 +468,8 @@ bool documentSnapshotIsIntact({
 /// tell that something else rewrote it.
 ///
 /// Called with the same bytes that were passed to [`open_document`]. Rust never
-/// touches the filesystem — an Android `Uri` from the system picker cannot be
-/// held here — so the host is the only thing that can supply this.
+/// touches the filesystem: an Android `Uri` from the system picker cannot be
+/// held here, so the host is the only thing that can supply this.
 void documentRememberSource({required int id, required List<int> bytes}) =>
     RustLib.instance.api.crateApiDocumentDocumentRememberSource(
       id: id,
@@ -334,7 +479,7 @@ void documentRememberSource({required int id, required List<int> bytes}) =>
 /// Whether the file on disk is still the one this document was opened from.
 ///
 /// `current` is what the host has just read back from that file. Answers the
-/// refusal to show, or `None` when there is no conflict — including for a
+/// refusal to show, or `None` when there is no conflict, including for a
 /// document that has no file behind it, which cannot conflict with anything.
 ///
 /// **Blocking, not a warning.** Saving over somebody else's work loses the same
@@ -364,7 +509,7 @@ void documentSetAutosaveIntervalSeconds({
 
 /// Whether a snapshot is worth taking at `now` (unix seconds).
 ///
-/// Cheap — it compares a revision and a clock — so a host may call it on a
+/// Cheap, it compares a revision and a clock, so a host may call it on a
 /// timer without thinking about cost. [`document_autosave_snapshot`] encodes
 /// the document and is not cheap, which is why this exists to be asked first.
 bool documentAutosaveDue({required int id, required BigInt now}) =>
@@ -391,9 +536,68 @@ bool documentAutosaveSnapshotIsStale({required int id}) => RustLib.instance.api
 TitanDocumentStats documentStats({required int id}) =>
     RustLib.instance.api.crateApiDocumentDocumentStats(id: id);
 
-/// Number of documents currently open — used by tests and diagnostics.
+/// Number of documents currently open: used by tests and diagnostics.
 int openDocumentCount() =>
     RustLib.instance.api.crateApiDocumentOpenDocumentCount();
+
+/// What a certificate says about itself. Claims, not findings.
+class TitanCertificate {
+  final String subject;
+  final String issuer;
+  final String serial;
+  final String notBefore;
+  final String notAfter;
+
+  /// Subject and issuer are the same: nobody else vouched for this.
+  ///
+  /// A reader will report a signature made with such a certificate as
+  /// "validity unknown" rather than valid, however sound the mathematics.
+  final bool selfSigned;
+
+  /// SHA-256 of the certificate, uppercase hex: what a person compares
+  /// against a fingerprint they were given some other way.
+  final String fingerprint;
+
+  const TitanCertificate({
+    required this.subject,
+    required this.issuer,
+    required this.serial,
+    required this.notBefore,
+    required this.notAfter,
+    required this.selfSigned,
+    required this.fingerprint,
+  });
+
+  @override
+  int get hashCode =>
+      subject.hashCode ^
+      issuer.hashCode ^
+      serial.hashCode ^
+      notBefore.hashCode ^
+      notAfter.hashCode ^
+      selfSigned.hashCode ^
+      fingerprint.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is TitanCertificate &&
+          runtimeType == other.runtimeType &&
+          subject == other.subject &&
+          issuer == other.issuer &&
+          serial == other.serial &&
+          notBefore == other.notBefore &&
+          notAfter == other.notAfter &&
+          selfSigned == other.selfSigned &&
+          fingerprint == other.fingerprint;
+}
+
+/// How much a certifying signature still permits.
+enum TitanCertificationLevel {
+  noChangesAllowed,
+  formFillingAndSignatures,
+  formFillingSignaturesAndAnnotations,
+}
 
 /// A document converted into another format, and what the conversion cost.
 class TitanConvertedDocument {
@@ -422,7 +626,7 @@ class TitanConvertedDocument {
 
 /// A snapshot of document state for the UI.
 class TitanDocumentStats {
-  /// Length in UTF-16 code units — directly comparable to Dart's
+  /// Length in UTF-16 code units: directly comparable to Dart's
   /// `String.length`.
   final int lenUtf16;
   final int lenChars;
@@ -548,7 +752,31 @@ enum TitanFormat { plainText, markdown, pdf }
 
 enum TitanLineEnding { lf, crLf, cr, mixed, none }
 
+/// A document a PDF can be made from: Word, a spreadsheet (Excel's formats
+/// and OpenDocument's), or PowerPoint.
+enum TitanOfficeFormat { word, excel, powerPoint }
+
 enum TitanPdfAuthentication { user, owner }
+
+/// What an open PDF can be turned into, besides pictures of its pages.
+enum TitanPdfExportFormat {
+  /// `.docx`: paragraphs in their fonts, sizes and colours, a section per
+  /// page, text that sat side by side in borderless tables.
+  word,
+
+  /// `.xlsx`: a sheet per page, words in rows and columns by where they sit,
+  /// numbers stored as numbers.
+  excel,
+
+  /// `.pptx`: a slide per page, paragraphs as text boxes where they were.
+  powerPoint,
+
+  /// `.txt`: the words in reading order.
+  plainText,
+
+  /// `.md`: headings, emphasis, lists and simple tables.
+  markdown,
+}
 
 /// What an explicit interactive-to-content flatten operation removed.
 class TitanPdfFlattenReport {
@@ -679,6 +907,160 @@ class TitanPdfInput {
           runtimeType == other.runtimeType &&
           bytes == other.bytes &&
           password == other.password;
+}
+
+/// What a document says about itself.
+///
+/// Dates are ISO-8601 in UTC, converted from whatever the file spells them as.
+class TitanPdfMetadata {
+  final String? title;
+  final String? author;
+  final String? subject;
+  final String? keywords;
+
+  /// The application the document was authored in.
+  final String? creator;
+
+  /// The library that wrote the PDF.
+  final String? producer;
+  final String? created;
+  final String? modified;
+  final String? trapped;
+
+  /// The document carries an XMP packet, which readers prefer to `/Info`.
+  ///
+  /// Shown to a host so it can say so; the fields above already take XMP's
+  /// answer where it has one, so a host does not have to do anything with
+  /// this beyond telling the user.
+  final bool hasXmp;
+  final List<TitanPdfMetadataEntry> custom;
+
+  const TitanPdfMetadata({
+    this.title,
+    this.author,
+    this.subject,
+    this.keywords,
+    this.creator,
+    this.producer,
+    this.created,
+    this.modified,
+    this.trapped,
+    required this.hasXmp,
+    required this.custom,
+  });
+
+  static Future<TitanPdfMetadata> default_() =>
+      RustLib.instance.api.crateApiDocumentTitanPdfMetadataDefault();
+
+  @override
+  int get hashCode =>
+      title.hashCode ^
+      author.hashCode ^
+      subject.hashCode ^
+      keywords.hashCode ^
+      creator.hashCode ^
+      producer.hashCode ^
+      created.hashCode ^
+      modified.hashCode ^
+      trapped.hashCode ^
+      hasXmp.hashCode ^
+      custom.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is TitanPdfMetadata &&
+          runtimeType == other.runtimeType &&
+          title == other.title &&
+          author == other.author &&
+          subject == other.subject &&
+          keywords == other.keywords &&
+          creator == other.creator &&
+          producer == other.producer &&
+          created == other.created &&
+          modified == other.modified &&
+          trapped == other.trapped &&
+          hasXmp == other.hasXmp &&
+          custom == other.custom;
+}
+
+/// A change to a document's metadata.
+///
+/// Every field is three-valued, and the distinction matters: absent leaves the
+/// field exactly as it is, an empty string clears it, and anything else sets
+/// it. A type that could not tell "untouched" from "cleared" would wipe fields
+/// nobody asked about every time one was edited.
+class TitanPdfMetadataEdit {
+  final String? title;
+  final String? author;
+  final String? subject;
+  final String? keywords;
+  final String? creator;
+  final String? producer;
+
+  /// Custom keys to set, or to remove by giving an empty value.
+  final List<TitanPdfMetadataEntry> custom;
+
+  /// Stamp the modification date with the current time.
+  final bool touchModified;
+
+  const TitanPdfMetadataEdit({
+    this.title,
+    this.author,
+    this.subject,
+    this.keywords,
+    this.creator,
+    this.producer,
+    required this.custom,
+    required this.touchModified,
+  });
+
+  static Future<TitanPdfMetadataEdit> default_() =>
+      RustLib.instance.api.crateApiDocumentTitanPdfMetadataEditDefault();
+
+  @override
+  int get hashCode =>
+      title.hashCode ^
+      author.hashCode ^
+      subject.hashCode ^
+      keywords.hashCode ^
+      creator.hashCode ^
+      producer.hashCode ^
+      custom.hashCode ^
+      touchModified.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is TitanPdfMetadataEdit &&
+          runtimeType == other.runtimeType &&
+          title == other.title &&
+          author == other.author &&
+          subject == other.subject &&
+          keywords == other.keywords &&
+          creator == other.creator &&
+          producer == other.producer &&
+          custom == other.custom &&
+          touchModified == other.touchModified;
+}
+
+/// One key a document carries that is not one of the standard fields.
+class TitanPdfMetadataEntry {
+  final String key;
+  final String value;
+
+  const TitanPdfMetadataEntry({required this.key, required this.value});
+
+  @override
+  int get hashCode => key.hashCode ^ value.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is TitanPdfMetadataEntry &&
+          runtimeType == other.runtimeType &&
+          key == other.key &&
+          value == other.value;
 }
 
 /// Choices for the explicit full-file PDF rewrite.
@@ -1007,7 +1389,7 @@ class TitanPdfSecurityInfo {
 
 /// What a PDF's signatures are, without any claim to have verified them.
 ///
-/// Titan does not verify or create cryptographic signatures — `AGENTS.md` §5
+/// Titan does not verify or create cryptographic signatures: `AGENTS.md` §5
 /// records why. This is the part that needs no cryptography and closes the real
 /// gap: **a UI can warn before the first edit** that saving will make viewers
 /// report the document as changed since it was signed.
@@ -1023,7 +1405,7 @@ class TitanPdfSignatureInfo {
 
   /// An ordinary append-only save will make viewers report a change.
   ///
-  /// Not that the signature *breaks* — the signed bytes are still there and
+  /// Not that the signature *breaks*: the signed bytes are still there and
   /// still verify for the revision they cover. What changes is that a later
   /// revision now exists, and every viewer says so.
   final bool saveWillReportAChange;
@@ -1099,11 +1481,11 @@ class TitanRefusal {
           blocking == other.blocking;
 }
 
-/// Why a save did less than the user asked — the host's copy of
+/// Why a save did less than the user asked: the host's copy of
 /// [`crate::core::refusal::RefusalKind`].
 ///
 /// A closed set on purpose: a host branches on the kind and shows its own
-/// wording, rather than matching on an English sentence. `AGENTS.md` §2.7 —
+/// wording, rather than matching on an English sentence. `AGENTS.md` §2.7:
 /// an absent capability is *visibly* absent.
 enum TitanRefusalKind {
   structuralEdit,
@@ -1118,10 +1500,271 @@ enum TitanRefusalKind {
   other,
 }
 
+/// Where a signature shows on the page.
+class TitanSignatureAppearance {
+  final int pageIndex;
+
+  /// Page coordinates, y measured from the top: the same space every other
+  /// canvas call uses, converted for the PDF at the boundary.
+  final double left;
+  final double top;
+  final double width;
+  final double height;
+
+  /// What to draw. Empty writes the signer's name, the reason and the date.
+  final String? text;
+
+  const TitanSignatureAppearance({
+    required this.pageIndex,
+    required this.left,
+    required this.top,
+    required this.width,
+    required this.height,
+    this.text,
+  });
+
+  @override
+  int get hashCode =>
+      pageIndex.hashCode ^
+      left.hashCode ^
+      top.hashCode ^
+      width.hashCode ^
+      height.hashCode ^
+      text.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is TitanSignatureAppearance &&
+          runtimeType == other.runtimeType &&
+          pageIndex == other.pageIndex &&
+          left == other.left &&
+          top == other.top &&
+          width == other.width &&
+          height == other.height &&
+          text == other.text;
+}
+
+/// What could be established about one signature.
+class TitanSignatureCheck {
+  final String? fieldName;
+  final String? name;
+  final String? reason;
+  final String? location;
+  final String? contactInfo;
+
+  /// The date written beside the signature, which the signature does not
+  /// cover: a signer can put anything here.
+  final String? claimedTime;
+
+  /// The date inside the signed data, which it does cover.
+  final String? signedTime;
+  final List<TitanCertificate> chain;
+
+  /// The bytes the signature covers are unchanged.
+  final bool digestMatches;
+
+  /// The signature matches the certificate's public key.
+  final bool signatureValid;
+
+  /// Nothing was appended after it. `false` is normal for any but the last
+  /// signature in a countersigned document.
+  final bool coversWholeDocument;
+  final int? pageIndex;
+  final TitanCertificationLevel? certification;
+
+  /// Why the check could not be completed, if it could not.
+  final String? problem;
+
+  /// The strongest honest one-line summary, for showing to a person.
+  ///
+  /// Computed here rather than in each front-end so the phone and the
+  /// browser cannot drift into claiming different things about the same
+  /// file.
+  final String summary;
+
+  const TitanSignatureCheck({
+    this.fieldName,
+    this.name,
+    this.reason,
+    this.location,
+    this.contactInfo,
+    this.claimedTime,
+    this.signedTime,
+    required this.chain,
+    required this.digestMatches,
+    required this.signatureValid,
+    required this.coversWholeDocument,
+    this.pageIndex,
+    this.certification,
+    this.problem,
+    required this.summary,
+  });
+
+  @override
+  int get hashCode =>
+      fieldName.hashCode ^
+      name.hashCode ^
+      reason.hashCode ^
+      location.hashCode ^
+      contactInfo.hashCode ^
+      claimedTime.hashCode ^
+      signedTime.hashCode ^
+      chain.hashCode ^
+      digestMatches.hashCode ^
+      signatureValid.hashCode ^
+      coversWholeDocument.hashCode ^
+      pageIndex.hashCode ^
+      certification.hashCode ^
+      problem.hashCode ^
+      summary.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is TitanSignatureCheck &&
+          runtimeType == other.runtimeType &&
+          fieldName == other.fieldName &&
+          name == other.name &&
+          reason == other.reason &&
+          location == other.location &&
+          contactInfo == other.contactInfo &&
+          claimedTime == other.claimedTime &&
+          signedTime == other.signedTime &&
+          chain == other.chain &&
+          digestMatches == other.digestMatches &&
+          signatureValid == other.signatureValid &&
+          coversWholeDocument == other.coversWholeDocument &&
+          pageIndex == other.pageIndex &&
+          certification == other.certification &&
+          problem == other.problem &&
+          summary == other.summary;
+}
+
+/// Everything about a signature except the key that makes it.
+class TitanSignatureOptions {
+  final String? reason;
+  final String? location;
+  final String? contactInfo;
+
+  /// The signer's name. Empty takes the certificate's own.
+  final String? name;
+
+  /// Whole seconds since the Unix epoch. Empty reads the device's clock.
+  final BigInt? signingTime;
+  final String? fieldName;
+  final TitanSignatureAppearance? appearance;
+  final TitanCertificationLevel? certification;
+
+  const TitanSignatureOptions({
+    this.reason,
+    this.location,
+    this.contactInfo,
+    this.name,
+    this.signingTime,
+    this.fieldName,
+    this.appearance,
+    this.certification,
+  });
+
+  static Future<TitanSignatureOptions> default_() =>
+      RustLib.instance.api.crateApiDocumentTitanSignatureOptionsDefault();
+
+  @override
+  int get hashCode =>
+      reason.hashCode ^
+      location.hashCode ^
+      contactInfo.hashCode ^
+      name.hashCode ^
+      signingTime.hashCode ^
+      fieldName.hashCode ^
+      appearance.hashCode ^
+      certification.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is TitanSignatureOptions &&
+          runtimeType == other.runtimeType &&
+          reason == other.reason &&
+          location == other.location &&
+          contactInfo == other.contactInfo &&
+          name == other.name &&
+          signingTime == other.signingTime &&
+          fieldName == other.fieldName &&
+          appearance == other.appearance &&
+          certification == other.certification;
+}
+
+/// A newly generated identity: the file to keep, and what is in it.
+class TitanSigningIdentity {
+  /// The PKCS#12 file, protected by the password that was passed in.
+  ///
+  /// **This is the only copy.** The private key exists nowhere else, and
+  /// nothing regenerates it; a host that does not store these bytes has
+  /// thrown the identity away.
+  final Uint8List pkcs12;
+  final TitanCertificate certificate;
+
+  const TitanSigningIdentity({required this.pkcs12, required this.certificate});
+
+  @override
+  int get hashCode => pkcs12.hashCode ^ certificate.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is TitanSigningIdentity &&
+          runtimeType == other.runtimeType &&
+          pkcs12 == other.pkcs12 &&
+          certificate == other.certificate;
+}
+
+/// The name to put on a certificate this app generates.
+class TitanSigningSubject {
+  final String commonName;
+  final String? organization;
+  final String? organizationalUnit;
+
+  /// A two-letter ISO country code, or nothing.
+  final String? country;
+  final String? email;
+
+  const TitanSigningSubject({
+    required this.commonName,
+    this.organization,
+    this.organizationalUnit,
+    this.country,
+    this.email,
+  });
+
+  static Future<TitanSigningSubject> default_() =>
+      RustLib.instance.api.crateApiDocumentTitanSigningSubjectDefault();
+
+  @override
+  int get hashCode =>
+      commonName.hashCode ^
+      organization.hashCode ^
+      organizationalUnit.hashCode ^
+      country.hashCode ^
+      email.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is TitanSigningSubject &&
+          runtimeType == other.runtimeType &&
+          commonName == other.commonName &&
+          organization == other.organization &&
+          organizationalUnit == other.organizationalUnit &&
+          country == other.country &&
+          email == other.email;
+}
+
 /// A crash snapshot, ready for the host to write somewhere it will survive.
 ///
 /// `SHIP.md` task 14. The bytes are an ordinary file of the document's format,
-/// so recovering one is an ordinary open — and a user who finds it in a folder
+/// so recovering one is an ordinary open, and a user who finds it in a folder
 /// can open it themselves.
 class TitanSnapshot {
   final Uint8List bytes;
@@ -1139,7 +1782,7 @@ class TitanSnapshot {
   /// decide whether they want it.
   final BigInt takenAt;
 
-  /// Whether recovering this restores the undo stack. It does not — a
+  /// Whether recovering this restores the undo stack. It does not: a
   /// structural undo step is a complete copy of the workbook, so a stack of
   /// them is gigabytes per snapshot for a large model. Reported rather than
   /// left to be assumed either way.

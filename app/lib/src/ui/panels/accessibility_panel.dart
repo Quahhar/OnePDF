@@ -18,8 +18,8 @@ class AccessibilityPanel extends StatefulWidget {
 class _AccessibilityPanelState extends State<AccessibilityPanel> {
   /// Which page's reading order is being edited.
   ///
-  /// `setPdfPageReadingOrder` takes a whole page's content at once — it must
-  /// contain every meaningful operation on the page exactly once — so the
+  /// `setPdfPageReadingOrder` takes a whole page's content at once: it must
+  /// contain every meaningful operation on the page exactly once, so the
   /// Content tab works a page at a time rather than showing the document flat.
   int _contentPage = 0;
 
@@ -257,7 +257,7 @@ class _AccessibilityPanelState extends State<AccessibilityPanel> {
                 dense: true,
                 leading: Text('${index + 1}'),
                 title: Text(item.kind.name),
-                subtitle: Text(item.altText ?? item.resourceName ?? '—'),
+                subtitle: Text(item.altText ?? item.resourceName ?? 'None'),
                 trailing: const Icon(Icons.drag_handle),
                 onTap: () => _editContentAltText(item),
               );

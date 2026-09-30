@@ -1,4 +1,4 @@
-//! Line and text transformations — the editor's Edit menu, as pure functions.
+//! Line and text transformations: the editor's Edit menu, as pure functions.
 //!
 //! Everything here takes text and returns text. Nothing touches a document, a
 //! buffer or an undo stack, which means each transform is exhaustively testable
@@ -78,7 +78,7 @@ pub fn sort_lines(lines: &[String], options: SortOptions) -> Vec<String> {
     out
 }
 
-/// Compare so that digit runs order by value rather than lexically —
+/// Compare so that digit runs order by value rather than lexically ,
 /// `file2` before `file10`, which plain string comparison gets backwards.
 fn natural_cmp(a: &str, b: &str, case_sensitive: bool) -> std::cmp::Ordering {
     let (lhs, rhs);
@@ -260,7 +260,7 @@ pub fn join_lines(lines: &[String], separator: &str) -> String {
 /// and the line index it now starts at.
 ///
 /// Returns `None` when the move would run off either end, so the caller can
-/// treat it as a no-op instead of clamping — silently doing nothing is better
+/// treat it as a no-op instead of clamping: silently doing nothing is better
 /// than silently doing something different from what was asked.
 pub fn move_lines(
     lines: &[String],

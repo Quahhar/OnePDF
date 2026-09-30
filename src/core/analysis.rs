@@ -1,4 +1,4 @@
-//! Document statistics — the word-count panel.
+//! Document statistics: the word-count panel.
 
 /// Counts a user would recognise from Word's status bar.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -30,7 +30,7 @@ pub fn analyze(text: &str) -> TextStatistics {
     let characters_no_spaces = text.chars().filter(|c| !c.is_whitespace()).count();
 
     // Whitespace splitting. This is right for Latin scripts and wrong for
-    // Chinese/Japanese/Thai, which do not space-separate words — those need
+    // Chinese/Japanese/Thai, which do not space-separate words: those need
     // dictionary segmentation, which belongs with the CJK work, not here.
     let words = text.split_whitespace().filter(|w| !w.is_empty()).count();
 

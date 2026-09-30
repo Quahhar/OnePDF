@@ -8,8 +8,8 @@
 //! knows nor cares which font a character will be drawn in.
 //!
 //! Words are placed one by one rather than as whole lines. That is what makes
-//! justification exact — the stretch goes between words, never into the
-//! glyphs — and it means a space is never drawn at all, so a subset font that
+//! justification exact: the stretch goes between words, never into the
+//! glyphs, and it means a space is never drawn at all, so a subset font that
 //! holds no space glyph needs no stand-in for one.
 
 use super::blocks::PdfTextAlignment;
@@ -33,6 +33,10 @@ pub(crate) struct Piece {
     pub width: f64,
     pub text: String,
     pub style: usize,
+    /// The spaces typed between this piece's word and the next word on its
+    /// line, when this piece ends the word; empty otherwise. A space is never
+    /// drawn, so this is the only record of how many there were.
+    pub spaces_after: String,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -44,20 +48,36 @@ pub(crate) struct LaidLine {
     pub pieces: Vec<Piece>,
 }
 
-/// Lay `chars` — each with the index of its style — out in `frame`.
+/// Lay `chars`, each with the index of its style, out in `frame`.
 ///
 /// `advance(style, character)` is the character's advance in points. A line
 /// break in the text starts a new paragraph; a paragraph with no words still
 /// takes a line, so blank lines survive.
+#[cfg(test)]
 pub(crate) fn lay_out(
     chars: &[(char, usize)],
     frame: Frame,
     advance: &dyn Fn(usize, char) -> f64,
 ) -> Vec<LaidLine> {
+    lay_out_with(chars, frame, advance, &|_| 0.0)
+}
+
+/// [`lay_out`], for type set with space after every letter.
+///
+/// `trailing(style)` is how much of a character's advance in that style is
+/// space after its glyph: letter spacing. After the last letter of a line
+/// that space is not ink, so a line is measured without it: a centred title
+/// stays centred on its letters, and a line that fits without it fits.
+pub(crate) fn lay_out_with(
+    chars: &[(char, usize)],
+    frame: Frame,
+    advance: &dyn Fn(usize, char) -> f64,
+    trailing: &dyn Fn(usize) -> f64,
+) -> Vec<LaidLine> {
     let mut out = Vec::new();
     for (paragraph_index, paragraph) in chars.split(|(character, _)| *character == '\n').enumerate()
     {
-        let words = words(paragraph, advance);
+        let words = words(paragraph, advance, trailing);
         let rows = break_rows(&words, frame);
         if rows.is_empty() {
             out.push(LaidLine {
@@ -82,16 +102,24 @@ pub(crate) fn lay_out(
 
 #[derive(Debug)]
 struct Word {
-    /// The spaces before this word, as a width.
+    /// The spaces before this word, as a width and as typed.
     space_before: f64,
+    space_text: String,
     width: f64,
+    /// The part of `width` that is space after the word's last glyph.
+    trailing: f64,
     pieces: Vec<Piece>,
 }
 
-fn words(chars: &[(char, usize)], advance: &dyn Fn(usize, char) -> f64) -> Vec<Word> {
+fn words(
+    chars: &[(char, usize)],
+    advance: &dyn Fn(usize, char) -> f64,
+    trailing: &dyn Fn(usize) -> f64,
+) -> Vec<Word> {
     let mut out: Vec<Word> = Vec::new();
     let mut current: Option<Word> = None;
     let mut pending_space = 0.0;
+    let mut pending_text = String::new();
     for &(character, style) in chars {
         if character.is_whitespace() {
             if let Some(word) = current.take() {
@@ -103,18 +131,22 @@ fn words(chars: &[(char, usize)], advance: &dyn Fn(usize, char) -> f64) -> Vec<W
             } else {
                 space
             };
+            pending_text.push(character);
             continue;
         }
         if current.is_none() {
             current = Some(Word {
                 space_before: pending_space,
+                space_text: std::mem::take(&mut pending_text),
                 width: 0.0,
+                trailing: 0.0,
                 pieces: Vec::new(),
             });
             pending_space = 0.0;
         }
         let word = current.as_mut().expect("a word was just started");
         let width = advance(style, character);
+        word.trailing = trailing(style).clamp(0.0, width.max(0.0));
         match word.pieces.last_mut() {
             Some(piece) if piece.style == style => {
                 piece.text.push(character);
@@ -125,6 +157,7 @@ fn words(chars: &[(char, usize)], advance: &dyn Fn(usize, char) -> f64) -> Vec<W
                 width,
                 text: character.to_string(),
                 style,
+                spaces_after: String::new(),
             }),
         }
         word.width += width;
@@ -145,9 +178,12 @@ fn break_rows(words: &[Word], frame: Frame) -> Vec<std::ops::Range<usize>> {
     let mut used = 0.0;
     for (index, word) in words.iter().enumerate() {
         let first_row = rows.is_empty();
+        // A negative indent hangs the first line out to the left, which makes
+        // it wider than the rest rather than narrower. Only a caller can ask
+        // for one: an indent read off a page is a positive step in or nothing.
         let available = frame.width
             - if first_row {
-                frame.first_line_indent.max(0.0)
+                frame.first_line_indent
             } else {
                 0.0
             };
@@ -158,7 +194,7 @@ fn break_rows(words: &[Word], frame: Frame) -> Vec<std::ops::Range<usize>> {
         } else {
             word.space_before
         };
-        if index > start && used + gap + word.width > available + 0.01 {
+        if index > start && used + gap + word.width - word.trailing > available + 0.01 {
             rows.push(start..index);
             start = index;
             used = word.width;
@@ -174,7 +210,7 @@ fn break_rows(words: &[Word], frame: Frame) -> Vec<std::ops::Range<usize>> {
 
 fn place(words: &[Word], frame: Frame, first_row: bool, last_row: bool) -> Vec<Piece> {
     let indent = if first_row {
-        frame.first_line_indent.max(0.0)
+        frame.first_line_indent
     } else {
         0.0
     };
@@ -187,9 +223,21 @@ fn place(words: &[Word], frame: Frame, first_row: bool, last_row: bool) -> Vec<P
             _ => word.space_before,
         })
         .collect();
-    let content = words.iter().map(|word| word.width).sum::<f64>() + gaps.iter().sum::<f64>();
+    let content = words.iter().map(|word| word.width).sum::<f64>() + gaps.iter().sum::<f64>()
+        - words.last().map_or(0.0, |word| word.trailing);
     let available = frame.width - indent;
     let slack = (available - content).max(0.0);
+    // Justification widens every space typed between the words, as a
+    // typesetter does: a double space opens twice as far as a single one.
+    let spaces: Vec<f64> = words
+        .iter()
+        .enumerate()
+        .map(|(index, word)| match index {
+            0 => 0.0,
+            _ => word.space_text.chars().count().max(1) as f64,
+        })
+        .collect();
+    let space_count: f64 = spaces.iter().sum();
     let (start, stretch) = match frame.alignment {
         PdfTextAlignment::Left => (indent, 0.0),
         PdfTextAlignment::Right => (indent + slack, 0.0),
@@ -197,22 +245,24 @@ fn place(words: &[Word], frame: Frame, first_row: bool, last_row: bool) -> Vec<P
         // The last line of a justified paragraph is set ragged, as every
         // typesetter does; stretching it would open huge gaps in a short line.
         PdfTextAlignment::Justify if last_row || words.len() < 2 => (indent, 0.0),
-        PdfTextAlignment::Justify => (indent, slack / (words.len() - 1) as f64),
+        PdfTextAlignment::Justify => (indent, slack / space_count.max(1.0)),
     };
 
     let mut out = Vec::new();
     let mut x = frame.left + start;
     for (index, word) in words.iter().enumerate() {
-        x += gaps[index];
-        if index > 0 {
-            x += stretch;
-        }
-        for piece in &word.pieces {
+        x += gaps[index] + stretch * spaces[index];
+        let last = word.pieces.len().saturating_sub(1);
+        for (at, piece) in word.pieces.iter().enumerate() {
             out.push(Piece {
                 x,
                 width: piece.width,
                 text: piece.text.clone(),
                 style: piece.style,
+                spaces_after: match words.get(index + 1) {
+                    Some(next) if at == last => next.space_text.clone(),
+                    _ => String::new(),
+                },
             });
             x += piece.width;
         }
@@ -222,7 +272,7 @@ fn place(words: &[Word], frame: Frame, first_row: bool, last_row: bool) -> Vec<P
 
 #[cfg(test)]
 mod tests {
-    use super::{lay_out, Frame};
+    use super::{lay_out, lay_out_with, Frame};
     use crate::codec::pdf::blocks::PdfTextAlignment;
 
     fn chars(text: &str) -> Vec<(char, usize)> {
@@ -279,6 +329,37 @@ mod tests {
     }
 
     #[test]
+    fn justification_widens_a_double_space_twice_as_much() {
+        let mut wide = frame(PdfTextAlignment::Justify);
+        wide.width = 111.0;
+        let lines = lay_out(&chars("aa bb  cc dd"), wide, &fixed);
+        // 90 points of content in 111: twenty-one over three typed spaces.
+        assert_eq!(
+            words_of(&lines[0]),
+            vec![(50.0, "aa"), (87.0, "bb"), (141.0, "cc")]
+        );
+        assert_eq!(words_of(&lines[1]), vec![(50.0, "dd")]);
+    }
+
+    #[test]
+    fn letter_spacing_after_a_line_is_not_measured_with_it() {
+        // Each letter ten wide, four of it space after the glyph: "ab"
+        // centred measures sixteen, not twenty.
+        let centred = lay_out_with(
+            &chars("ab"),
+            frame(PdfTextAlignment::Center),
+            &fixed,
+            &|_| 4.0,
+        );
+        assert_eq!(words_of(&centred[0]), vec![(92.0, "ab")]);
+        // And a word that fits but for that space still fits.
+        let mut narrow = frame(PdfTextAlignment::Left);
+        narrow.width = 36.0;
+        let fits = lay_out_with(&chars("ab c"), narrow, &fixed, &|_| 4.0);
+        assert_eq!(fits.len(), 1, "{fits:?}");
+    }
+
+    #[test]
     fn centred_and_right_aligned_lines_share_out_the_slack() {
         let centred = lay_out(&chars("ab"), frame(PdfTextAlignment::Center), &fixed);
         assert_eq!(words_of(&centred[0]), vec![(90.0, "ab")]);
@@ -316,5 +397,26 @@ mod tests {
         let lines = lay_out(&chars("aaaa bbbb cccc"), indented, &fixed);
         assert_eq!(words_of(&lines[0]), vec![(70.0, "aaaa")]);
         assert_eq!(words_of(&lines[1]), vec![(50.0, "bbbb"), (100.0, "cccc")]);
+    }
+
+    #[test]
+    fn a_negative_indent_hangs_the_first_line_out_to_the_left() {
+        let plain = frame(PdfTextAlignment::Left);
+        let mut hanging = plain;
+        hanging.first_line_indent = -20.0;
+        let lines = lay_out(&chars("aaaa bbbb cccc"), hanging, &fixed);
+        // The first line starts left of the frame and has that much more room,
+        // the way a list item's marker hangs beside its text.
+        assert_eq!(words_of(&lines[0])[0].0, plain.left - 20.0);
+        assert!(
+            words_of(&lines[0]).len()
+                >= words_of(&lay_out(&chars("aaaa bbbb cccc"), plain, &fixed)[0]).len(),
+            "a wider first line fits at least as much: {:?}",
+            words_of(&lines[0])
+        );
+        // Every line after it sits at the frame's own edge.
+        for line in &lines[1..] {
+            assert_eq!(words_of(line)[0].0, plain.left);
+        }
     }
 }

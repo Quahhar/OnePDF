@@ -216,8 +216,8 @@ class PagesPanel extends StatelessWidget {
 
   Future<void> _documentAction(BuildContext context, String action) async {
     // Combining documents and pulling pages out of them is what the
-    // subscription calls "Merge, split & extract"; the rest of this panel —
-    // rotating, reordering, deleting, cropping — is free.
+    // subscription calls "Merge, split & extract"; the rest of this panel ,
+    // rotating, reordering, deleting, cropping: is free.
     const gated = {'import', 'merge', 'split'};
     if (gated.contains(action)) {
       if (!await requirePro(context, ProFeature.mergeSplit)) return;
@@ -244,7 +244,7 @@ class PagesPanel extends StatelessWidget {
         final pageNumbers = await promptText(
           context,
           title: 'Which pages?',
-          hint: '1,3,5-7 — blank for all',
+          hint: '1,3,5-7, or blank for all',
         );
         if (!context.mounted) return;
         // Opening the source is how its page count is known; rendering it to
@@ -300,7 +300,7 @@ class PagesPanel extends StatelessWidget {
           if (saved == null) break;
         }
       case 'export':
-        // Pages as pictures — for a slide, a chat, anywhere a PDF is the wrong
+        // Pages as pictures, for a slide, a chat, anywhere a PDF is the wrong
         // thing to send. Rendered at 2×, which is a readable page on a phone
         // screen without being a file nobody can email.
         final source = await session.bytes();

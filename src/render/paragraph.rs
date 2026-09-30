@@ -3,7 +3,7 @@
 //!
 //! [`super::layout`] lays out *one* block of text. A document is a sequence of
 //! paragraphs, each with its own margins and spacing, flowing down the page.
-//! This module owns that composition — the geometry Word calls Paragraph
+//! This module owns that composition: the geometry Word calls Paragraph
 //! settings, which cosmic-text has no concept of.
 
 use super::display_list::{DisplayList, FontRef, LayoutLine};
@@ -18,7 +18,7 @@ pub enum LineSpacing {
     /// Use the font's natural line height.
     #[default]
     Single,
-    /// A multiple of the natural height — 2.0 is double spacing.
+    /// A multiple of the natural height: 2.0 is double spacing.
     Multiple(f32),
     /// Exactly this many units, even if glyphs are clipped. Word's "Exactly".
     Exact(f32),

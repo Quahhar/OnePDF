@@ -21,7 +21,7 @@ import java.util.concurrent.Executors
  * us, and hand one back out.
  *
  * Bytes cross in both directions and nothing else does. Rust never sees a path
- * or a SAF `Uri`, exactly as with the file picker — this channel is the same
+ * or a SAF `Uri`, exactly as with the file picker: this channel is the same
  * boundary, reached from a different direction.
  */
 class HostFilesChannel(
@@ -187,7 +187,7 @@ class HostFilesChannel(
          *
          * `VIEW` puts it in the data uri and `SEND` in an extra; both arrive
          * here from the manifest's two filters, and neither is trusted to
-         * actually be a PDF — the engine decides that when it tries to open it.
+         * actually be a PDF: the engine decides that when it tries to open it.
          */
         fun Intent.pdfUri(): Uri? = when (action) {
             Intent.ACTION_VIEW -> data

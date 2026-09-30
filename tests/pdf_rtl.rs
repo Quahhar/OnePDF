@@ -1,6 +1,6 @@
 //! Right-to-left text: drawn right to left, read back in the order it was typed.
 //!
-//! Hebrew and Arabic are typed in logical order — the first letter first — and
+//! Hebrew and Arabic are typed in logical order, the first letter first, and
 //! read from right to left. A retyped line has to put its first letter at the
 //! right, and a reader of the saved file has to get the letters back in the
 //! order they were typed, not the order they sit on the page.

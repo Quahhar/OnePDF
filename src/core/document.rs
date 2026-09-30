@@ -1,6 +1,6 @@
 //! The document model and the process-wide registry of open documents.
 //!
-//! Flutter never holds document content wholesale — it receives an opaque `u64`
+//! Flutter never holds document content wholesale: it receives an opaque `u64`
 //! handle and queries through it. That is what makes a large spreadsheet or a
 //! 500-page PDF possible later without copying the whole thing across the
 //! bridge on every frame.
@@ -180,8 +180,8 @@ impl Document {
 
     /// A new, empty document.
     ///
-    /// Container formats need a scaffold — a DOCX with no `[Content_Types].xml`
-    /// is not a file Word will open — so this goes through the codec rather
+    /// Container formats need a scaffold: a DOCX with no `[Content_Types].xml`
+    /// is not a file Word will open, so this goes through the codec rather
     /// than assuming "empty" means "no bytes".
     pub fn blank(format: FormatId) -> Result<Self> {
         let blank = codec_for(format).blank()?;
@@ -232,7 +232,7 @@ impl Document {
         })
     }
 
-    /// Apply an edit to the buffer. Does *not* touch history — callers decide
+    /// Apply an edit to the buffer. Does *not* touch history: callers decide
     /// whether the change is user-initiated (record it) or an undo (do not).
     fn apply(&mut self, edit: &Edit) -> Result<(usize, usize, usize)> {
         match edit {
@@ -430,7 +430,7 @@ impl Document {
             {
                 if self.pdf_flat_edits_used {
                     return Err(CoreError::Encode(
-                        "this PDF contains text derived from a scanned image; saving a flat-text edit would not remove the old pixels faithfully — use the positioned PDF canvas edit operations"
+                        "this PDF contains text derived from a scanned image; saving a flat-text edit would not remove the old pixels faithfully; use the positioned PDF canvas edit operations"
                             .to_string(),
                     ));
                 }
@@ -463,7 +463,7 @@ impl Document {
     /// What this document's next save will refuse, or do differently.
     ///
     /// `SHIP.md` task 18. Asked *before* the save, so a host can put the
-    /// question to the user while the original file is still intact — which is
+    /// question to the user while the original file is still intact, which is
     /// the whole difference between a warning and a post-mortem.
     pub fn save_refusals(&self) -> Vec<crate::core::refusal::Refusal> {
         codec_for(self.format).refusals(&self.buffer.text(), &self.residue)
@@ -734,7 +734,7 @@ impl Document {
     ///
     /// Rust cannot open files, so Flutter picks the font and passes its bytes.
     /// The licence and structure are checked here, while the user is choosing
-    /// it — not at save time, when they have already typed the text.
+    /// it, not at save time, when they have already typed the text.
     pub fn register_pdf_font(&mut self, bytes: Vec<u8>) -> Result<()> {
         self.pdf_canvas
             .as_mut()
@@ -878,7 +878,7 @@ impl Document {
         self.commit_pdf_canvas(|canvas| canvas.replace_element_text(element_id, text))
     }
 
-    /// The text blocks on a page — see [`PdfCanvas::text_blocks`].
+    /// The text blocks on a page: see [`PdfCanvas::text_blocks`].
     pub fn pdf_text_blocks(
         &self,
         page_index: u32,
@@ -902,6 +902,70 @@ impl Document {
         })
     }
 
+    /// [`Self::replace_pdf_text_block`], with formatting asked for over
+    /// stretches of the new text and with how the block as a whole is set.
+    pub fn replace_pdf_text_block_formatted(
+        &mut self,
+        element_ids: Vec<u32>,
+        text: String,
+        formats: Vec<crate::codec::pdf::blocks::PdfTextFormat>,
+        layout: Option<crate::codec::pdf::blocks::PdfTextLayout>,
+    ) -> Result<PdfCanvasBatchEditOutcome> {
+        let scan = self.scan_colors(&element_ids);
+        self.commit_pdf_canvas_batch(|canvas| {
+            canvas.replace_text_block_formatted(element_ids, text, &formats, layout, scan)
+        })
+    }
+
+    /// The faces of the open font library a rewrite of a block would draw
+    /// with that have not been fetched: see
+    /// [`crate::codec::pdf::canvas::PdfCanvas::fonts_wanted`]. A host fetches
+    /// these and hands them over before calling
+    /// [`Self::replace_pdf_text_block_formatted`] with the same arguments.
+    pub fn pdf_fonts_wanted(
+        &self,
+        element_ids: Vec<u32>,
+        text: String,
+        formats: Vec<crate::codec::pdf::blocks::PdfTextFormat>,
+    ) -> Result<Vec<crate::codec::pdf::library::LibraryFaceInfo>> {
+        let canvas = self
+            .pdf_canvas
+            .as_ref()
+            .ok_or_else(|| CoreError::UnsupportedFormat("this document is not a PDF".to_string()))?;
+        // The scan is read only for recognised words, as the rewrite reads it.
+        let scan = canvas
+            .scan_under_block(&element_ids)
+            .and_then(|_| self.scan_colors(&element_ids));
+        Ok(canvas
+            .fonts_wanted(&element_ids, &text, &formats, scan.as_ref())?
+            .into_iter()
+            .map(crate::codec::pdf::library::LibraryFace::info)
+            .collect())
+    }
+
+    /// The families text in this document can be set in: see
+    /// [`crate::codec::pdf::canvas::PdfCanvas::available_fonts`].
+    pub fn pdf_available_fonts(&self) -> Result<Vec<crate::codec::pdf::canvas::PdfFontChoice>> {
+        Ok(self
+            .pdf_canvas
+            .as_ref()
+            .ok_or_else(|| CoreError::UnsupportedFormat("this document is not a PDF".to_string()))?
+            .available_fonts())
+    }
+
+    /// The program of a font the document embeds, by its key, for showing
+    /// text in it. `None` for a font Titan cannot hand out.
+    pub fn pdf_document_font_program(
+        &self,
+        key: &str,
+    ) -> Result<Option<crate::codec::pdf::canvas::DocumentFontProgram>> {
+        Ok(self
+            .pdf_canvas
+            .as_ref()
+            .ok_or_else(|| CoreError::UnsupportedFormat("this document is not a PDF".to_string()))?
+            .document_font_program(key))
+    }
+
     /// Move or resize a text block; a new width re-wraps it.
     pub fn move_pdf_text_block(
         &mut self,
@@ -916,7 +980,7 @@ impl Document {
     }
 
     /// The page as a reader sees it, drawn from the original bytes: what
-    /// recognised words are read off — their paper, their ink, how big and how
+    /// recognised words are read off: their paper, their ink, how big and how
     /// heavy their type is.
     ///
     /// Drawn rather than taken from the picture the page shows, because the
@@ -924,7 +988,7 @@ impl Document {
     /// amount as shapes over a watermark, a scan can sit inside a form, a
     /// picture can be in an encoding that has to be decoded to be read. In the
     /// drawing all of them are simply the page. The page is drawn as finely as
-    /// a budget of pixels allows — enough to measure strokes a point thick —
+    /// a budget of pixels allows: enough to measure strokes a point thick,
     /// and never coarser than two pixels to the point.
     fn drawn_page(&self, page_index: u32) -> Option<crate::codec::pdf::canvas::ScanPixels> {
         const PIXEL_BUDGET: f64 = 3_000_000.0;
@@ -980,7 +1044,7 @@ impl Document {
     /// The paper and ink under a block of recognised words, read from the page
     /// as it is drawn. `None` for a block that is not recognised words on a
     /// page still showing what they were read from, or a page that cannot be
-    /// drawn — the canvas then takes the words as black on white.
+    /// drawn: the canvas then takes the words as black on white.
     ///
     /// Read here rather than in the canvas because the canvas keeps geometry,
     /// not pixels, and only the document holds the bytes the page is drawn from.
@@ -1173,6 +1237,7 @@ impl Document {
         font_name: Option<String>,
         font_size: f64,
         rotation_degrees: f64,
+        color: Option<PdfCanvasColor>,
     ) -> Result<PdfCanvasEditOutcome> {
         self.commit_pdf_canvas(|canvas| {
             canvas.add_text_element(
@@ -1182,6 +1247,7 @@ impl Document {
                 font_name,
                 font_size,
                 rotation_degrees,
+                color,
             )
         })
     }
@@ -1290,7 +1356,7 @@ impl Document {
         })
     }
 
-    /// Draw freehand strokes onto a page — a signature, an initial, a tick.
+    /// Draw freehand strokes onto a page: a signature, an initial, a tick.
     ///
     /// Points are in displayed page coordinates, one list per continuous
     /// movement of the finger or pen.
@@ -1475,6 +1541,17 @@ impl Document {
         self.commit_pdf_navigation(|canvas| canvas.delete_bookmark(id))
     }
 
+    /// Change the document's title, author, subject, keywords and the rest, as
+    /// an edit of the open document: undone like any other, and written with
+    /// the next save. Committed the way a bookmark is, since both change the
+    /// document rather than one of its pages.
+    pub fn set_pdf_metadata(
+        &mut self,
+        edit: crate::codec::pdf::metadata::PdfInfoEdit,
+    ) -> Result<()> {
+        self.commit_pdf_navigation(|canvas| canvas.set_metadata(edit))
+    }
+
     pub fn pdf_named_destinations(&self) -> Result<&[PdfNamedDestination]> {
         Ok(self
             .pdf_canvas
@@ -1564,6 +1641,13 @@ impl Document {
 
     pub fn delete_pdf_canvas_page(&mut self, page_index: u32) -> Result<PdfCanvasEditOutcome> {
         self.commit_pdf_canvas(|canvas| canvas.delete_page(page_index))
+    }
+
+    /// Delete a page for an extraction or a split: links, bookmarks and named
+    /// destinations that led to it go with it (see the canvas's
+    /// `delete_page_for_extraction`).
+    pub fn delete_pdf_canvas_page_for_extraction(&mut self, page_index: u32) -> Result<PdfCanvasEditOutcome> {
+        self.commit_pdf_canvas(|canvas| canvas.delete_page_for_extraction(page_index))
     }
 
     pub fn reorder_pdf_canvas_page(
@@ -1657,7 +1741,7 @@ impl Document {
         let epoch = canvas.mutation_epoch();
         let file_epoch = canvas.file_epoch();
         // Every canvas operation is all-or-nothing. Several mutate a page and
-        // only then reach work that can fail — a refused edit that left the
+        // only then reach work that can fail: a refused edit that left the
         // page changed would be visible on screen with no history entry
         // describing it, so it could not be undone.
         let checkpoint = canvas.checkpoint();
@@ -1678,11 +1762,11 @@ impl Document {
         // Splice the one page that changed rather than rebuilding the rope from
         // the whole document. Building a rope is proportional to the text, and
         // this runs on the synchronous per-keystroke path that §2.6 exists to
-        // keep fast — on a long scanned document the rebuild dominates the edit.
+        // keep fast: on a long scanned document the rebuild dominates the edit.
         // The same splice serves both sides: it updates the rope here and is
         // handed back so the caller can patch its own copy instead of being
         // sent the whole document. When there is no splice the caller re-reads
-        // the text — see `PdfCanvasEditOutcome::text_patch`.
+        // the text: see `PdfCanvasEditOutcome::text_patch`.
         let mut outcome = outcome;
         match text_change(&checkpoint, canvas) {
             TextChange::None => outcome.text_patch = Some(empty_text_patch()),
@@ -1904,7 +1988,7 @@ impl Document {
     /// Remember what the file looked like when it was opened.
     ///
     /// The host calls this with the bytes it read, because Rust never touches
-    /// the filesystem — an Android `Uri` from the system picker cannot be held
+    /// the filesystem: an Android `Uri` from the system picker cannot be held
     /// here. Without it [`Document::source_conflict`] has nothing to compare
     /// against and answers `None`, which is the honest answer for a document
     /// that arrived from a share sheet and has no file behind it at all.
@@ -1947,7 +2031,7 @@ impl Document {
 
     /// Take one, if one is due.
     ///
-    /// Encodes the document — real work, which is exactly why
+    /// Encodes the document: real work, which is exactly why
     /// [`Document::autosave_due`] exists to be asked first. `None` when nothing
     /// needs saving, so a host can call this on a timer and write whatever
     /// comes back.
@@ -2004,7 +2088,7 @@ impl Document {
     /// Replace every match in one undoable step.
     ///
     /// Applied back-to-front so each edit's offsets are still valid when it
-    /// runs — replacing forwards would shift every subsequent match.
+    /// runs: replacing forwards would shift every subsequent match.
     pub fn replace_all(&mut self, query: &SearchQuery, replacement: &str) -> Result<usize> {
         let replacements = search::compute_replacements(&self.buffer.text(), query, replacement)?;
         if replacements.is_empty() {
@@ -2144,7 +2228,7 @@ impl Document {
         }
         let last = to.min(count) - 1;
         let start = self.buffer.line_start(from)?;
-        // Take the trailing break too, unless this is the final line — in which
+        // Take the trailing break too, unless this is the final line: in which
         // case take the *preceding* break, so no blank line is left behind.
         let (start, end) = if last + 1 < count {
             (start, self.buffer.line_end(last, true)?)
@@ -2230,7 +2314,7 @@ impl Document {
     }
 
     /// Change the charset used when saving. Does not alter the text, so it is
-    /// not undoable — but it does dirty the document, since the bytes on disk
+    /// not undoable, but it does dirty the document, since the bytes on disk
     /// would now differ.
     pub fn set_encoding(&mut self, charset: Charset, bom: bool) {
         let encoding = EncodingInfo {
@@ -2259,7 +2343,7 @@ impl Document {
         self.buffer.slice(start, end)
     }
 
-    /// Read lines `[from, to)` — the windowed read a viewport renderer uses
+    /// Read lines `[from, to)`: the windowed read a viewport renderer uses
     /// instead of pulling the whole document across the bridge.
     pub fn lines_text(&self, from: usize, to: usize) -> Result<String> {
         self.buffer.lines_text(from, to)
@@ -2344,8 +2428,8 @@ pub type DocumentId = u32;
 ///
 /// The registry lock covers the *map* only, and is held just long enough to
 /// look a handle up. A single lock over the documents themselves would mean one
-/// slow operation — applying OCR to a large scan, decoding a 40-megapixel image
-/// — froze every other open document with it, on the same thread pool the UI is
+/// slow operation: applying OCR to a large scan, decoding a 40-megapixel image:
+/// froze every other open document with it, on the same thread pool the UI is
 /// waiting on.
 ///
 /// One consequence worth knowing: the per-document lock is **not reentrant**.
@@ -2420,7 +2504,7 @@ enum TextChange {
 
 /// What an edit did to the document text, by comparing the pages either side.
 ///
-/// Anything structural — a page added, deleted or reordered — moves every range
+/// Anything structural, a page added, deleted or reordered, moves every range
 /// after it, and rebuilding is both simpler and far rarer than the
 /// per-keystroke case this exists for.
 fn text_change(

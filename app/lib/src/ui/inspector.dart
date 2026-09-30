@@ -4,6 +4,7 @@ import '../files.dart';
 import '../rust/api/pdf_canvas.dart' as pdf;
 import '../session.dart';
 import 'common.dart';
+import 'page_canvas.dart' show boundsOfRect, fitWithin, rectOfBounds;
 
 /// The properties of what is selected, and everything that can be done to it.
 ///
@@ -32,7 +33,10 @@ class Inspector extends StatelessWidget {
     ];
   }
 
-  void _apply(BuildContext context, pdf.TitanPdfCanvasEditOutcome Function() call) {
+  void _apply(
+    BuildContext context,
+    pdf.TitanPdfCanvasEditOutcome Function() call,
+  ) {
     final outcome = guardSync(context, call);
     if (outcome != null) session.applyOutcome(outcome);
     onChanged();
@@ -46,6 +50,36 @@ class Inspector extends StatelessWidget {
     if (outcome != null) session.applyBatch(outcome);
     onChanged();
   }
+
+  /// Change one thing about how a mark is drawn, keeping the rest.
+  ///
+  /// The engine takes the whole style at once, so every control would
+  /// otherwise have to copy the other four, and one of them forgetting is a
+  /// control that quietly undoes its neighbours.
+  void _setAnnotationStyle(
+    BuildContext context,
+    pdf.TitanPdfCanvasElement element,
+    pdf.TitanPdfAnnotationStyle style, {
+    pdf.TitanPdfCanvasColor? color,
+    pdf.TitanPdfCanvasColor? fill,
+    bool clearFill = false,
+    double? opacity,
+    double? borderWidth,
+    double? fontSize,
+  }) => _apply(
+    context,
+    () => pdf.setPdfCanvasAnnotationStyle(
+      id: session.id,
+      elementId: element.id,
+      style: pdf.TitanPdfAnnotationStyle(
+        color: color ?? style.color,
+        fill: clearFill ? null : (fill ?? style.fill),
+        opacity: opacity ?? style.opacity,
+        borderWidth: borderWidth ?? style.borderWidth,
+        fontSize: fontSize ?? style.fontSize,
+      ),
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -83,125 +117,132 @@ class Inspector extends StatelessWidget {
         Wrap(
           spacing: 8,
           runSpacing: 8,
-          children: [
-            _Action(
-              icon: Icons.copy_outlined,
-              label: 'Duplicate',
-              onPressed: () => elements.length == 1
-                  ? _apply(
-                      context,
-                      () => pdf.duplicatePdfCanvasElement(
-                        id: session.id,
-                        elementId: ids.first,
-                      ),
-                    )
-                  : _applyBatch(
-                      context,
-                      () => pdf.duplicatePdfCanvasElements(
-                        id: session.id,
-                        elementIds: ids,
-                      ),
+          children:
+              [
+                    _Action(
+                      icon: Icons.copy_outlined,
+                      label: 'Duplicate',
+                      onPressed: () => elements.length == 1
+                          ? _apply(
+                              context,
+                              () => pdf.duplicatePdfCanvasElement(
+                                id: session.id,
+                                elementId: ids.first,
+                              ),
+                            )
+                          : _applyBatch(
+                              context,
+                              () => pdf.duplicatePdfCanvasElements(
+                                id: session.id,
+                                elementIds: ids,
+                              ),
+                            ),
                     ),
-            ),
-            _Action(
-              icon: Icons.delete_outline,
-              label: 'Delete',
-              onPressed: () => elements.length == 1
-                  ? _apply(
-                      context,
-                      () => pdf.deletePdfCanvasElement(
-                        id: session.id,
-                        elementId: ids.first,
-                      ),
-                    )
-                  : _applyBatch(
-                      context,
-                      () => pdf.deletePdfCanvasElements(
-                        id: session.id,
-                        elementIds: ids,
-                      ),
+                    _Action(
+                      icon: Icons.delete_outline,
+                      label: 'Delete',
+                      onPressed: () => elements.length == 1
+                          ? _apply(
+                              context,
+                              () => pdf.deletePdfCanvasElement(
+                                id: session.id,
+                                elementId: ids.first,
+                              ),
+                            )
+                          : _applyBatch(
+                              context,
+                              () => pdf.deletePdfCanvasElements(
+                                id: session.id,
+                                elementIds: ids,
+                              ),
+                            ),
                     ),
-            ),
-            _Action(
-              icon: single?.locked == true ? Icons.lock_open : Icons.lock_outline,
-              label: single?.locked == true ? 'Unlock' : 'Lock',
-              onPressed: () {
-                final locked = !(single?.locked ?? false);
-                elements.length == 1
-                    ? _apply(
-                        context,
-                        () => pdf.setPdfCanvasLocked(
-                          id: session.id,
-                          elementId: ids.first,
-                          locked: locked,
+                    _Action(
+                      icon: single?.locked == true
+                          ? Icons.lock_open
+                          : Icons.lock_outline,
+                      label: single?.locked == true ? 'Unlock' : 'Lock',
+                      onPressed: () {
+                        final locked = !(single?.locked ?? false);
+                        elements.length == 1
+                            ? _apply(
+                                context,
+                                () => pdf.setPdfCanvasLocked(
+                                  id: session.id,
+                                  elementId: ids.first,
+                                  locked: locked,
+                                ),
+                              )
+                            : _applyBatch(
+                                context,
+                                () => pdf.setPdfCanvasElementsLocked(
+                                  id: session.id,
+                                  elementIds: ids,
+                                  locked: locked,
+                                ),
+                              );
+                      },
+                    ),
+                    if (elements.length > 1)
+                      _Action(
+                        icon: Icons.workspaces_outline,
+                        label: 'Group',
+                        onPressed: () => _applyBatch(
+                          context,
+                          () => pdf.groupPdfCanvasElements(
+                            id: session.id,
+                            elementIds: ids,
+                          ),
                         ),
-                      )
-                    : _applyBatch(
-                        context,
-                        () => pdf.setPdfCanvasElementsLocked(
-                          id: session.id,
-                          elementIds: ids,
-                          locked: locked,
+                      ),
+                    if (single?.groupId != null)
+                      _Action(
+                        icon: Icons.call_split,
+                        label: 'Ungroup',
+                        onPressed: () => _applyBatch(
+                          context,
+                          () => pdf.ungroupPdfCanvasElements(
+                            id: session.id,
+                            elementId: ids.first,
+                          ),
                         ),
-                      );
-              },
-            ),
-            if (elements.length > 1)
-              _Action(
-                icon: Icons.workspaces_outline,
-                label: 'Group',
-                onPressed: () => _applyBatch(
-                  context,
-                  () => pdf.groupPdfCanvasElements(
-                    id: session.id,
-                    elementIds: ids,
-                  ),
-                ),
-              ),
-            if (single?.groupId != null)
-              _Action(
-                icon: Icons.call_split,
-                label: 'Ungroup',
-                onPressed: () => _applyBatch(
-                  context,
-                  () => pdf.ungroupPdfCanvasElements(
-                    id: session.id,
-                    elementId: ids.first,
-                  ),
-                ),
-              ),
-            _Action(
-              icon: Icons.flip_to_front,
-              label: 'Bring forward',
-              onPressed: single == null
-                  ? null
-                  : () => _apply(
-                      context,
-                      () => pdf.setPdfCanvasZIndex(
-                        id: session.id,
-                        elementId: single.id,
-                        zIndex: single.zIndex + 1,
                       ),
+                    _Action(
+                      icon: Icons.flip_to_front,
+                      label: 'Bring forward',
+                      onPressed: single == null
+                          ? null
+                          : () => _apply(
+                              context,
+                              () => pdf.setPdfCanvasZIndex(
+                                id: session.id,
+                                elementId: single.id,
+                                zIndex: single.zIndex + 1,
+                              ),
+                            ),
                     ),
-            ),
-            _Action(
-              icon: Icons.flip_to_back,
-              label: 'Send back',
-              onPressed: single == null
-                  ? null
-                  : () => _apply(
-                      context,
-                      () => pdf.setPdfCanvasZIndex(
-                        id: session.id,
-                        elementId: single.id,
-                        zIndex: single.zIndex - 1,
-                      ),
+                    _Action(
+                      icon: Icons.flip_to_back,
+                      label: 'Send back',
+                      onPressed: single == null
+                          ? null
+                          : () => _apply(
+                              context,
+                              () => pdf.setPdfCanvasZIndex(
+                                id: session.id,
+                                elementId: single.id,
+                                zIndex: single.zIndex - 1,
+                              ),
+                            ),
                     ),
-            ),
-          ].map((child) => Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-                child: child,
-              )).toList(),
+                  ]
+                  .map(
+                    (child) => Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      child: child,
+                    ),
+                  )
+                  .toList(),
         ),
 
         if (elements.length > 1) ...[
@@ -315,6 +356,30 @@ class Inspector extends StatelessWidget {
             onChanged();
           },
         ),
+        // A picture put into a box dragged by hand, or one the document
+        // arrived with: is whatever shape that box was. This is how it is
+        // given its own proportions back, without measuring anything.
+        if (_aspectOf(element) case final aspect?)
+          ListTile(
+            leading: const Icon(Icons.aspect_ratio),
+            title: const Text('Fit to the picture'),
+            subtitle: Text(
+              'Its own proportions, ${aspect.toStringAsFixed(2)} to 1, '
+              'inside the space it has now',
+            ),
+            onTap: () => _apply(
+              context,
+              () => pdf.transformPdfCanvasElement(
+                id: session.id,
+                elementId: element.id,
+                bounds: boundsOfRect(
+                  fitWithin(rectOfBounds(element.bounds), aspect),
+                ),
+                rotationDegrees: element.rotationDegrees,
+              ),
+            ),
+          ),
+        _AltText(session: session, element: element, onChanged: onChanged),
         _MaskPicker(
           mask: element.imageMask,
           onChanged: (mask) => _apply(
@@ -375,7 +440,7 @@ class Inspector extends StatelessWidget {
         ListTile(
           leading: const Icon(Icons.comment_outlined),
           title: const Text('Contents'),
-          subtitle: Text(element.text ?? '—'),
+          subtitle: Text(element.text ?? 'None'),
           onTap: () async {
             final contents = await promptText(
               context,
@@ -403,7 +468,9 @@ class Inspector extends StatelessWidget {
               title: 'Reply',
               multiline: true,
             );
-            if (contents == null || contents.isEmpty || !context.mounted) return;
+            if (contents == null || contents.isEmpty || !context.mounted) {
+              return;
+            }
             _apply(
               context,
               () => pdf.addPdfCanvasReply(
@@ -415,30 +482,99 @@ class Inspector extends StatelessWidget {
             );
           },
         ),
-        if (element.annotationStyle != null)
+        // Everything the engine keeps about how a mark is drawn. The colour
+        // row was the only one of the five reachable, so a text box could be
+        // recoloured but never resized, made see-through, given a background
+        // or given a border, all of which the engine has always done.
+        if (element.annotationStyle case final style?) ...[
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: ColorRow(
-              selected: toColor(element.annotationStyle!.color),
-              onChanged: (color) {
-                final style = element.annotationStyle!;
-                _apply(
-                  context,
-                  () => pdf.setPdfCanvasAnnotationStyle(
-                    id: session.id,
-                    elementId: element.id,
-                    style: pdf.TitanPdfAnnotationStyle(
-                      color: fromColor(color),
-                      fill: style.fill,
-                      opacity: style.opacity,
-                      borderWidth: style.borderWidth,
-                      fontSize: style.fontSize,
-                    ),
-                  ),
-                );
-              },
+              selected: toColor(style.color),
+              onChanged: (color) => _setAnnotationStyle(
+                context,
+                element,
+                style,
+                color: fromColor(color),
+              ),
             ),
           ),
+          // A text box and a stamp draw letters; nothing else does, and a
+          // point size on a line or a shape would mean nothing.
+          if (element.text != null || element.fontSize != null)
+            _StyleStepper(
+              label: 'Text size',
+              value:
+                  '${style.fontSize.toStringAsFixed(style.fontSize == style.fontSize.roundToDouble() ? 0 : 1)} pt',
+              // A ratio, so one tap means the same on 8pt and 72pt.
+              onStep: (by) => _setAnnotationStyle(
+                context,
+                element,
+                style,
+                fontSize: (style.fontSize * (by > 0 ? 1.15 : 1 / 1.15)).clamp(
+                  4.0,
+                  400.0,
+                ),
+              ),
+            ),
+          _StyleStepper(
+            label: 'Solidity',
+            value: '${(style.opacity * 100).round()}%',
+            onStep: (by) => _setAnnotationStyle(
+              context,
+              element,
+              style,
+              opacity: (style.opacity + by * 0.1).clamp(0.05, 1.0),
+            ),
+          ),
+          _StyleStepper(
+            label: 'Border',
+            value: style.borderWidth <= 0
+                ? 'None'
+                : '${style.borderWidth.toStringAsFixed(1)} pt',
+            onStep: (by) => _setAnnotationStyle(
+              context,
+              element,
+              style,
+              borderWidth: (style.borderWidth + by * 0.5).clamp(0.0, 24.0),
+            ),
+          ),
+          ListTile(
+            leading: const Icon(Icons.format_color_fill),
+            title: const Text('Background'),
+            subtitle: Text(style.fill == null ? 'The page shows through' : ''),
+            trailing: Container(
+              width: 28,
+              height: 28,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: style.fill == null
+                    ? Colors.transparent
+                    : toColor(style.fill!),
+                border: Border.all(
+                  color: Theme.of(context).colorScheme.outline,
+                ),
+              ),
+            ),
+            onTap: () async {
+              final chosen = await showColorPicker(
+                context,
+                style.fill == null ? Colors.white : toColor(style.fill!),
+              );
+              if (chosen == null || !context.mounted) return;
+              _setAnnotationStyle(
+                context,
+                element,
+                style,
+                fill: fromColor(chosen),
+              );
+            },
+            // Long press clears it: a background nobody can take off again is
+            // a background nobody should be given by accident.
+            onLongPress: () =>
+                _setAnnotationStyle(context, element, style, clearFill: true),
+          ),
+        ],
       ],
 
       // --------------------------------------------------------------- links
@@ -450,7 +586,7 @@ class Inspector extends StatelessWidget {
             element.linkTarget!.url ??
                 (element.linkTarget!.pageIndex != null
                     ? 'Page ${element.linkTarget!.pageIndex! + 1}'
-                    : element.linkTarget!.namedDestination ?? '—'),
+                    : element.linkTarget!.namedDestination ?? 'None'),
           ),
           subtitle: const Text('Tap to point it somewhere else'),
           trailing: const Icon(Icons.edit_outlined),
@@ -601,6 +737,24 @@ class Inspector extends StatelessWidget {
     return font.name;
   }
 
+  /// A picture's width ÷ height in pixels, when the engine knows both and the
+  /// box it is drawn in is not already that shape.
+  static double? _aspectOf(pdf.TitanPdfCanvasElement element) {
+    final width = element.imageWidthPixels;
+    final height = element.imageHeightPixels;
+    if (width == null || height == null || width <= 0 || height <= 0) {
+      return null;
+    }
+    final aspect = width / height;
+    final drawn = element.bounds.height <= 0
+        ? null
+        : element.bounds.width / element.bounds.height;
+    // Within half a percent it is already right, and offering to "fit" it
+    // would be offering to do nothing.
+    if (drawn != null && (drawn - aspect).abs() / aspect < 0.005) return null;
+    return aspect;
+  }
+
   static String _describe(pdf.TitanPdfCanvasElement element) {
     if (element.annotationKind != null) return element.annotationKind!;
     return switch (element.kind) {
@@ -641,7 +795,8 @@ class _AlignRow extends StatelessWidget {
   Widget build(BuildContext context) {
     const icons = {
       pdf.TitanPdfCanvasAlignment.left: Icons.align_horizontal_left,
-      pdf.TitanPdfCanvasAlignment.horizontalCenter: Icons.align_horizontal_center,
+      pdf.TitanPdfCanvasAlignment.horizontalCenter:
+          Icons.align_horizontal_center,
       pdf.TitanPdfCanvasAlignment.right: Icons.align_horizontal_right,
       pdf.TitanPdfCanvasAlignment.top: Icons.align_vertical_top,
       pdf.TitanPdfCanvasAlignment.verticalCenter: Icons.align_vertical_center,
@@ -684,7 +839,8 @@ class _BoundsEditor extends StatefulWidget {
 
   final pdf.TitanPdfCanvasBounds bounds;
   final double rotation;
-  final void Function(pdf.TitanPdfCanvasBounds bounds, double rotation) onChanged;
+  final void Function(pdf.TitanPdfCanvasBounds bounds, double rotation)
+  onChanged;
 
   @override
   State<_BoundsEditor> createState() => _BoundsEditorState();
@@ -702,25 +858,29 @@ class _BoundsEditorState extends State<_BoundsEditor> {
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Row(
             children: [
-              _Field('X', bounds.left, (value) => widget.onChanged(
-                    _with(left: value),
-                    _rotation,
-                  )),
+              _Field(
+                'X',
+                bounds.left,
+                (value) => widget.onChanged(_with(left: value), _rotation),
+              ),
               const SizedBox(width: 8),
-              _Field('Y', bounds.top, (value) => widget.onChanged(
-                    _with(top: value),
-                    _rotation,
-                  )),
+              _Field(
+                'Y',
+                bounds.top,
+                (value) => widget.onChanged(_with(top: value), _rotation),
+              ),
               const SizedBox(width: 8),
-              _Field('W', bounds.width, (value) => widget.onChanged(
-                    _with(width: value),
-                    _rotation,
-                  )),
+              _Field(
+                'W',
+                bounds.width,
+                (value) => widget.onChanged(_with(width: value), _rotation),
+              ),
               const SizedBox(width: 8),
-              _Field('H', bounds.height, (value) => widget.onChanged(
-                    _with(height: value),
-                    _rotation,
-                  )),
+              _Field(
+                'H',
+                bounds.height,
+                (value) => widget.onChanged(_with(height: value), _rotation),
+              ),
             ],
           ),
         ),
@@ -892,4 +1052,125 @@ class _ImagePreview extends StatelessWidget {
       },
     );
   }
+}
+
+/// What a picture is called, and what a screen reader says about it.
+///
+/// A PDF has no name for a picture. What it has is alternative text on the
+/// `/Figure` that holds it, which is the same field every other editor puts
+/// behind "description", so that is what this sets. The engine keys it by
+/// structured-content id rather than by canvas element, and the two are joined
+/// by the page and the resource the picture is drawn from.
+class _AltText extends StatelessWidget {
+  const _AltText({
+    required this.session,
+    required this.element,
+    required this.onChanged,
+  });
+
+  final PdfSession session;
+  final pdf.TitanPdfCanvasElement element;
+  final VoidCallback onChanged;
+
+  /// The structured content this picture is: same page, same resource.
+  ///
+  /// A page names each XObject it draws once, so the resource name identifies
+  /// it. A document with no structure tree at all has no content to find, and
+  /// the engine makes one when alt text is first set, which is why a miss
+  /// here is offered as "describe" rather than hidden.
+  pdf.TitanPdfStructuredContent? get _content {
+    final resource = element.resourceName;
+    if (resource == null) return null;
+    try {
+      for (final content in pdf.pdfStructuredContent(id: session.id)) {
+        if (content.pageIndex != element.pageIndex) continue;
+        if (content.resourceName == resource) return content;
+      }
+    } catch (error) {
+      debugPrint('Structure unavailable: $error');
+    }
+    return null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final content = _content;
+    final described = content?.altText;
+    return ListTile(
+      leading: const Icon(Icons.label_outline),
+      title: const Text('Description'),
+      subtitle: Text(
+        described?.isNotEmpty == true
+            ? described!
+            : content == null
+            ? 'This picture is not in the document’s structure yet'
+            : 'Not described',
+      ),
+      trailing: const Icon(Icons.edit_outlined),
+      enabled: content != null,
+      onTap: content == null
+          ? null
+          : () async {
+              final text = await promptText(
+                context,
+                title: 'Describe this picture',
+                initial: described ?? '',
+                hint: 'What someone who cannot see it needs to know',
+                multiline: true,
+              );
+              if (text == null || !context.mounted) return;
+              guardSync(
+                context,
+                () => pdf.setPdfContentAltText(
+                  id: session.id,
+                  contentId: content.id,
+                  // An empty description is no description, not an empty one.
+                  altText: text.isEmpty ? null : text,
+                ),
+              );
+              session.invalidate();
+              onChanged();
+            },
+    );
+  }
+}
+
+/// One number about how a mark is drawn, with a step either way.
+///
+/// The value is shown rather than typed: on a phone a stepper beats a keyboard
+/// for a point size or a percentage, and there is no invalid state to refuse.
+class _StyleStepper extends StatelessWidget {
+  const _StyleStepper({
+    required this.label,
+    required this.value,
+    required this.onStep,
+  });
+
+  final String label;
+  final String value;
+  final void Function(int step) onStep;
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+    dense: true,
+    title: Text(label),
+    trailing: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        IconButton(
+          icon: const Icon(Icons.remove, size: 18),
+          visualDensity: VisualDensity.compact,
+          tooltip: 'Less',
+          onPressed: () => onStep(-1),
+        ),
+        SizedBox(width: 62, child: Text(value, textAlign: TextAlign.center)),
+        IconButton(
+          icon: const Icon(Icons.add, size: 18),
+          visualDensity: VisualDensity.compact,
+          tooltip: 'More',
+          onPressed: () => onStep(1),
+        ),
+      ],
+    ),
+  );
 }

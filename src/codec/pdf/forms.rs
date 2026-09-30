@@ -79,6 +79,9 @@ pub struct PdfForms {
     baseline: Vec<PdfFormField>,
     flatten: bool,
     baseline_has_xfa: bool,
+    /// The XFA copy draws the form itself (`/NeedsRendering`): its AcroForm
+    /// fields are a placeholder, not the form.
+    dynamic_xfa: bool,
     undo: Vec<FormChange>,
     redo: Vec<FormChange>,
     mutation_epoch: u64,
@@ -176,6 +179,10 @@ impl PdfForms {
             fields,
             flatten: false,
             baseline_has_xfa: acroform.contains("XFA"),
+            dynamic_xfa: document
+                .catalog()
+                .and_then(|catalog| document.resolve_in(catalog, "NeedsRendering"))
+                .is_some_and(|value| matches!(value, Object::Boolean(true))),
             undo: Vec::new(),
             redo: Vec::new(),
             mutation_epoch: 0,
@@ -198,7 +205,7 @@ impl PdfForms {
         if !self.has_changes() {
             return Ok(original.to_vec());
         }
-        self.require_acroform_only()?;
+        self.require_fillable()?;
         let filled = self.encode_values(original, password)?;
         if self.flatten {
             flatten_acroform(&filled, password)
@@ -357,7 +364,7 @@ impl PdfForms {
     }
 
     fn editable_position(&self, id: u32, kinds: &[PdfFormFieldKind]) -> Result<usize> {
-        self.require_acroform_only()?;
+        self.require_fillable()?;
         let position =
             self.fields
                 .iter()
@@ -413,6 +420,25 @@ impl PdfForms {
         self.redo.clear();
         self.mutation_epoch = self.mutation_epoch.saturating_add(1);
         Ok(self.fields[position].clone())
+    }
+
+    /// Whether the fields can be filled here.
+    ///
+    /// A form with an XFA copy of its fields as well (a "hybrid" form, the way
+    /// tax and government forms ship) is filled through its AcroForm fields,
+    /// and saving drops the XFA copy so no reader is left showing the old
+    /// answers beside the new ones: what Chrome's viewer, pdf.js and pdf-lib do.
+    /// A *dynamic* XFA form is different: its XML program draws the form, the
+    /// AcroForm fields are a placeholder, and filling those would fill nothing
+    /// anyone sees.
+    fn require_fillable(&self) -> Result<()> {
+        if self.dynamic_xfa {
+            return Err(CoreError::Encode(
+                "this is a dynamic XFA form: its fields are drawn by an XML program Titan does not run, so they cannot be filled here"
+                    .to_string(),
+            ));
+        }
+        Ok(())
     }
 
     fn require_acroform_only(&self) -> Result<()> {
@@ -520,6 +546,11 @@ impl PdfForms {
         }
         if needs_appearances {
             write_need_appearances(&document, &mut replacements, true)?;
+        }
+        if self.baseline_has_xfa {
+            // The answers are the AcroForm's now: an XFA copy left beside them
+            // would show readers that prefer it the old ones.
+            edit_acroform(&document, &mut replacements, |acroform| acroform.remove("XFA"))?;
         }
         let mut objects: Vec<(ObjectId, Object)> = replacements
             .into_iter()
@@ -1018,6 +1049,17 @@ fn write_need_appearances(
     replacements: &mut HashMap<ObjectId, Dictionary>,
     value: bool,
 ) -> Result<()> {
+    edit_acroform(document, replacements, |acroform| {
+        acroform.set("NeedAppearances", Object::Boolean(value));
+    })
+}
+
+/// Change the catalogue's `/AcroForm` dictionary, wherever it is held.
+fn edit_acroform(
+    document: &PdfDocument,
+    replacements: &mut HashMap<ObjectId, Dictionary>,
+    change: impl FnOnce(&mut Dictionary),
+) -> Result<()> {
     let catalog_id = document
         .trailer
         .get("Root")
@@ -1038,23 +1080,21 @@ fn write_need_appearances(
             .ok_or_else(|| {
                 CoreError::Encode("the PDF /AcroForm is not a dictionary".to_string())
             })?;
-        replacements
-            .entry(acroform_id)
-            .or_insert(source)
-            .set("NeedAppearances", Object::Boolean(value));
+        change(replacements.entry(acroform_id).or_insert(source));
     } else {
-        let mut acroform = document
-            .resolve(acroform)
-            .as_dict()
+        // Held in the catalogue itself: changed there, on top of any change
+        // already made to it in this update.
+        let catalog = replacements.entry(catalog_id).or_insert(catalog);
+        let mut acroform = catalog
+            .get("AcroForm")
+            .map(|value| document.resolve(value))
+            .and_then(Object::as_dict)
             .cloned()
             .ok_or_else(|| {
                 CoreError::Encode("the PDF /AcroForm is not a dictionary".to_string())
             })?;
-        acroform.set("NeedAppearances", Object::Boolean(value));
-        replacements
-            .entry(catalog_id)
-            .or_insert(catalog)
-            .set("AcroForm", Object::Dictionary(acroform));
+        change(&mut acroform);
+        catalog.set("AcroForm", Object::Dictionary(acroform));
     }
     Ok(())
 }

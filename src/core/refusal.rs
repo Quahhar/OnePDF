@@ -3,13 +3,13 @@
 //! `SHIP.md` task 18. `AGENTS.md` §5's refusals are correct decisions and were
 //! **invisible**: the codec returned an error string or quietly preserved a
 //! part, and no host could tell a user why. §2.7's rule is that an absent
-//! capability is *visibly* absent — a save that silently does less than the
+//! capability is *visibly* absent: a save that silently does less than the
 //! user asked is the worst failure mode this codebase can have, because the
 //! user finds out from a counterparty rather than from us.
 //!
 //! So every refusal has a **kind** a host can branch on and a **message** it
 //! can show. The kind is what makes a UI able to say *"this file's signature
-//! will be broken — save a copy instead?"* rather than printing a sentence.
+//! will be broken: save a copy instead?"* rather than printing a sentence.
 
 /// What kind of thing was refused.
 ///
@@ -18,12 +18,12 @@
 /// [`RefusalKind::Other`], which exists only so an older host still compiles.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RefusalKind {
-    /// A structural change this format's writer cannot make — adding or
+    /// A structural change this format's writer cannot make: adding or
     /// removing cells in a foreign ODS, for one.
     StructuralEdit,
     /// The format can be read but not written at all: `.xlsb`.
     FormatIsReadOnly,
-    /// A value cannot survive this format's escaping — a CSV cell holding a
+    /// A value cannot survive this format's escaping: a CSV cell holding a
     /// tab or a line break, where writing it would move data between columns.
     ValueCannotBeRepresented,
     /// The file is signed, and saving it invalidates the signature.
@@ -101,7 +101,7 @@ impl Refusal {
 /// it.
 ///
 /// A CSV cell beginning `=`, `+`, `-` or `@` becomes an executable formula
-/// when the file is opened in Excel — including `=cmd|'/c calc'!A1`, which is
+/// when the file is opened in Excel, including `=cmd|'/c calc'!A1`, which is
 /// a command, not a calculation. It is a known attack class with a cheap fix,
 /// and the fix is only cheap if the export knows to apply it.
 ///
@@ -123,7 +123,7 @@ pub fn is_formula_injection(value: &str) -> bool {
 /// The same text, made inert for export.
 ///
 /// Prefixed with a single quote, which is the convention every spreadsheet
-/// understands as *this is text* — and which Excel strips again on display, so
+/// understands as *this is text*, and which Excel strips again on display, so
 /// the user sees what they wrote.
 pub fn neutralize(value: &str) -> String {
     if is_formula_injection(value) {

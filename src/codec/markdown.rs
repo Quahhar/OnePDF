@@ -7,7 +7,7 @@
 //! prose would leave a user unable to type `**bold**`.
 //!
 //! What this module adds beyond plain text is a *reading* of that source into
-//! [`FormattedParagraph`]s — the same model `docx_format.rs` produces — so the
+//! [`FormattedParagraph`]s, the same model `docx_format.rs` produces, so the
 //! renderer can show headings as headings, and so a `.md` can be converted to a
 //! `.docx` and back without inventing a second document model.
 //!
@@ -83,7 +83,7 @@ pub fn to_paragraphs(source: &str) -> Vec<FormattedParagraph> {
         let line = lines[index];
 
         // A fenced block ends at its matching fence, or at the end of the
-        // document — an unterminated fence is common in a file still being
+        // document: an unterminated fence is common in a file still being
         // written, and swallowing the rest is what every reader does.
         if let Some(fence) = code_fence(line) {
             index += 1;
@@ -168,7 +168,7 @@ pub fn to_paragraphs(source: &str) -> Vec<FormattedParagraph> {
 /// Write formatted paragraphs back out as Markdown source.
 ///
 /// The inverse of [`to_paragraphs`] for everything Markdown can say. Formatting
-/// with no Markdown spelling — a colour, a font size that is not a heading — is
+/// with no Markdown spelling, a colour, a font size that is not a heading, is
 /// dropped rather than approximated, because inventing syntax for it would
 /// produce a file that says something its author did not write.
 pub fn from_paragraphs(paragraphs: &[FormattedParagraph]) -> String {
@@ -185,7 +185,7 @@ pub fn from_paragraphs(paragraphs: &[FormattedParagraph]) -> String {
 
         if let Some(level) = heading_level(style, paragraph) {
             // A heading is bold because it is a heading, and `#` already says
-            // so — re-emitting that weight gives `# **Title**`. When *every*
+            // so: re-emitting that weight gives `# **Title**`. When *every*
             // run is bold the weight belongs to the heading; when only some
             // are, the rest is real emphasis inside it and is kept.
             let uniform = paragraph.runs.iter().all(|run| run.format.is_bold());

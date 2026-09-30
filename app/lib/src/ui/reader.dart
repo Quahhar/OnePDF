@@ -12,7 +12,7 @@ import 'common.dart';
 /// Pages flow continuously rather than one swipe at a time, because that is
 /// how a document is read; no object outlines are drawn over them, no tool is
 /// armed, and a tap anywhere puts the chrome away. Editing is a mode you enter
-/// deliberately — the reader is what the app opens into, and most sessions
+/// deliberately: the reader is what the app opens into, and most sessions
 /// never leave it.
 ///
 /// Zoom is per page rather than over the whole list. A transform applied to a
@@ -259,8 +259,8 @@ class _ReaderPageState extends State<_ReaderPage> {
   /// The deepest the page is redrawn at.
   ///
   /// The engine refuses a render past its own pixel ceiling, and an A4 page at
-  /// 4× is already eight megapixels. Zooming further still works — the bitmap
-  /// is scaled the old way past this point — it simply stops getting sharper.
+  /// 4× is already eight megapixels. Zooming further still works: the bitmap
+  /// is scaled the old way past this point: it simply stops getting sharper.
   static const _maxRenderScale = 4.0;
 
   /// Below this much change, a redraw costs more than it shows.
@@ -287,7 +287,7 @@ class _ReaderPageState extends State<_ReaderPage> {
     setState(() => _renderScale = wanted);
   }
 
-  /// The engine refused the deeper render — its pixel ceiling, most likely.
+  /// The engine refused the deeper render: its pixel ceiling, most likely.
   /// Fall back to the scale that was working rather than leaving a hole where
   /// the page was.
   void _onRenderFailed() {
@@ -407,7 +407,7 @@ class _HighlightPainter extends CustomPainter {
 ///
 /// Stateful rather than a `FutureBuilder` so that a failed redraw keeps the
 /// picture that was already on screen. Zooming asks for a deeper render, and
-/// the deep one is exactly the render the engine may refuse — replacing a page
+/// the deep one is exactly the render the engine may refuse: replacing a page
 /// someone is reading with an error message because they pinched is the wrong
 /// answer to that.
 class _PageBitmap extends StatefulWidget {

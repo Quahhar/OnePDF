@@ -238,7 +238,7 @@ fn case_transforms() {
 }
 
 // ---------------------------------------------------------------------------
-// Windowed reads — what the Milestone-2 renderer will page with
+// Windowed reads: what the Milestone-2 renderer will page with
 // ---------------------------------------------------------------------------
 
 #[test]
@@ -374,8 +374,8 @@ fn statistics_on_an_empty_document() {
 #[test]
 fn a_slow_operation_on_one_document_does_not_block_another() {
     // The registry lock covers the map, not the documents. A single lock over
-    // the documents themselves meant one slow operation — applying OCR to a
-    // large scan, decoding a big image — froze every other open file with it.
+    // the documents themselves meant one slow operation: applying OCR to a
+    // large scan, decoding a big image: froze every other open file with it.
     use std::sync::mpsc;
     use std::time::Duration;
 
@@ -404,7 +404,7 @@ fn a_slow_operation_on_one_document_does_not_block_another() {
         .expect("the worker never took its lock");
 
     // With one global lock this blocks until the worker finishes, and the
-    // worker is waiting on this — so the test deadlocks and times out.
+    // worker is waiting on this, so the test deadlocks and times out.
     let text = one_pdf::core::document::with_document(other, |document| document.text())
         .expect("the second document must be reachable while the first is held");
     assert_eq!(text, "the document that must stay responsive");

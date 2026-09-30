@@ -68,6 +68,7 @@ fn append_latin_text(bytes: &[u8], label: &str) -> Vec<u8> {
             None,
             12.0,
             0.0,
+            None,
         )
         .expect("append text");
     document.encode().expect("save revision")

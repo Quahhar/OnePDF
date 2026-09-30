@@ -8,8 +8,8 @@
 //!
 //! Both package readers used to `read_to_end` each zip entry into a `Vec` with
 //! no cap at all, so that file exhausted the machine before anything looked at
-//! its contents. Nothing about it is malformed — every byte is a valid deflate
-//! stream — so no parser would ever have rejected it.
+//! its contents. Nothing about it is malformed, every byte is a valid deflate
+//! stream, so no parser would ever have rejected it.
 //!
 //! # These are limits, not heuristics
 //!
@@ -43,8 +43,8 @@ pub const MAX_PARTS: usize = 8_192;
 
 /// The most a part may expand by, as decompressed over compressed.
 ///
-/// Deflate's theoretical ceiling is about 1032:1. XML compresses well — 20:1
-/// is ordinary and the corpus reaches 60:1 — so this leaves real files a wide
+/// Deflate's theoretical ceiling is about 1032:1. XML compresses well: 20:1
+/// is ordinary and the corpus reaches 60:1, so this leaves real files a wide
 /// margin and still refuses the pathological ones, which run to 1000:1.
 pub const MAX_COMPRESSION_RATIO: u64 = 200;
 
@@ -56,7 +56,7 @@ pub const RATIO_FLOOR: u64 = 64 * 1024;
 /// How deeply XML elements may nest.
 ///
 /// Deep nesting is how a recursive-descent parser is turned into a stack
-/// overflow, which in Rust is an abort — not a catchable error, so no
+/// overflow, which in Rust is an abort, not a catchable error, so no
 /// `catch_unwind` boundary saves the process. OOXML's own documents nest a few
 /// dozen deep at most.
 pub const MAX_XML_DEPTH: usize = 256;
@@ -77,8 +77,8 @@ pub fn check_entry(name: &str, declared: u64, compressed: u64) -> Result<()> {
         let ratio = declared / compressed.max(1);
         if ratio > MAX_COMPRESSION_RATIO {
             return Err(CoreError::Decode(format!(
-                "the part {name} expands {ratio} times, past the {MAX_COMPRESSION_RATIO}:1 limit \
-                 — this file looks like a decompression bomb rather than a document"
+                "the part {name} expands {ratio} times, past the {MAX_COMPRESSION_RATIO}:1 limit; \
+                 this file looks like a decompression bomb rather than a document"
             )));
         }
     }
@@ -110,7 +110,7 @@ pub fn check_count(count: usize) -> Result<()> {
 ///
 /// A zip entry named `../../.ssh/authorized_keys` is only dangerous to code
 /// that writes entries to disk under their own names. Titan keeps parts in
-/// memory and never does — but it does hand part names back out, and a reader
+/// memory and never does, but it does hand part names back out, and a reader
 /// that accepts them teaches every future caller that they are safe. Rejecting
 /// them here is one line and closes the class.
 pub fn check_name(name: &str) -> Result<()> {
@@ -161,14 +161,14 @@ pub fn read_capped<R: std::io::Read>(reader: &mut R, name: &str, hint: u64) -> R
 /// Two attacks, one pass, done once per part rather than taught to each of the
 /// dozen parsers that read one:
 ///
-/// * **Depth.** Every XML reader here is recursive somewhere — if not in its
-///   own code then in the `Drop` of the tree it builds — and a few hundred
+/// * **Depth.** Every XML reader here is recursive somewhere, if not in its
+///   own code then in the `Drop` of the tree it builds, and a few hundred
 ///   thousand nested elements overflow the stack. A stack overflow in Rust is
 ///   an `abort`, not a panic, so no `catch_unwind` boundary can contain it.
 /// * **Entities.** `quick_xml` does not expand declared entities, so the
 ///   billion-laughs expansion cannot happen today. That is a property of the
 ///   current parser rather than a decision, and a file carrying the attack is
-///   not a document anyone needs to open — so it is refused here, where the
+///   not a document anyone needs to open, so it is refused here, where the
 ///   decision is written down.
 ///
 /// The scan is a single pass over the bytes and understands quoted attribute

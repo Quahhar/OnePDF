@@ -27,7 +27,7 @@ fn a_page_can_be_turned_and_the_turn_reaches_the_file() {
     let reopened = Document::open(&saved, FormatId::Pdf).expect("reopen");
     assert_eq!(reopened.pdf_canvas_page(0).expect("page").rotate, 90);
 
-    // And the renderer, which knows nothing of Titan's model, must agree —
+    // And the renderer, which knows nothing of Titan's model, must agree ,
     // a turned page comes out landscape.
     let drawn = render_page(&saved, 0, 1.0).expect("render");
     assert!(
@@ -162,12 +162,42 @@ fn extracting_asks_for_a_page_that_exists() {
 #[test]
 fn extracting_inherits_the_refusals_that_guard_deletion() {
     // Extraction deletes the pages it is not keeping, so a document where a
-    // deletion is refused refuses here too — and says the same thing, rather
+    // deletion is refused refuses here too, and says the same thing, rather
     // than inventing a second explanation for the same rule.
-    let error = extract_pdf_pages(&fixture("titan-dests.pdf"), &[0])
-        .expect_err("this document's catalogue may point at the removed page");
+    let error = extract_pdf_pages(&fixture("titan-pagelabels.pdf"), &[0])
+        .expect_err("page labels would number the kept page wrongly");
     assert!(
-        error.to_string().contains("/Dests") || error.to_string().contains("destination"),
+        error.to_string().contains("page labels"),
         "the refusal should name the reason deletion is blocked: {error}"
+    );
+}
+
+#[test]
+fn extracting_leaves_behind_what_led_to_the_pages_left_out() {
+    // Deleting a page by hand refuses while a named destination still leads
+    // to it. Choosing the pages to keep is the asking: a destination into a
+    // page left out cannot come along, so it goes.
+    let original = fixture("titan-dests.pdf");
+    let source = Document::open(&original, FormatId::Pdf).expect("open");
+    assert!(
+        source.pdf_named_destinations().expect("names").iter().any(|name| name.name == "Chapter2"),
+        "the fixture names its second page"
+    );
+    let first = extract_pdf_pages(&original, &[0]).expect("extract the first page");
+    let kept = Document::open(&first, FormatId::Pdf).expect("reopen");
+    assert_eq!(kept.pdf_canvas_pages().expect("pages").len(), 1);
+    assert!(
+        kept.pdf_named_destinations().expect("names").iter().all(|name| name.name != "Chapter2"),
+        "the name for the page left out went with it"
+    );
+
+    let second = extract_pdf_pages(&original, &[1]).expect("extract the named page");
+    let kept = Document::open(&second, FormatId::Pdf).expect("reopen");
+    assert!(
+        kept.pdf_named_destinations()
+            .expect("names")
+            .iter()
+            .any(|name| name.name == "Chapter2" && name.page_index == Some(0)),
+        "a name for a page that stays stays, pointing at it"
     );
 }

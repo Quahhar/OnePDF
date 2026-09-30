@@ -38,7 +38,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.12.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -850354694;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1172237664;
 
 // Section: executor
 
@@ -548,6 +548,9 @@ fn wire__crate__api__pdf_canvas__add_pdf_canvas_text_impl(
             let api_font_name = <Option<String>>::sse_decode(&mut deserializer);
             let api_font_size = <f64>::sse_decode(&mut deserializer);
             let api_rotation_degrees = <f64>::sse_decode(&mut deserializer);
+            let api_color = <Option<crate::api::pdf_canvas::TitanPdfCanvasColor>>::sse_decode(
+                &mut deserializer,
+            );
             deserializer.end();
             transform_result_sse::<_, String>((move || {
                 let output_ok = crate::api::pdf_canvas::add_pdf_canvas_text(
@@ -558,6 +561,7 @@ fn wire__crate__api__pdf_canvas__add_pdf_canvas_text_impl(
                     api_font_name,
                     api_font_size,
                     api_rotation_degrees,
+                    api_color,
                 )?;
                 Ok(output_ok)
             })())
@@ -1974,6 +1978,45 @@ fn wire__crate__api__document__encode_document_impl(
         },
     )
 }
+fn wire__crate__api__document__export_pdf_document_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "export_pdf_document",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_id = <u32>::sse_decode(&mut deserializer);
+            let api_format =
+                <crate::api::document::TitanPdfExportFormat>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, String>(
+                    (move || async move {
+                        let output_ok =
+                            crate::api::document::export_pdf_document(api_id, api_format).await?;
+                        Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
 fn wire__crate__api__document__extract_pdf_pages_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -2208,6 +2251,50 @@ fn wire__crate__api__document__full_text_impl(
                 let output_ok = crate::api::document::full_text(api_id)?;
                 Ok(output_ok)
             })())
+        },
+    )
+}
+fn wire__crate__api__document__generate_pdf_signing_identity_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "generate_pdf_signing_identity",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_subject =
+                <crate::api::document::TitanSigningSubject>::sse_decode(&mut deserializer);
+            let api_valid_days = <u32>::sse_decode(&mut deserializer);
+            let api_password = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, String>(
+                    (move || async move {
+                        let output_ok = crate::api::document::generate_pdf_signing_identity(
+                            api_subject,
+                            api_valid_days,
+                            api_password,
+                        )
+                        .await?;
+                        Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
         },
     )
 }
@@ -2457,6 +2544,38 @@ fn wire__crate__api__document__insert_text_impl(
             deserializer.end();
             transform_result_sse::<_, String>((move || {
                 let output_ok = crate::api::document::insert_text(api_id, api_at, api_text)?;
+                Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__pdf_canvas__install_library_font_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "install_library_font",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_face_id = <String>::sse_decode(&mut deserializer);
+            let api_bytes = <Vec<u8>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, String>((move || {
+                let output_ok =
+                    crate::api::pdf_canvas::install_library_font(api_face_id, api_bytes)?;
                 Ok(output_ok)
             })())
         },
@@ -2855,6 +2974,74 @@ fn wire__crate__api__text_ops__normalize_line_endings_impl(
         },
     )
 }
+fn wire__crate__api__document__office_document_format_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "office_document_format",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_bytes = <Vec<u8>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let output_ok =
+                    Result::<_, ()>::Ok(crate::api::document::office_document_format(api_bytes))?;
+                Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__document__office_to_pdf_document_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "office_to_pdf_document",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_bytes = <Vec<u8>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, String>(
+                    (move || async move {
+                        let output_ok =
+                            crate::api::document::office_to_pdf_document(api_bytes).await?;
+                        Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
 fn wire__crate__api__document__open_document_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -3137,6 +3324,36 @@ fn wire__crate__api__pdf_canvas__pdf_canvas_elements_in_impl(
         },
     )
 }
+fn wire__crate__api__pdf_canvas__pdf_canvas_fonts_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "pdf_canvas_fonts",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_id = <u32>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, String>((move || {
+                let output_ok = crate::api::pdf_canvas::pdf_canvas_fonts(api_id)?;
+                Ok(output_ok)
+            })())
+        },
+    )
+}
 fn wire__crate__api__pdf_canvas__pdf_canvas_group_members_impl(
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -3341,6 +3558,116 @@ fn wire__crate__api__pdf_canvas__pdf_canvas_text_blocks_impl(
         },
     )
 }
+fn wire__crate__api__pdf_canvas__pdf_document_font_program_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "pdf_document_font_program",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_id = <u32>::sse_decode(&mut deserializer);
+            let api_font_key = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, String>((move || {
+                let output_ok =
+                    crate::api::pdf_canvas::pdf_document_font_program(api_id, api_font_key)?;
+                Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__document__pdf_document_metadata_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "pdf_document_metadata",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_bytes = <Vec<u8>>::sse_decode(&mut deserializer);
+            let api_password = <Option<String>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, String>(
+                    (move || async move {
+                        let output_ok =
+                            crate::api::document::pdf_document_metadata(api_bytes, api_password)
+                                .await?;
+                        Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__pdf_canvas__pdf_fonts_wanted_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "pdf_fonts_wanted",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_id = <u32>::sse_decode(&mut deserializer);
+            let api_element_ids = <Vec<u32>>::sse_decode(&mut deserializer);
+            let api_text = <String>::sse_decode(&mut deserializer);
+            let api_formats =
+                <Vec<crate::api::pdf_canvas::TitanPdfTextFormat>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, String>((move || {
+                let output_ok = crate::api::pdf_canvas::pdf_fonts_wanted(
+                    api_id,
+                    api_element_ids,
+                    api_text,
+                    api_formats,
+                )?;
+                Ok(output_ok)
+            })())
+        },
+    )
+}
 fn wire__crate__api__pdf_canvas__pdf_form_fields_impl(
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -3461,6 +3788,38 @@ fn wire__crate__api__pdf_canvas__pdf_layers_impl(
         },
     )
 }
+fn wire__crate__api__pdf_canvas__pdf_library_font_faces_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "pdf_library_font_faces",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_family = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let output_ok = Result::<_, ()>::Ok(
+                    crate::api::pdf_canvas::pdf_library_font_faces(api_family),
+                )?;
+                Ok(output_ok)
+            })())
+        },
+    )
+}
 fn wire__crate__api__pdf_canvas__pdf_named_destinations_impl(
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -3552,6 +3911,49 @@ fn wire__crate__api__pdf_canvas__pdf_pages_to_images_impl(
                         let output_ok =
                             crate::api::pdf_canvas::pdf_pages_to_images(api_bytes, api_scale)
                                 .await?;
+                        Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__pdf_canvas__pdf_pages_to_jpeg_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "pdf_pages_to_jpeg",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_bytes = <Vec<u8>>::sse_decode(&mut deserializer);
+            let api_scale = <f32>::sse_decode(&mut deserializer);
+            let api_quality = <u8>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, String>(
+                    (move || async move {
+                        let output_ok = crate::api::pdf_canvas::pdf_pages_to_jpeg(
+                            api_bytes,
+                            api_scale,
+                            api_quality,
+                        )
+                        .await?;
                         Ok(output_ok)
                     })()
                     .await,
@@ -3727,6 +4129,47 @@ fn wire__crate__api__pdf_canvas__persist_pdf_ocr_layer_impl(
                     crate::api::pdf_canvas::persist_pdf_ocr_layer(api_id, api_page_indices)?;
                 Ok(output_ok)
             })())
+        },
+    )
+}
+fn wire__crate__api__document__read_pdf_signing_identity_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "read_pdf_signing_identity",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_pkcs12 = <Vec<u8>>::sse_decode(&mut deserializer);
+            let api_password = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, String>(
+                    (move || async move {
+                        let output_ok = crate::api::document::read_pdf_signing_identity(
+                            api_pkcs12,
+                            api_password,
+                        )
+                        .await?;
+                        Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
         },
     )
 }
@@ -4084,6 +4527,51 @@ fn wire__crate__api__pdf_canvas__render_pdf_page_impl(
         },
     )
 }
+fn wire__crate__api__pdf_canvas__render_pdf_page_jpeg_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "render_pdf_page_jpeg",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_bytes = <Vec<u8>>::sse_decode(&mut deserializer);
+            let api_page_index = <u32>::sse_decode(&mut deserializer);
+            let api_scale = <f32>::sse_decode(&mut deserializer);
+            let api_quality = <u8>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, String>(
+                    (move || async move {
+                        let output_ok = crate::api::pdf_canvas::render_pdf_page_jpeg(
+                            api_bytes,
+                            api_page_index,
+                            api_scale,
+                            api_quality,
+                        )
+                        .await?;
+                        Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
 fn wire__crate__api__pdf_canvas__render_pdf_page_png_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -4165,6 +4653,51 @@ fn wire__crate__api__pdf_canvas__render_pdf_page_region_impl(
                             api_page_index,
                             api_scale,
                             api_region,
+                        )
+                        .await?;
+                        Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__pdf_canvas__render_pdf_page_with_password_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "render_pdf_page_with_password",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_bytes = <Vec<u8>>::sse_decode(&mut deserializer);
+            let api_password = <Option<String>>::sse_decode(&mut deserializer);
+            let api_page_index = <u32>::sse_decode(&mut deserializer);
+            let api_scale = <f32>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, String>(
+                    (move || async move {
+                        let output_ok = crate::api::pdf_canvas::render_pdf_page_with_password(
+                            api_bytes,
+                            api_password,
+                            api_page_index,
+                            api_scale,
                         )
                         .await?;
                         Ok(output_ok)
@@ -4428,6 +4961,48 @@ fn wire__crate__api__pdf_canvas__replace_pdf_canvas_text_block_impl(
                     api_id,
                     api_element_ids,
                     api_text,
+                )?;
+                Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__pdf_canvas__replace_pdf_canvas_text_block_formatted_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "replace_pdf_canvas_text_block_formatted",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_id = <u32>::sse_decode(&mut deserializer);
+            let api_element_ids = <Vec<u32>>::sse_decode(&mut deserializer);
+            let api_text = <String>::sse_decode(&mut deserializer);
+            let api_formats =
+                <Vec<crate::api::pdf_canvas::TitanPdfTextFormat>>::sse_decode(&mut deserializer);
+            let api_layout =
+                <Option<crate::api::pdf_canvas::TitanPdfTextLayout>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, String>((move || {
+                let output_ok = crate::api::pdf_canvas::replace_pdf_canvas_text_block_formatted(
+                    api_id,
+                    api_element_ids,
+                    api_text,
+                    api_formats,
+                    api_layout,
                 )?;
                 Ok(output_ok)
             })())
@@ -5057,6 +5632,38 @@ fn wire__crate__api__pdf_canvas__set_pdf_canvas_locked_impl(
         },
     )
 }
+fn wire__crate__api__document__set_pdf_canvas_metadata_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "set_pdf_canvas_metadata",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_id = <u32>::sse_decode(&mut deserializer);
+            let api_edit =
+                <crate::api::document::TitanPdfMetadataEdit>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, String>((move || {
+                let output_ok = crate::api::document::set_pdf_canvas_metadata(api_id, api_edit)?;
+                Ok(output_ok)
+            })())
+        },
+    )
+}
 fn wire__crate__api__pdf_canvas__set_pdf_canvas_z_index_impl(
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -5126,6 +5733,50 @@ fn wire__crate__api__pdf_canvas__set_pdf_content_alt_text_impl(
                 )?;
                 Ok(output_ok)
             })())
+        },
+    )
+}
+fn wire__crate__api__document__set_pdf_document_metadata_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "set_pdf_document_metadata",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_bytes = <Vec<u8>>::sse_decode(&mut deserializer);
+            let api_password = <Option<String>>::sse_decode(&mut deserializer);
+            let api_edit =
+                <crate::api::document::TitanPdfMetadataEdit>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, String>(
+                    (move || async move {
+                        let output_ok = crate::api::document::set_pdf_document_metadata(
+                            api_bytes,
+                            api_password,
+                            api_edit,
+                        )
+                        .await?;
+                        Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
         },
     )
 }
@@ -5575,6 +6226,54 @@ fn wire__crate__api__pdf_canvas__set_pdf_structure_node_alt_text_impl(
         },
     )
 }
+fn wire__crate__api__document__sign_pdf_document_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "sign_pdf_document",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_bytes = <Vec<u8>>::sse_decode(&mut deserializer);
+            let api_password = <Option<String>>::sse_decode(&mut deserializer);
+            let api_pkcs12 = <Vec<u8>>::sse_decode(&mut deserializer);
+            let api_pkcs12_password = <String>::sse_decode(&mut deserializer);
+            let api_options =
+                <crate::api::document::TitanSignatureOptions>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, String>(
+                    (move || async move {
+                        let output_ok = crate::api::document::sign_pdf_document(
+                            api_bytes,
+                            api_password,
+                            api_pkcs12,
+                            api_pkcs12_password,
+                            api_options,
+                        )
+                        .await?;
+                        Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
 fn wire__crate__api__pdf_canvas__snap_pdf_canvas_elements_impl(
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -5778,6 +6477,139 @@ fn wire__crate__api__pdf_canvas__titan_pdf_header_footer_row_default_impl(
                     let output_ok = Result::<_, ()>::Ok(
                         crate::api::pdf_canvas::TitanPdfHeaderFooterRow::default(),
                     )?;
+                    Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__document__titan_pdf_metadata_default_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "titan_pdf_metadata_default",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, ()>((move || {
+                    let output_ok =
+                        Result::<_, ()>::Ok(crate::api::document::TitanPdfMetadata::default())?;
+                    Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__document__titan_pdf_metadata_edit_default_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "titan_pdf_metadata_edit_default",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, ()>((move || {
+                    let output_ok =
+                        Result::<_, ()>::Ok(crate::api::document::TitanPdfMetadataEdit::default())?;
+                    Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__document__titan_signature_options_default_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "titan_signature_options_default",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, ()>((move || {
+                    let output_ok = Result::<_, ()>::Ok(
+                        crate::api::document::TitanSignatureOptions::default(),
+                    )?;
+                    Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__document__titan_signing_subject_default_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "titan_signing_subject_default",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, ()>((move || {
+                    let output_ok =
+                        Result::<_, ()>::Ok(crate::api::document::TitanSigningSubject::default())?;
                     Ok(output_ok)
                 })())
             }
@@ -6077,6 +6909,47 @@ fn wire__crate__api__pdf_canvas__ungroup_pdf_canvas_elements_impl(
         },
     )
 }
+fn wire__crate__api__document__verify_pdf_document_signatures_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "verify_pdf_document_signatures",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_bytes = <Vec<u8>>::sse_decode(&mut deserializer);
+            let api_password = <Option<String>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, String>(
+                    (move || async move {
+                        let output_ok = crate::api::document::verify_pdf_document_signatures(
+                            api_bytes,
+                            api_password,
+                        )
+                        .await?;
+                        Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
 
 // Section: dart2rust
 
@@ -6176,6 +7049,20 @@ impl SseDecode for Vec<u8> {
     }
 }
 
+impl SseDecode for Vec<crate::api::document::TitanCertificate> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::document::TitanCertificate>::sse_decode(
+                deserializer,
+            ));
+        }
+        return ans_;
+    }
+}
+
 impl SseDecode for Vec<crate::api::text_ops::TitanMatch> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -6237,6 +7124,20 @@ impl SseDecode for Vec<crate::api::pdf_canvas::TitanPdfCanvasPoint> {
         let mut ans_ = Vec::with_capacity(len_ as usize);
         for idx_ in 0..len_ {
             ans_.push(<crate::api::pdf_canvas::TitanPdfCanvasPoint>::sse_decode(
+                deserializer,
+            ));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::api::pdf_canvas::TitanPdfFontChoice> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::pdf_canvas::TitanPdfFontChoice>::sse_decode(
                 deserializer,
             ));
         }
@@ -6321,6 +7222,34 @@ impl SseDecode for Vec<crate::api::pdf_canvas::TitanPdfLayerMembership> {
         let mut ans_ = Vec::with_capacity(len_ as usize);
         for idx_ in 0..len_ {
             ans_.push(<crate::api::pdf_canvas::TitanPdfLayerMembership>::sse_decode(deserializer));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::api::pdf_canvas::TitanPdfLibraryFace> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::pdf_canvas::TitanPdfLibraryFace>::sse_decode(
+                deserializer,
+            ));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::api::document::TitanPdfMetadataEntry> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::document::TitanPdfMetadataEntry>::sse_decode(
+                deserializer,
+            ));
         }
         return ans_;
     }
@@ -6478,6 +7407,34 @@ impl SseDecode for Vec<crate::api::pdf_canvas::TitanPdfTextBlockLine> {
     }
 }
 
+impl SseDecode for Vec<crate::api::pdf_canvas::TitanPdfTextFormat> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::pdf_canvas::TitanPdfTextFormat>::sse_decode(
+                deserializer,
+            ));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::api::pdf_canvas::TitanPdfTextSpan> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::pdf_canvas::TitanPdfTextSpan>::sse_decode(
+                deserializer,
+            ));
+        }
+        return ans_;
+    }
+}
+
 impl SseDecode for Vec<crate::api::document::TitanRefusal> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -6485,6 +7442,20 @@ impl SseDecode for Vec<crate::api::document::TitanRefusal> {
         let mut ans_ = Vec::with_capacity(len_ as usize);
         for idx_ in 0..len_ {
             ans_.push(<crate::api::document::TitanRefusal>::sse_decode(
+                deserializer,
+            ));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::api::document::TitanSignatureCheck> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::document::TitanSignatureCheck>::sse_decode(
                 deserializer,
             ));
         }
@@ -6503,6 +7474,17 @@ impl SseDecode for Option<String> {
     }
 }
 
+impl SseDecode for Option<bool> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<bool>::sse_decode(deserializer));
+        } else {
+            return None;
+        }
+    }
+}
+
 impl SseDecode for Option<f64> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -6514,11 +7496,37 @@ impl SseDecode for Option<f64> {
     }
 }
 
+impl SseDecode for Option<crate::api::document::TitanCertificationLevel> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::api::document::TitanCertificationLevel>::sse_decode(
+                deserializer,
+            ));
+        } else {
+            return None;
+        }
+    }
+}
+
 impl SseDecode for Option<crate::api::text_ops::TitanMatch> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         if (<bool>::sse_decode(deserializer)) {
             return Some(<crate::api::text_ops::TitanMatch>::sse_decode(deserializer));
+        } else {
+            return None;
+        }
+    }
+}
+
+impl SseDecode for Option<crate::api::document::TitanOfficeFormat> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::api::document::TitanOfficeFormat>::sse_decode(
+                deserializer,
+            ));
         } else {
             return None;
         }
@@ -6655,11 +7663,50 @@ impl SseDecode for Option<crate::api::pdf_canvas::TitanPdfDocumentDecorationKind
     }
 }
 
+impl SseDecode for Option<crate::api::pdf_canvas::TitanPdfFontProgram> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::api::pdf_canvas::TitanPdfFontProgram>::sse_decode(
+                deserializer,
+            ));
+        } else {
+            return None;
+        }
+    }
+}
+
 impl SseDecode for Option<crate::api::pdf_canvas::TitanPdfLinkTarget> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         if (<bool>::sse_decode(deserializer)) {
             return Some(<crate::api::pdf_canvas::TitanPdfLinkTarget>::sse_decode(
+                deserializer,
+            ));
+        } else {
+            return None;
+        }
+    }
+}
+
+impl SseDecode for Option<crate::api::pdf_canvas::TitanPdfTextAlignment> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::api::pdf_canvas::TitanPdfTextAlignment>::sse_decode(
+                deserializer,
+            ));
+        } else {
+            return None;
+        }
+    }
+}
+
+impl SseDecode for Option<crate::api::pdf_canvas::TitanPdfTextLayout> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::api::pdf_canvas::TitanPdfTextLayout>::sse_decode(
                 deserializer,
             ));
         } else {
@@ -6675,6 +7722,19 @@ impl SseDecode for Option<crate::api::document::TitanRefusal> {
             return Some(<crate::api::document::TitanRefusal>::sse_decode(
                 deserializer,
             ));
+        } else {
+            return None;
+        }
+    }
+}
+
+impl SseDecode for Option<crate::api::document::TitanSignatureAppearance> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(
+                <crate::api::document::TitanSignatureAppearance>::sse_decode(deserializer),
+            );
         } else {
             return None;
         }
@@ -6699,6 +7759,17 @@ impl SseDecode for Option<u32> {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         if (<bool>::sse_decode(deserializer)) {
             return Some(<u32>::sse_decode(deserializer));
+        } else {
+            return None;
+        }
+    }
+}
+
+impl SseDecode for Option<u64> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<u64>::sse_decode(deserializer));
         } else {
             return None;
         }
@@ -6740,6 +7811,41 @@ impl SseDecode for crate::api::text_ops::TitanCase {
             3 => crate::api::text_ops::TitanCase::Sentence,
             4 => crate::api::text_ops::TitanCase::Toggle,
             _ => unreachable!("Invalid variant for TitanCase: {}", inner),
+        };
+    }
+}
+
+impl SseDecode for crate::api::document::TitanCertificate {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_subject = <String>::sse_decode(deserializer);
+        let mut var_issuer = <String>::sse_decode(deserializer);
+        let mut var_serial = <String>::sse_decode(deserializer);
+        let mut var_notBefore = <String>::sse_decode(deserializer);
+        let mut var_notAfter = <String>::sse_decode(deserializer);
+        let mut var_selfSigned = <bool>::sse_decode(deserializer);
+        let mut var_fingerprint = <String>::sse_decode(deserializer);
+        return crate::api::document::TitanCertificate {
+            subject: var_subject,
+            issuer: var_issuer,
+            serial: var_serial,
+            not_before: var_notBefore,
+            not_after: var_notAfter,
+            self_signed: var_selfSigned,
+            fingerprint: var_fingerprint,
+        };
+    }
+}
+
+impl SseDecode for crate::api::document::TitanCertificationLevel {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::document::TitanCertificationLevel::NoChangesAllowed,
+            1 => crate::api::document::TitanCertificationLevel::FormFillingAndSignatures,
+            2 => crate::api::document::TitanCertificationLevel::FormFillingSignaturesAndAnnotations,
+            _ => unreachable!("Invalid variant for TitanCertificationLevel: {}", inner),
         };
     }
 }
@@ -6879,6 +7985,19 @@ impl SseDecode for crate::api::text_ops::TitanMatch {
         return crate::api::text_ops::TitanMatch {
             start: var_start,
             end: var_end,
+        };
+    }
+}
+
+impl SseDecode for crate::api::document::TitanOfficeFormat {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::document::TitanOfficeFormat::Word,
+            1 => crate::api::document::TitanOfficeFormat::Excel,
+            2 => crate::api::document::TitanOfficeFormat::PowerPoint,
+            _ => unreachable!("Invalid variant for TitanOfficeFormat: {}", inner),
         };
     }
 }
@@ -7374,6 +8493,21 @@ impl SseDecode for crate::api::pdf_canvas::TitanPdfDocumentEditOutcome {
     }
 }
 
+impl SseDecode for crate::api::document::TitanPdfExportFormat {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::document::TitanPdfExportFormat::Word,
+            1 => crate::api::document::TitanPdfExportFormat::Excel,
+            2 => crate::api::document::TitanPdfExportFormat::PowerPoint,
+            3 => crate::api::document::TitanPdfExportFormat::PlainText,
+            4 => crate::api::document::TitanPdfExportFormat::Markdown,
+            _ => unreachable!("Invalid variant for TitanPdfExportFormat: {}", inner),
+        };
+    }
+}
+
 impl SseDecode for crate::api::document::TitanPdfFlattenReport {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -7403,6 +8537,56 @@ impl SseDecode for crate::api::document::TitanPdfFlattenResult {
         return crate::api::document::TitanPdfFlattenResult {
             bytes: var_bytes,
             report: var_report,
+        };
+    }
+}
+
+impl SseDecode for crate::api::pdf_canvas::TitanPdfFontChoice {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_family = <String>::sse_decode(deserializer);
+        let mut var_source = <crate::api::pdf_canvas::TitanPdfFontSource>::sse_decode(deserializer);
+        let mut var_hasBold = <bool>::sse_decode(deserializer);
+        let mut var_hasItalic = <bool>::sse_decode(deserializer);
+        let mut var_category = <Option<String>>::sse_decode(deserializer);
+        let mut var_needsDownload = <bool>::sse_decode(deserializer);
+        return crate::api::pdf_canvas::TitanPdfFontChoice {
+            family: var_family,
+            source: var_source,
+            has_bold: var_hasBold,
+            has_italic: var_hasItalic,
+            category: var_category,
+            needs_download: var_needsDownload,
+        };
+    }
+}
+
+impl SseDecode for crate::api::pdf_canvas::TitanPdfFontProgram {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_bytes = <Vec<u8>>::sse_decode(deserializer);
+        let mut var_family = <Option<String>>::sse_decode(deserializer);
+        let mut var_weight = <u32>::sse_decode(deserializer);
+        let mut var_italic = <bool>::sse_decode(deserializer);
+        return crate::api::pdf_canvas::TitanPdfFontProgram {
+            bytes: var_bytes,
+            family: var_family,
+            weight: var_weight,
+            italic: var_italic,
+        };
+    }
+}
+
+impl SseDecode for crate::api::pdf_canvas::TitanPdfFontSource {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::pdf_canvas::TitanPdfFontSource::Document,
+            1 => crate::api::pdf_canvas::TitanPdfFontSource::Standard,
+            2 => crate::api::pdf_canvas::TitanPdfFontSource::Registered,
+            3 => crate::api::pdf_canvas::TitanPdfFontSource::Library,
+            _ => unreachable!("Invalid variant for TitanPdfFontSource: {}", inner),
         };
     }
 }
@@ -7647,6 +8831,28 @@ impl SseDecode for crate::api::pdf_canvas::TitanPdfLayerMembership {
     }
 }
 
+impl SseDecode for crate::api::pdf_canvas::TitanPdfLibraryFace {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_id = <String>::sse_decode(deserializer);
+        let mut var_family = <String>::sse_decode(deserializer);
+        let mut var_weight = <u32>::sse_decode(deserializer);
+        let mut var_italic = <bool>::sse_decode(deserializer);
+        let mut var_url = <String>::sse_decode(deserializer);
+        let mut var_sha256 = <String>::sse_decode(deserializer);
+        let mut var_bytes = <u32>::sse_decode(deserializer);
+        return crate::api::pdf_canvas::TitanPdfLibraryFace {
+            id: var_id,
+            family: var_family,
+            weight: var_weight,
+            italic: var_italic,
+            url: var_url,
+            sha256: var_sha256,
+            bytes: var_bytes,
+        };
+    }
+}
+
 impl SseDecode for crate::api::pdf_canvas::TitanPdfLinkTarget {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -7671,6 +8877,74 @@ impl SseDecode for crate::api::pdf_canvas::TitanPdfMarkupKind {
             2 => crate::api::pdf_canvas::TitanPdfMarkupKind::StrikeOut,
             3 => crate::api::pdf_canvas::TitanPdfMarkupKind::Squiggly,
             _ => unreachable!("Invalid variant for TitanPdfMarkupKind: {}", inner),
+        };
+    }
+}
+
+impl SseDecode for crate::api::document::TitanPdfMetadata {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_title = <Option<String>>::sse_decode(deserializer);
+        let mut var_author = <Option<String>>::sse_decode(deserializer);
+        let mut var_subject = <Option<String>>::sse_decode(deserializer);
+        let mut var_keywords = <Option<String>>::sse_decode(deserializer);
+        let mut var_creator = <Option<String>>::sse_decode(deserializer);
+        let mut var_producer = <Option<String>>::sse_decode(deserializer);
+        let mut var_created = <Option<String>>::sse_decode(deserializer);
+        let mut var_modified = <Option<String>>::sse_decode(deserializer);
+        let mut var_trapped = <Option<String>>::sse_decode(deserializer);
+        let mut var_hasXmp = <bool>::sse_decode(deserializer);
+        let mut var_custom =
+            <Vec<crate::api::document::TitanPdfMetadataEntry>>::sse_decode(deserializer);
+        return crate::api::document::TitanPdfMetadata {
+            title: var_title,
+            author: var_author,
+            subject: var_subject,
+            keywords: var_keywords,
+            creator: var_creator,
+            producer: var_producer,
+            created: var_created,
+            modified: var_modified,
+            trapped: var_trapped,
+            has_xmp: var_hasXmp,
+            custom: var_custom,
+        };
+    }
+}
+
+impl SseDecode for crate::api::document::TitanPdfMetadataEdit {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_title = <Option<String>>::sse_decode(deserializer);
+        let mut var_author = <Option<String>>::sse_decode(deserializer);
+        let mut var_subject = <Option<String>>::sse_decode(deserializer);
+        let mut var_keywords = <Option<String>>::sse_decode(deserializer);
+        let mut var_creator = <Option<String>>::sse_decode(deserializer);
+        let mut var_producer = <Option<String>>::sse_decode(deserializer);
+        let mut var_custom =
+            <Vec<crate::api::document::TitanPdfMetadataEntry>>::sse_decode(deserializer);
+        let mut var_touchModified = <bool>::sse_decode(deserializer);
+        return crate::api::document::TitanPdfMetadataEdit {
+            title: var_title,
+            author: var_author,
+            subject: var_subject,
+            keywords: var_keywords,
+            creator: var_creator,
+            producer: var_producer,
+            custom: var_custom,
+            touch_modified: var_touchModified,
+        };
+    }
+}
+
+impl SseDecode for crate::api::document::TitanPdfMetadataEntry {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_key = <String>::sse_decode(deserializer);
+        let mut var_value = <String>::sse_decode(deserializer);
+        return crate::api::document::TitanPdfMetadataEntry {
+            key: var_key,
+            value: var_value,
         };
     }
 }
@@ -8190,6 +9464,9 @@ impl SseDecode for crate::api::pdf_canvas::TitanPdfTextBlock {
         let mut var_pageIndex = <u32>::sse_decode(deserializer);
         let mut var_bounds =
             <crate::api::pdf_canvas::TitanPdfCanvasBounds>::sse_decode(deserializer);
+        let mut var_rotationDegrees = <f64>::sse_decode(deserializer);
+        let mut var_frame =
+            <crate::api::pdf_canvas::TitanPdfCanvasBounds>::sse_decode(deserializer);
         let mut var_text = <String>::sse_decode(deserializer);
         let mut var_elementIds = <Vec<u32>>::sse_decode(deserializer);
         let mut var_lines =
@@ -8207,11 +9484,18 @@ impl SseDecode for crate::api::pdf_canvas::TitanPdfTextBlock {
         let mut var_italic = <bool>::sse_decode(deserializer);
         let mut var_serif = <bool>::sse_decode(deserializer);
         let mut var_monospace = <bool>::sse_decode(deserializer);
+        let mut var_fontKey = <Option<String>>::sse_decode(deserializer);
+        let mut var_fontFamily = <Option<String>>::sse_decode(deserializer);
+        let mut var_fontWeight = <u32>::sse_decode(deserializer);
+        let mut var_spans =
+            <Vec<crate::api::pdf_canvas::TitanPdfTextSpan>>::sse_decode(deserializer);
         let mut var_refusal = <Option<String>>::sse_decode(deserializer);
         return crate::api::pdf_canvas::TitanPdfTextBlock {
             id: var_id,
             page_index: var_pageIndex,
             bounds: var_bounds,
+            rotation_degrees: var_rotationDegrees,
+            frame: var_frame,
             text: var_text,
             element_ids: var_elementIds,
             lines: var_lines,
@@ -8226,6 +9510,10 @@ impl SseDecode for crate::api::pdf_canvas::TitanPdfTextBlock {
             italic: var_italic,
             serif: var_serif,
             monospace: var_monospace,
+            font_key: var_fontKey,
+            font_family: var_fontFamily,
+            font_weight: var_fontWeight,
+            spans: var_spans,
             refusal: var_refusal,
         };
     }
@@ -8244,6 +9532,111 @@ impl SseDecode for crate::api::pdf_canvas::TitanPdfTextBlockLine {
             baseline: var_baseline,
             element_ids: var_elementIds,
             text: var_text,
+        };
+    }
+}
+
+impl SseDecode for crate::api::pdf_canvas::TitanPdfTextFormat {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_start = <u32>::sse_decode(deserializer);
+        let mut var_end = <u32>::sse_decode(deserializer);
+        let mut var_bold = <Option<bool>>::sse_decode(deserializer);
+        let mut var_italic = <Option<bool>>::sse_decode(deserializer);
+        let mut var_underline = <Option<bool>>::sse_decode(deserializer);
+        let mut var_strikethrough = <Option<bool>>::sse_decode(deserializer);
+        let mut var_fontFamily = <Option<String>>::sse_decode(deserializer);
+        let mut var_fontSize = <Option<f64>>::sse_decode(deserializer);
+        let mut var_color =
+            <Option<crate::api::pdf_canvas::TitanPdfCanvasColor>>::sse_decode(deserializer);
+        let mut var_letterSpacing = <Option<f64>>::sse_decode(deserializer);
+        let mut var_horizontalScale = <Option<f64>>::sse_decode(deserializer);
+        let mut var_rise = <Option<f64>>::sse_decode(deserializer);
+        let mut var_opacity = <Option<f64>>::sse_decode(deserializer);
+        let mut var_outlineWidth = <Option<f64>>::sse_decode(deserializer);
+        let mut var_outlineColor =
+            <Option<crate::api::pdf_canvas::TitanPdfCanvasColor>>::sse_decode(deserializer);
+        return crate::api::pdf_canvas::TitanPdfTextFormat {
+            start: var_start,
+            end: var_end,
+            bold: var_bold,
+            italic: var_italic,
+            underline: var_underline,
+            strikethrough: var_strikethrough,
+            font_family: var_fontFamily,
+            font_size: var_fontSize,
+            color: var_color,
+            letter_spacing: var_letterSpacing,
+            horizontal_scale: var_horizontalScale,
+            rise: var_rise,
+            opacity: var_opacity,
+            outline_width: var_outlineWidth,
+            outline_color: var_outlineColor,
+        };
+    }
+}
+
+impl SseDecode for crate::api::pdf_canvas::TitanPdfTextLayout {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_alignment =
+            <Option<crate::api::pdf_canvas::TitanPdfTextAlignment>>::sse_decode(deserializer);
+        let mut var_lineHeight = <Option<f64>>::sse_decode(deserializer);
+        let mut var_firstLineIndent = <Option<f64>>::sse_decode(deserializer);
+        return crate::api::pdf_canvas::TitanPdfTextLayout {
+            alignment: var_alignment,
+            line_height: var_lineHeight,
+            first_line_indent: var_firstLineIndent,
+        };
+    }
+}
+
+impl SseDecode for crate::api::pdf_canvas::TitanPdfTextSpan {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_start = <u32>::sse_decode(deserializer);
+        let mut var_end = <u32>::sse_decode(deserializer);
+        let mut var_fontKey = <Option<String>>::sse_decode(deserializer);
+        let mut var_fontFamily = <Option<String>>::sse_decode(deserializer);
+        let mut var_fontWeight = <u32>::sse_decode(deserializer);
+        let mut var_italic = <bool>::sse_decode(deserializer);
+        let mut var_serif = <bool>::sse_decode(deserializer);
+        let mut var_monospace = <bool>::sse_decode(deserializer);
+        let mut var_fontSize = <f64>::sse_decode(deserializer);
+        let mut var_color =
+            <Option<crate::api::pdf_canvas::TitanPdfCanvasColor>>::sse_decode(deserializer);
+        let mut var_letterSpacing = <f64>::sse_decode(deserializer);
+        let mut var_wordSpacing = <f64>::sse_decode(deserializer);
+        let mut var_horizontalScale = <f64>::sse_decode(deserializer);
+        let mut var_rise = <f64>::sse_decode(deserializer);
+        let mut var_underline = <bool>::sse_decode(deserializer);
+        let mut var_strikethrough = <bool>::sse_decode(deserializer);
+        let mut var_filled = <bool>::sse_decode(deserializer);
+        let mut var_outlineColor =
+            <Option<crate::api::pdf_canvas::TitanPdfCanvasColor>>::sse_decode(deserializer);
+        let mut var_outlineWidth = <f64>::sse_decode(deserializer);
+        let mut var_opacity = <f64>::sse_decode(deserializer);
+        return crate::api::pdf_canvas::TitanPdfTextSpan {
+            start: var_start,
+            end: var_end,
+            font_key: var_fontKey,
+            font_family: var_fontFamily,
+            font_weight: var_fontWeight,
+            italic: var_italic,
+            serif: var_serif,
+            monospace: var_monospace,
+            font_size: var_fontSize,
+            color: var_color,
+            letter_spacing: var_letterSpacing,
+            word_spacing: var_wordSpacing,
+            horizontal_scale: var_horizontalScale,
+            rise: var_rise,
+            underline: var_underline,
+            strikethrough: var_strikethrough,
+            filled: var_filled,
+            outline_color: var_outlineColor,
+            outline_width: var_outlineWidth,
+            opacity: var_opacity,
         };
     }
 }
@@ -8334,6 +9727,122 @@ impl SseDecode for crate::api::text_ops::TitanSearchQuery {
             regex: var_regex,
             case_sensitive: var_caseSensitive,
             whole_word: var_wholeWord,
+        };
+    }
+}
+
+impl SseDecode for crate::api::document::TitanSignatureAppearance {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_pageIndex = <u32>::sse_decode(deserializer);
+        let mut var_left = <f64>::sse_decode(deserializer);
+        let mut var_top = <f64>::sse_decode(deserializer);
+        let mut var_width = <f64>::sse_decode(deserializer);
+        let mut var_height = <f64>::sse_decode(deserializer);
+        let mut var_text = <Option<String>>::sse_decode(deserializer);
+        return crate::api::document::TitanSignatureAppearance {
+            page_index: var_pageIndex,
+            left: var_left,
+            top: var_top,
+            width: var_width,
+            height: var_height,
+            text: var_text,
+        };
+    }
+}
+
+impl SseDecode for crate::api::document::TitanSignatureCheck {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_fieldName = <Option<String>>::sse_decode(deserializer);
+        let mut var_name = <Option<String>>::sse_decode(deserializer);
+        let mut var_reason = <Option<String>>::sse_decode(deserializer);
+        let mut var_location = <Option<String>>::sse_decode(deserializer);
+        let mut var_contactInfo = <Option<String>>::sse_decode(deserializer);
+        let mut var_claimedTime = <Option<String>>::sse_decode(deserializer);
+        let mut var_signedTime = <Option<String>>::sse_decode(deserializer);
+        let mut var_chain = <Vec<crate::api::document::TitanCertificate>>::sse_decode(deserializer);
+        let mut var_digestMatches = <bool>::sse_decode(deserializer);
+        let mut var_signatureValid = <bool>::sse_decode(deserializer);
+        let mut var_coversWholeDocument = <bool>::sse_decode(deserializer);
+        let mut var_pageIndex = <Option<u32>>::sse_decode(deserializer);
+        let mut var_certification =
+            <Option<crate::api::document::TitanCertificationLevel>>::sse_decode(deserializer);
+        let mut var_problem = <Option<String>>::sse_decode(deserializer);
+        let mut var_summary = <String>::sse_decode(deserializer);
+        return crate::api::document::TitanSignatureCheck {
+            field_name: var_fieldName,
+            name: var_name,
+            reason: var_reason,
+            location: var_location,
+            contact_info: var_contactInfo,
+            claimed_time: var_claimedTime,
+            signed_time: var_signedTime,
+            chain: var_chain,
+            digest_matches: var_digestMatches,
+            signature_valid: var_signatureValid,
+            covers_whole_document: var_coversWholeDocument,
+            page_index: var_pageIndex,
+            certification: var_certification,
+            problem: var_problem,
+            summary: var_summary,
+        };
+    }
+}
+
+impl SseDecode for crate::api::document::TitanSignatureOptions {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_reason = <Option<String>>::sse_decode(deserializer);
+        let mut var_location = <Option<String>>::sse_decode(deserializer);
+        let mut var_contactInfo = <Option<String>>::sse_decode(deserializer);
+        let mut var_name = <Option<String>>::sse_decode(deserializer);
+        let mut var_signingTime = <Option<u64>>::sse_decode(deserializer);
+        let mut var_fieldName = <Option<String>>::sse_decode(deserializer);
+        let mut var_appearance =
+            <Option<crate::api::document::TitanSignatureAppearance>>::sse_decode(deserializer);
+        let mut var_certification =
+            <Option<crate::api::document::TitanCertificationLevel>>::sse_decode(deserializer);
+        return crate::api::document::TitanSignatureOptions {
+            reason: var_reason,
+            location: var_location,
+            contact_info: var_contactInfo,
+            name: var_name,
+            signing_time: var_signingTime,
+            field_name: var_fieldName,
+            appearance: var_appearance,
+            certification: var_certification,
+        };
+    }
+}
+
+impl SseDecode for crate::api::document::TitanSigningIdentity {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_pkcs12 = <Vec<u8>>::sse_decode(deserializer);
+        let mut var_certificate =
+            <crate::api::document::TitanCertificate>::sse_decode(deserializer);
+        return crate::api::document::TitanSigningIdentity {
+            pkcs12: var_pkcs12,
+            certificate: var_certificate,
+        };
+    }
+}
+
+impl SseDecode for crate::api::document::TitanSigningSubject {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_commonName = <String>::sse_decode(deserializer);
+        let mut var_organization = <Option<String>>::sse_decode(deserializer);
+        let mut var_organizationalUnit = <Option<String>>::sse_decode(deserializer);
+        let mut var_country = <Option<String>>::sse_decode(deserializer);
+        let mut var_email = <Option<String>>::sse_decode(deserializer);
+        return crate::api::document::TitanSigningSubject {
+            common_name: var_commonName,
+            organization: var_organization,
+            organizational_unit: var_organizationalUnit,
+            country: var_country,
+            email: var_email,
         };
     }
 }
@@ -8461,84 +9970,165 @@ fn pde_ffi_dispatcher_primary_impl(
             wire__crate__api__document__duplicate_pdf_page_impl(port, ptr, rust_vec_len, data_len)
         }
         53 => wire__crate__api__document__encode_document_impl(port, ptr, rust_vec_len, data_len),
-        54 => wire__crate__api__document__extract_pdf_pages_impl(port, ptr, rust_vec_len, data_len),
-        58 => {
+        54 => {
+            wire__crate__api__document__export_pdf_document_impl(port, ptr, rust_vec_len, data_len)
+        }
+        55 => wire__crate__api__document__extract_pdf_pages_impl(port, ptr, rust_vec_len, data_len),
+        59 => {
             wire__crate__api__document__flatten_pdf_document_impl(port, ptr, rust_vec_len, data_len)
         }
-        63 => wire__crate__api__document__images_to_pdf_document_impl(
+        62 => wire__crate__api__document__generate_pdf_signing_identity_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        64 => wire__crate__api__document__import_pdf_pages_impl(port, ptr, rust_vec_len, data_len),
-        66 => wire__crate__api__simple__init_app_impl(port, ptr, rust_vec_len, data_len),
-        74 => wire__crate__api__document__mark_saved_impl(port, ptr, rust_vec_len, data_len),
-        75 => {
+        65 => wire__crate__api__document__images_to_pdf_document_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        66 => wire__crate__api__document__import_pdf_pages_impl(port, ptr, rust_vec_len, data_len),
+        68 => wire__crate__api__simple__init_app_impl(port, ptr, rust_vec_len, data_len),
+        77 => wire__crate__api__document__mark_saved_impl(port, ptr, rust_vec_len, data_len),
+        78 => {
             wire__crate__api__document__merge_pdf_documents_impl(port, ptr, rust_vec_len, data_len)
         }
-        80 => wire__crate__api__document__open_document_impl(port, ptr, rust_vec_len, data_len),
-        82 => wire__crate__api__document__optimize_pdf_document_impl(
+        84 => wire__crate__api__document__office_to_pdf_document_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        90 => wire__crate__api__pdf_canvas__pdf_canvas_image_preview_impl(
+        85 => wire__crate__api__document__open_document_impl(port, ptr, rust_vec_len, data_len),
+        87 => wire__crate__api__document__optimize_pdf_document_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        100 => wire__crate__api__pdf_canvas__pdf_pages_to_images_impl(
+        96 => wire__crate__api__pdf_canvas__pdf_canvas_image_preview_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        101 => {
+        101 => wire__crate__api__document__pdf_document_metadata_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        110 => wire__crate__api__pdf_canvas__pdf_pages_to_images_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        111 => {
+            wire__crate__api__pdf_canvas__pdf_pages_to_jpeg_impl(port, ptr, rust_vec_len, data_len)
+        }
+        112 => {
             wire__crate__api__document__pdf_security_info_impl(port, ptr, rust_vec_len, data_len)
         }
-        102 => {
+        113 => {
             wire__crate__api__document__pdf_signature_info_impl(port, ptr, rust_vec_len, data_len)
         }
-        106 => {
+        117 => wire__crate__api__document__read_pdf_signing_identity_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        118 => {
             wire__crate__api__document__redact_pdf_document_impl(port, ptr, rust_vec_len, data_len)
         }
-        111 => {
+        123 => {
             wire__crate__api__pdf_canvas__register_pdf_font_impl(port, ptr, rust_vec_len, data_len)
         }
-        115 => {
+        127 => {
             wire__crate__api__pdf_canvas__render_pdf_page_impl(port, ptr, rust_vec_len, data_len)
         }
-        116 => wire__crate__api__pdf_canvas__render_pdf_page_png_impl(
+        128 => wire__crate__api__pdf_canvas__render_pdf_page_jpeg_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        117 => wire__crate__api__pdf_canvas__render_pdf_page_region_impl(
+        129 => wire__crate__api__pdf_canvas__render_pdf_page_png_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        121 => wire__crate__api__text_ops__replace_all_impl(port, ptr, rust_vec_len, data_len),
-        122 => wire__crate__api__pdf_canvas__replace_pdf_canvas_image_impl(
+        130 => wire__crate__api__pdf_canvas__render_pdf_page_region_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        152 => wire__crate__api__pdf_canvas__set_pdf_page_background_image_impl(
+        131 => wire__crate__api__pdf_canvas__render_pdf_page_with_password_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        154 => wire__crate__api__document__set_pdf_security_impl(port, ptr, rust_vec_len, data_len),
-        158 => wire__crate__api__document__split_pdf_pages_impl(port, ptr, rust_vec_len, data_len),
-        161 => wire__crate__api__pdf_canvas__titan_pdf_header_footer_row_default_impl(
+        135 => wire__crate__api__text_ops__replace_all_impl(port, ptr, rust_vec_len, data_len),
+        136 => wire__crate__api__pdf_canvas__replace_pdf_canvas_image_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        160 => wire__crate__api__document__set_pdf_document_metadata_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        169 => wire__crate__api__pdf_canvas__set_pdf_page_background_image_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        171 => wire__crate__api__document__set_pdf_security_impl(port, ptr, rust_vec_len, data_len),
+        173 => {
+            wire__crate__api__document__sign_pdf_document_impl(port, ptr, rust_vec_len, data_len)
+        }
+        176 => wire__crate__api__document__split_pdf_pages_impl(port, ptr, rust_vec_len, data_len),
+        179 => wire__crate__api__pdf_canvas__titan_pdf_header_footer_row_default_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        180 => wire__crate__api__document__titan_pdf_metadata_default_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        181 => wire__crate__api__document__titan_pdf_metadata_edit_default_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        182 => wire__crate__api__document__titan_signature_options_default_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        183 => wire__crate__api__document__titan_signing_subject_default_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        193 => wire__crate__api__document__verify_pdf_document_signatures_impl(
             port,
             ptr,
             rust_vec_len,
@@ -8673,229 +10263,251 @@ fn pde_ffi_dispatcher_sync_impl(
             rust_vec_len,
             data_len,
         ),
-        55 => wire__crate__api__text_ops__find_all_impl(ptr, rust_vec_len, data_len),
-        56 => wire__crate__api__text_ops__find_next_impl(ptr, rust_vec_len, data_len),
-        57 => wire__crate__api__text_ops__find_prev_impl(ptr, rust_vec_len, data_len),
-        59 => wire__crate__api__pdf_canvas__flatten_pdf_form_impl(ptr, rust_vec_len, data_len),
-        60 => wire__crate__api__document__full_text_impl(ptr, rust_vec_len, data_len),
-        61 => wire__crate__api__simple__greet_impl(ptr, rust_vec_len, data_len),
-        62 => wire__crate__api__pdf_canvas__group_pdf_canvas_elements_impl(
+        56 => wire__crate__api__text_ops__find_all_impl(ptr, rust_vec_len, data_len),
+        57 => wire__crate__api__text_ops__find_next_impl(ptr, rust_vec_len, data_len),
+        58 => wire__crate__api__text_ops__find_prev_impl(ptr, rust_vec_len, data_len),
+        60 => wire__crate__api__pdf_canvas__flatten_pdf_form_impl(ptr, rust_vec_len, data_len),
+        61 => wire__crate__api__document__full_text_impl(ptr, rust_vec_len, data_len),
+        63 => wire__crate__api__simple__greet_impl(ptr, rust_vec_len, data_len),
+        64 => wire__crate__api__pdf_canvas__group_pdf_canvas_elements_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        65 => wire__crate__api__text_ops__indent_lines_impl(ptr, rust_vec_len, data_len),
-        67 => wire__crate__api__document__insert_text_impl(ptr, rust_vec_len, data_len),
-        68 => wire__crate__api__text_ops__join_lines_impl(ptr, rust_vec_len, data_len),
-        69 => wire__crate__api__text_ops__line_bounds_impl(ptr, rust_vec_len, data_len),
-        70 => wire__crate__api__text_ops__line_count_impl(ptr, rust_vec_len, data_len),
-        71 => wire__crate__api__text_ops__line_of_offset_impl(ptr, rust_vec_len, data_len),
-        72 => wire__crate__api__text_ops__line_text_impl(ptr, rust_vec_len, data_len),
-        73 => wire__crate__api__text_ops__lines_text_impl(ptr, rust_vec_len, data_len),
-        76 => wire__crate__api__text_ops__move_lines_impl(ptr, rust_vec_len, data_len),
-        77 => wire__crate__api__pdf_canvas__move_pdf_canvas_text_block_impl(
+        67 => wire__crate__api__text_ops__indent_lines_impl(ptr, rust_vec_len, data_len),
+        69 => wire__crate__api__document__insert_text_impl(ptr, rust_vec_len, data_len),
+        70 => wire__crate__api__pdf_canvas__install_library_font_impl(ptr, rust_vec_len, data_len),
+        71 => wire__crate__api__text_ops__join_lines_impl(ptr, rust_vec_len, data_len),
+        72 => wire__crate__api__text_ops__line_bounds_impl(ptr, rust_vec_len, data_len),
+        73 => wire__crate__api__text_ops__line_count_impl(ptr, rust_vec_len, data_len),
+        74 => wire__crate__api__text_ops__line_of_offset_impl(ptr, rust_vec_len, data_len),
+        75 => wire__crate__api__text_ops__line_text_impl(ptr, rust_vec_len, data_len),
+        76 => wire__crate__api__text_ops__lines_text_impl(ptr, rust_vec_len, data_len),
+        79 => wire__crate__api__text_ops__move_lines_impl(ptr, rust_vec_len, data_len),
+        80 => wire__crate__api__pdf_canvas__move_pdf_canvas_text_block_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        78 => wire__crate__api__document__new_document_impl(ptr, rust_vec_len, data_len),
-        79 => wire__crate__api__text_ops__normalize_line_endings_impl(ptr, rust_vec_len, data_len),
-        81 => wire__crate__api__document__open_document_count_impl(ptr, rust_vec_len, data_len),
-        83 => wire__crate__api__text_ops__outdent_lines_impl(ptr, rust_vec_len, data_len),
-        84 => wire__crate__api__pdf_canvas__pdf_bookmarks_impl(ptr, rust_vec_len, data_len),
-        85 => wire__crate__api__pdf_canvas__pdf_can_write_text_impl(ptr, rust_vec_len, data_len),
-        86 => wire__crate__api__pdf_canvas__pdf_canvas_count_elements_in_impl(
+        81 => wire__crate__api__document__new_document_impl(ptr, rust_vec_len, data_len),
+        82 => wire__crate__api__text_ops__normalize_line_endings_impl(ptr, rust_vec_len, data_len),
+        83 => wire__crate__api__document__office_document_format_impl(ptr, rust_vec_len, data_len),
+        86 => wire__crate__api__document__open_document_count_impl(ptr, rust_vec_len, data_len),
+        88 => wire__crate__api__text_ops__outdent_lines_impl(ptr, rust_vec_len, data_len),
+        89 => wire__crate__api__pdf_canvas__pdf_bookmarks_impl(ptr, rust_vec_len, data_len),
+        90 => wire__crate__api__pdf_canvas__pdf_can_write_text_impl(ptr, rust_vec_len, data_len),
+        91 => wire__crate__api__pdf_canvas__pdf_canvas_count_elements_in_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        87 => {
+        92 => {
             wire__crate__api__pdf_canvas__pdf_canvas_elements_in_impl(ptr, rust_vec_len, data_len)
         }
-        88 => {
+        93 => wire__crate__api__pdf_canvas__pdf_canvas_fonts_impl(ptr, rust_vec_len, data_len),
+        94 => {
             wire__crate__api__pdf_canvas__pdf_canvas_group_members_impl(ptr, rust_vec_len, data_len)
         }
-        89 => wire__crate__api__pdf_canvas__pdf_canvas_hit_test_impl(ptr, rust_vec_len, data_len),
-        91 => wire__crate__api__pdf_canvas__pdf_canvas_page_impl(ptr, rust_vec_len, data_len),
-        92 => wire__crate__api__pdf_canvas__pdf_canvas_page_count_impl(ptr, rust_vec_len, data_len),
-        93 => {
+        95 => wire__crate__api__pdf_canvas__pdf_canvas_hit_test_impl(ptr, rust_vec_len, data_len),
+        97 => wire__crate__api__pdf_canvas__pdf_canvas_page_impl(ptr, rust_vec_len, data_len),
+        98 => wire__crate__api__pdf_canvas__pdf_canvas_page_count_impl(ptr, rust_vec_len, data_len),
+        99 => {
             wire__crate__api__pdf_canvas__pdf_canvas_text_blocks_impl(ptr, rust_vec_len, data_len)
         }
-        94 => wire__crate__api__pdf_canvas__pdf_form_fields_impl(ptr, rust_vec_len, data_len),
-        95 => wire__crate__api__pdf_canvas__pdf_form_has_xfa_impl(ptr, rust_vec_len, data_len),
-        96 => wire__crate__api__pdf_canvas__pdf_layer_memberships_impl(ptr, rust_vec_len, data_len),
-        97 => wire__crate__api__pdf_canvas__pdf_layers_impl(ptr, rust_vec_len, data_len),
-        98 => {
+        100 => wire__crate__api__pdf_canvas__pdf_document_font_program_impl(
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        102 => wire__crate__api__pdf_canvas__pdf_fonts_wanted_impl(ptr, rust_vec_len, data_len),
+        103 => wire__crate__api__pdf_canvas__pdf_form_fields_impl(ptr, rust_vec_len, data_len),
+        104 => wire__crate__api__pdf_canvas__pdf_form_has_xfa_impl(ptr, rust_vec_len, data_len),
+        105 => {
+            wire__crate__api__pdf_canvas__pdf_layer_memberships_impl(ptr, rust_vec_len, data_len)
+        }
+        106 => wire__crate__api__pdf_canvas__pdf_layers_impl(ptr, rust_vec_len, data_len),
+        107 => {
+            wire__crate__api__pdf_canvas__pdf_library_font_faces_impl(ptr, rust_vec_len, data_len)
+        }
+        108 => {
             wire__crate__api__pdf_canvas__pdf_named_destinations_impl(ptr, rust_vec_len, data_len)
         }
-        99 => wire__crate__api__pdf_canvas__pdf_ocr_plan_impl(ptr, rust_vec_len, data_len),
-        103 => wire__crate__api__pdf_canvas__pdf_structure_nodes_impl(ptr, rust_vec_len, data_len),
-        104 => {
+        109 => wire__crate__api__pdf_canvas__pdf_ocr_plan_impl(ptr, rust_vec_len, data_len),
+        114 => wire__crate__api__pdf_canvas__pdf_structure_nodes_impl(ptr, rust_vec_len, data_len),
+        115 => {
             wire__crate__api__pdf_canvas__pdf_structured_content_impl(ptr, rust_vec_len, data_len)
         }
-        105 => {
+        116 => {
             wire__crate__api__pdf_canvas__persist_pdf_ocr_layer_impl(ptr, rust_vec_len, data_len)
         }
-        107 => wire__crate__api__document__redo_impl(ptr, rust_vec_len, data_len),
-        108 => wire__crate__api__pdf_canvas__redo_pdf_canvas_impl(ptr, rust_vec_len, data_len),
-        109 => wire__crate__api__pdf_canvas__redo_pdf_form_impl(ptr, rust_vec_len, data_len),
-        110 => wire__crate__api__pdf_canvas__redo_pdf_structure_impl(ptr, rust_vec_len, data_len),
-        112 => wire__crate__api__pdf_canvas__remove_pdf_document_decorations_impl(
+        119 => wire__crate__api__document__redo_impl(ptr, rust_vec_len, data_len),
+        120 => wire__crate__api__pdf_canvas__redo_pdf_canvas_impl(ptr, rust_vec_len, data_len),
+        121 => wire__crate__api__pdf_canvas__redo_pdf_form_impl(ptr, rust_vec_len, data_len),
+        122 => wire__crate__api__pdf_canvas__redo_pdf_structure_impl(ptr, rust_vec_len, data_len),
+        124 => wire__crate__api__pdf_canvas__remove_pdf_document_decorations_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        113 => wire__crate__api__pdf_canvas__rename_pdf_bookmark_impl(ptr, rust_vec_len, data_len),
-        114 => wire__crate__api__pdf_canvas__rename_pdf_named_destination_impl(
+        125 => wire__crate__api__pdf_canvas__rename_pdf_bookmark_impl(ptr, rust_vec_len, data_len),
+        126 => wire__crate__api__pdf_canvas__rename_pdf_named_destination_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        118 => wire__crate__api__pdf_canvas__reorder_pdf_bookmark_impl(ptr, rust_vec_len, data_len),
-        119 => {
+        132 => wire__crate__api__pdf_canvas__reorder_pdf_bookmark_impl(ptr, rust_vec_len, data_len),
+        133 => {
             wire__crate__api__pdf_canvas__reorder_pdf_canvas_page_impl(ptr, rust_vec_len, data_len)
         }
-        120 => wire__crate__api__pdf_canvas__reorder_pdf_structure_node_impl(
+        134 => wire__crate__api__pdf_canvas__reorder_pdf_structure_node_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        123 => {
+        137 => {
             wire__crate__api__pdf_canvas__replace_pdf_canvas_text_impl(ptr, rust_vec_len, data_len)
         }
-        124 => wire__crate__api__pdf_canvas__replace_pdf_canvas_text_block_impl(
+        138 => wire__crate__api__pdf_canvas__replace_pdf_canvas_text_block_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        125 => wire__crate__api__document__replace_range_impl(ptr, rust_vec_len, data_len),
-        126 => {
+        139 => wire__crate__api__pdf_canvas__replace_pdf_canvas_text_block_formatted_impl(
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        140 => wire__crate__api__document__replace_range_impl(ptr, rust_vec_len, data_len),
+        141 => {
             wire__crate__api__pdf_canvas__resize_pdf_canvas_page_impl(ptr, rust_vec_len, data_len)
         }
-        127 => {
+        142 => {
             wire__crate__api__pdf_canvas__rotate_pdf_canvas_page_impl(ptr, rust_vec_len, data_len)
         }
-        128 => wire__crate__api__pdf_canvas__select_pdf_canvas_elements_impl(
+        143 => wire__crate__api__pdf_canvas__select_pdf_canvas_elements_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        129 => wire__crate__api__text_ops__set_encoding_impl(ptr, rust_vec_len, data_len),
-        130 => {
+        144 => wire__crate__api__text_ops__set_encoding_impl(ptr, rust_vec_len, data_len),
+        145 => {
             wire__crate__api__pdf_canvas__set_pdf_bookmark_open_impl(ptr, rust_vec_len, data_len)
         }
-        131 => {
+        146 => {
             wire__crate__api__pdf_canvas__set_pdf_bookmark_target_impl(ptr, rust_vec_len, data_len)
         }
-        132 => wire__crate__api__pdf_canvas__set_pdf_canvas_annotation_contents_impl(
+        147 => wire__crate__api__pdf_canvas__set_pdf_canvas_annotation_contents_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        133 => wire__crate__api__pdf_canvas__set_pdf_canvas_annotation_style_impl(
+        148 => wire__crate__api__pdf_canvas__set_pdf_canvas_annotation_style_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        134 => wire__crate__api__pdf_canvas__set_pdf_canvas_element_quad_impl(
+        149 => wire__crate__api__pdf_canvas__set_pdf_canvas_element_quad_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        135 => wire__crate__api__pdf_canvas__set_pdf_canvas_elements_locked_impl(
+        150 => wire__crate__api__pdf_canvas__set_pdf_canvas_elements_locked_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        136 => wire__crate__api__pdf_canvas__set_pdf_canvas_image_crop_and_mask_impl(
+        151 => wire__crate__api__pdf_canvas__set_pdf_canvas_image_crop_and_mask_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        137 => wire__crate__api__pdf_canvas__set_pdf_canvas_image_style_impl(
+        152 => wire__crate__api__pdf_canvas__set_pdf_canvas_image_style_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        138 => wire__crate__api__pdf_canvas__set_pdf_canvas_link_named_destination_impl(
+        153 => wire__crate__api__pdf_canvas__set_pdf_canvas_link_named_destination_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        139 => {
+        154 => {
             wire__crate__api__pdf_canvas__set_pdf_canvas_link_page_impl(ptr, rust_vec_len, data_len)
         }
-        140 => {
+        155 => {
             wire__crate__api__pdf_canvas__set_pdf_canvas_link_url_impl(ptr, rust_vec_len, data_len)
         }
-        141 => {
+        156 => {
             wire__crate__api__pdf_canvas__set_pdf_canvas_locked_impl(ptr, rust_vec_len, data_len)
         }
-        142 => {
+        157 => {
+            wire__crate__api__document__set_pdf_canvas_metadata_impl(ptr, rust_vec_len, data_len)
+        }
+        158 => {
             wire__crate__api__pdf_canvas__set_pdf_canvas_z_index_impl(ptr, rust_vec_len, data_len)
         }
-        143 => {
+        159 => {
             wire__crate__api__pdf_canvas__set_pdf_content_alt_text_impl(ptr, rust_vec_len, data_len)
         }
-        144 => wire__crate__api__pdf_canvas__set_pdf_form_button_value_impl(
+        161 => wire__crate__api__pdf_canvas__set_pdf_form_button_value_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        145 => wire__crate__api__pdf_canvas__set_pdf_form_checked_impl(ptr, rust_vec_len, data_len),
-        146 => wire__crate__api__pdf_canvas__set_pdf_form_choices_impl(ptr, rust_vec_len, data_len),
-        147 => wire__crate__api__pdf_canvas__set_pdf_form_text_impl(ptr, rust_vec_len, data_len),
-        148 => {
+        162 => wire__crate__api__pdf_canvas__set_pdf_form_checked_impl(ptr, rust_vec_len, data_len),
+        163 => wire__crate__api__pdf_canvas__set_pdf_form_choices_impl(ptr, rust_vec_len, data_len),
+        164 => wire__crate__api__pdf_canvas__set_pdf_form_text_impl(ptr, rust_vec_len, data_len),
+        165 => {
             wire__crate__api__pdf_canvas__set_pdf_layer_membership_impl(ptr, rust_vec_len, data_len)
         }
-        149 => {
+        166 => {
             wire__crate__api__pdf_canvas__set_pdf_layer_visible_impl(ptr, rust_vec_len, data_len)
         }
-        150 => wire__crate__api__pdf_canvas__set_pdf_named_destination_page_impl(
+        167 => wire__crate__api__pdf_canvas__set_pdf_named_destination_page_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        151 => wire__crate__api__pdf_canvas__set_pdf_page_background_color_impl(
+        168 => wire__crate__api__pdf_canvas__set_pdf_page_background_color_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        153 => wire__crate__api__pdf_canvas__set_pdf_page_reading_order_impl(
+        170 => wire__crate__api__pdf_canvas__set_pdf_page_reading_order_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        155 => wire__crate__api__pdf_canvas__set_pdf_structure_node_alt_text_impl(
+        172 => wire__crate__api__pdf_canvas__set_pdf_structure_node_alt_text_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        156 => {
+        174 => {
             wire__crate__api__pdf_canvas__snap_pdf_canvas_elements_impl(ptr, rust_vec_len, data_len)
         }
-        157 => wire__crate__api__text_ops__sort_lines_impl(ptr, rust_vec_len, data_len),
-        159 => wire__crate__api__text_ops__statistics_impl(ptr, rust_vec_len, data_len),
-        160 => wire__crate__api__document__text_range_impl(ptr, rust_vec_len, data_len),
-        162 => wire__crate__api__text_ops__transform_case_range_impl(ptr, rust_vec_len, data_len),
-        163 => wire__crate__api__pdf_canvas__transform_pdf_canvas_element_impl(
+        175 => wire__crate__api__text_ops__sort_lines_impl(ptr, rust_vec_len, data_len),
+        177 => wire__crate__api__text_ops__statistics_impl(ptr, rust_vec_len, data_len),
+        178 => wire__crate__api__document__text_range_impl(ptr, rust_vec_len, data_len),
+        184 => wire__crate__api__text_ops__transform_case_range_impl(ptr, rust_vec_len, data_len),
+        185 => wire__crate__api__pdf_canvas__transform_pdf_canvas_element_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        164 => wire__crate__api__pdf_canvas__transform_pdf_canvas_elements_impl(
+        186 => wire__crate__api__pdf_canvas__transform_pdf_canvas_elements_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        165 => {
+        187 => {
             wire__crate__api__text_ops__trim_trailing_whitespace_impl(ptr, rust_vec_len, data_len)
         }
-        166 => wire__crate__api__document__undo_impl(ptr, rust_vec_len, data_len),
-        167 => wire__crate__api__pdf_canvas__undo_pdf_canvas_impl(ptr, rust_vec_len, data_len),
-        168 => wire__crate__api__pdf_canvas__undo_pdf_form_impl(ptr, rust_vec_len, data_len),
-        169 => wire__crate__api__pdf_canvas__undo_pdf_structure_impl(ptr, rust_vec_len, data_len),
-        170 => wire__crate__api__pdf_canvas__ungroup_pdf_canvas_elements_impl(
+        188 => wire__crate__api__document__undo_impl(ptr, rust_vec_len, data_len),
+        189 => wire__crate__api__pdf_canvas__undo_pdf_canvas_impl(ptr, rust_vec_len, data_len),
+        190 => wire__crate__api__pdf_canvas__undo_pdf_form_impl(ptr, rust_vec_len, data_len),
+        191 => wire__crate__api__pdf_canvas__undo_pdf_structure_impl(ptr, rust_vec_len, data_len),
+        192 => wire__crate__api__pdf_canvas__ungroup_pdf_canvas_elements_impl(
             ptr,
             rust_vec_len,
             data_len,
@@ -8927,6 +10539,54 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::text_ops::TitanCase>
     for crate::api::text_ops::TitanCase
 {
     fn into_into_dart(self) -> crate::api::text_ops::TitanCase {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::document::TitanCertificate {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.subject.into_into_dart().into_dart(),
+            self.issuer.into_into_dart().into_dart(),
+            self.serial.into_into_dart().into_dart(),
+            self.not_before.into_into_dart().into_dart(),
+            self.not_after.into_into_dart().into_dart(),
+            self.self_signed.into_into_dart().into_dart(),
+            self.fingerprint.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::document::TitanCertificate
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::document::TitanCertificate>
+    for crate::api::document::TitanCertificate
+{
+    fn into_into_dart(self) -> crate::api::document::TitanCertificate {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::document::TitanCertificationLevel {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::NoChangesAllowed => 0.into_dart(),
+            Self::FormFillingAndSignatures => 1.into_dart(),
+            Self::FormFillingSignaturesAndAnnotations => 2.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::document::TitanCertificationLevel
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::document::TitanCertificationLevel>
+    for crate::api::document::TitanCertificationLevel
+{
+    fn into_into_dart(self) -> crate::api::document::TitanCertificationLevel {
         self
     }
 }
@@ -9134,6 +10794,28 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::text_ops::TitanMatch>
     for crate::api::text_ops::TitanMatch
 {
     fn into_into_dart(self) -> crate::api::text_ops::TitanMatch {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::document::TitanOfficeFormat {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::Word => 0.into_dart(),
+            Self::Excel => 1.into_dart(),
+            Self::PowerPoint => 2.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::document::TitanOfficeFormat
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::document::TitanOfficeFormat>
+    for crate::api::document::TitanOfficeFormat
+{
+    fn into_into_dart(self) -> crate::api::document::TitanOfficeFormat {
         self
     }
 }
@@ -9730,6 +11412,30 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::pdf_canvas::TitanPdfDocumentE
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::document::TitanPdfExportFormat {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::Word => 0.into_dart(),
+            Self::Excel => 1.into_dart(),
+            Self::PowerPoint => 2.into_dart(),
+            Self::PlainText => 3.into_dart(),
+            Self::Markdown => 4.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::document::TitanPdfExportFormat
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::document::TitanPdfExportFormat>
+    for crate::api::document::TitanPdfExportFormat
+{
+    fn into_into_dart(self) -> crate::api::document::TitanPdfExportFormat {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::document::TitanPdfFlattenReport {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -9774,6 +11480,77 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::document::TitanPdfFlattenResu
     for crate::api::document::TitanPdfFlattenResult
 {
     fn into_into_dart(self) -> crate::api::document::TitanPdfFlattenResult {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::pdf_canvas::TitanPdfFontChoice {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.family.into_into_dart().into_dart(),
+            self.source.into_into_dart().into_dart(),
+            self.has_bold.into_into_dart().into_dart(),
+            self.has_italic.into_into_dart().into_dart(),
+            self.category.into_into_dart().into_dart(),
+            self.needs_download.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::pdf_canvas::TitanPdfFontChoice
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::pdf_canvas::TitanPdfFontChoice>
+    for crate::api::pdf_canvas::TitanPdfFontChoice
+{
+    fn into_into_dart(self) -> crate::api::pdf_canvas::TitanPdfFontChoice {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::pdf_canvas::TitanPdfFontProgram {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.bytes.into_into_dart().into_dart(),
+            self.family.into_into_dart().into_dart(),
+            self.weight.into_into_dart().into_dart(),
+            self.italic.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::pdf_canvas::TitanPdfFontProgram
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::pdf_canvas::TitanPdfFontProgram>
+    for crate::api::pdf_canvas::TitanPdfFontProgram
+{
+    fn into_into_dart(self) -> crate::api::pdf_canvas::TitanPdfFontProgram {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::pdf_canvas::TitanPdfFontSource {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::Document => 0.into_dart(),
+            Self::Standard => 1.into_dart(),
+            Self::Registered => 2.into_dart(),
+            Self::Library => 3.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::pdf_canvas::TitanPdfFontSource
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::pdf_canvas::TitanPdfFontSource>
+    for crate::api::pdf_canvas::TitanPdfFontSource
+{
+    fn into_into_dart(self) -> crate::api::pdf_canvas::TitanPdfFontSource {
         self
     }
 }
@@ -10108,6 +11885,32 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::pdf_canvas::TitanPdfLayerMemb
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::pdf_canvas::TitanPdfLibraryFace {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.id.into_into_dart().into_dart(),
+            self.family.into_into_dart().into_dart(),
+            self.weight.into_into_dart().into_dart(),
+            self.italic.into_into_dart().into_dart(),
+            self.url.into_into_dart().into_dart(),
+            self.sha256.into_into_dart().into_dart(),
+            self.bytes.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::pdf_canvas::TitanPdfLibraryFace
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::pdf_canvas::TitanPdfLibraryFace>
+    for crate::api::pdf_canvas::TitanPdfLibraryFace
+{
+    fn into_into_dart(self) -> crate::api::pdf_canvas::TitanPdfLibraryFace {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::pdf_canvas::TitanPdfLinkTarget {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -10149,6 +11952,84 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::pdf_canvas::TitanPdfMarkupKin
     for crate::api::pdf_canvas::TitanPdfMarkupKind
 {
     fn into_into_dart(self) -> crate::api::pdf_canvas::TitanPdfMarkupKind {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::document::TitanPdfMetadata {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.title.into_into_dart().into_dart(),
+            self.author.into_into_dart().into_dart(),
+            self.subject.into_into_dart().into_dart(),
+            self.keywords.into_into_dart().into_dart(),
+            self.creator.into_into_dart().into_dart(),
+            self.producer.into_into_dart().into_dart(),
+            self.created.into_into_dart().into_dart(),
+            self.modified.into_into_dart().into_dart(),
+            self.trapped.into_into_dart().into_dart(),
+            self.has_xmp.into_into_dart().into_dart(),
+            self.custom.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::document::TitanPdfMetadata
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::document::TitanPdfMetadata>
+    for crate::api::document::TitanPdfMetadata
+{
+    fn into_into_dart(self) -> crate::api::document::TitanPdfMetadata {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::document::TitanPdfMetadataEdit {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.title.into_into_dart().into_dart(),
+            self.author.into_into_dart().into_dart(),
+            self.subject.into_into_dart().into_dart(),
+            self.keywords.into_into_dart().into_dart(),
+            self.creator.into_into_dart().into_dart(),
+            self.producer.into_into_dart().into_dart(),
+            self.custom.into_into_dart().into_dart(),
+            self.touch_modified.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::document::TitanPdfMetadataEdit
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::document::TitanPdfMetadataEdit>
+    for crate::api::document::TitanPdfMetadataEdit
+{
+    fn into_into_dart(self) -> crate::api::document::TitanPdfMetadataEdit {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::document::TitanPdfMetadataEntry {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.key.into_into_dart().into_dart(),
+            self.value.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::document::TitanPdfMetadataEntry
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::document::TitanPdfMetadataEntry>
+    for crate::api::document::TitanPdfMetadataEntry
+{
+    fn into_into_dart(self) -> crate::api::document::TitanPdfMetadataEntry {
         self
     }
 }
@@ -10822,6 +12703,8 @@ impl flutter_rust_bridge::IntoDart for crate::api::pdf_canvas::TitanPdfTextBlock
             self.id.into_into_dart().into_dart(),
             self.page_index.into_into_dart().into_dart(),
             self.bounds.into_into_dart().into_dart(),
+            self.rotation_degrees.into_into_dart().into_dart(),
+            self.frame.into_into_dart().into_dart(),
             self.text.into_into_dart().into_dart(),
             self.element_ids.into_into_dart().into_dart(),
             self.lines.into_into_dart().into_dart(),
@@ -10836,6 +12719,10 @@ impl flutter_rust_bridge::IntoDart for crate::api::pdf_canvas::TitanPdfTextBlock
             self.italic.into_into_dart().into_dart(),
             self.serif.into_into_dart().into_dart(),
             self.monospace.into_into_dart().into_dart(),
+            self.font_key.into_into_dart().into_dart(),
+            self.font_family.into_into_dart().into_dart(),
+            self.font_weight.into_into_dart().into_dart(),
+            self.spans.into_into_dart().into_dart(),
             self.refusal.into_into_dart().into_dart(),
         ]
         .into_dart()
@@ -10872,6 +12759,101 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::pdf_canvas::TitanPdfTextBlock
     for crate::api::pdf_canvas::TitanPdfTextBlockLine
 {
     fn into_into_dart(self) -> crate::api::pdf_canvas::TitanPdfTextBlockLine {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::pdf_canvas::TitanPdfTextFormat {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.start.into_into_dart().into_dart(),
+            self.end.into_into_dart().into_dart(),
+            self.bold.into_into_dart().into_dart(),
+            self.italic.into_into_dart().into_dart(),
+            self.underline.into_into_dart().into_dart(),
+            self.strikethrough.into_into_dart().into_dart(),
+            self.font_family.into_into_dart().into_dart(),
+            self.font_size.into_into_dart().into_dart(),
+            self.color.into_into_dart().into_dart(),
+            self.letter_spacing.into_into_dart().into_dart(),
+            self.horizontal_scale.into_into_dart().into_dart(),
+            self.rise.into_into_dart().into_dart(),
+            self.opacity.into_into_dart().into_dart(),
+            self.outline_width.into_into_dart().into_dart(),
+            self.outline_color.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::pdf_canvas::TitanPdfTextFormat
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::pdf_canvas::TitanPdfTextFormat>
+    for crate::api::pdf_canvas::TitanPdfTextFormat
+{
+    fn into_into_dart(self) -> crate::api::pdf_canvas::TitanPdfTextFormat {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::pdf_canvas::TitanPdfTextLayout {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.alignment.into_into_dart().into_dart(),
+            self.line_height.into_into_dart().into_dart(),
+            self.first_line_indent.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::pdf_canvas::TitanPdfTextLayout
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::pdf_canvas::TitanPdfTextLayout>
+    for crate::api::pdf_canvas::TitanPdfTextLayout
+{
+    fn into_into_dart(self) -> crate::api::pdf_canvas::TitanPdfTextLayout {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::pdf_canvas::TitanPdfTextSpan {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.start.into_into_dart().into_dart(),
+            self.end.into_into_dart().into_dart(),
+            self.font_key.into_into_dart().into_dart(),
+            self.font_family.into_into_dart().into_dart(),
+            self.font_weight.into_into_dart().into_dart(),
+            self.italic.into_into_dart().into_dart(),
+            self.serif.into_into_dart().into_dart(),
+            self.monospace.into_into_dart().into_dart(),
+            self.font_size.into_into_dart().into_dart(),
+            self.color.into_into_dart().into_dart(),
+            self.letter_spacing.into_into_dart().into_dart(),
+            self.word_spacing.into_into_dart().into_dart(),
+            self.horizontal_scale.into_into_dart().into_dart(),
+            self.rise.into_into_dart().into_dart(),
+            self.underline.into_into_dart().into_dart(),
+            self.strikethrough.into_into_dart().into_dart(),
+            self.filled.into_into_dart().into_dart(),
+            self.outline_color.into_into_dart().into_dart(),
+            self.outline_width.into_into_dart().into_dart(),
+            self.opacity.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::pdf_canvas::TitanPdfTextSpan
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::pdf_canvas::TitanPdfTextSpan>
+    for crate::api::pdf_canvas::TitanPdfTextSpan
+{
+    fn into_into_dart(self) -> crate::api::pdf_canvas::TitanPdfTextSpan {
         self
     }
 }
@@ -10996,6 +12978,137 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::text_ops::TitanSearchQuery>
     for crate::api::text_ops::TitanSearchQuery
 {
     fn into_into_dart(self) -> crate::api::text_ops::TitanSearchQuery {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::document::TitanSignatureAppearance {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.page_index.into_into_dart().into_dart(),
+            self.left.into_into_dart().into_dart(),
+            self.top.into_into_dart().into_dart(),
+            self.width.into_into_dart().into_dart(),
+            self.height.into_into_dart().into_dart(),
+            self.text.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::document::TitanSignatureAppearance
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::document::TitanSignatureAppearance>
+    for crate::api::document::TitanSignatureAppearance
+{
+    fn into_into_dart(self) -> crate::api::document::TitanSignatureAppearance {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::document::TitanSignatureCheck {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.field_name.into_into_dart().into_dart(),
+            self.name.into_into_dart().into_dart(),
+            self.reason.into_into_dart().into_dart(),
+            self.location.into_into_dart().into_dart(),
+            self.contact_info.into_into_dart().into_dart(),
+            self.claimed_time.into_into_dart().into_dart(),
+            self.signed_time.into_into_dart().into_dart(),
+            self.chain.into_into_dart().into_dart(),
+            self.digest_matches.into_into_dart().into_dart(),
+            self.signature_valid.into_into_dart().into_dart(),
+            self.covers_whole_document.into_into_dart().into_dart(),
+            self.page_index.into_into_dart().into_dart(),
+            self.certification.into_into_dart().into_dart(),
+            self.problem.into_into_dart().into_dart(),
+            self.summary.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::document::TitanSignatureCheck
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::document::TitanSignatureCheck>
+    for crate::api::document::TitanSignatureCheck
+{
+    fn into_into_dart(self) -> crate::api::document::TitanSignatureCheck {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::document::TitanSignatureOptions {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.reason.into_into_dart().into_dart(),
+            self.location.into_into_dart().into_dart(),
+            self.contact_info.into_into_dart().into_dart(),
+            self.name.into_into_dart().into_dart(),
+            self.signing_time.into_into_dart().into_dart(),
+            self.field_name.into_into_dart().into_dart(),
+            self.appearance.into_into_dart().into_dart(),
+            self.certification.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::document::TitanSignatureOptions
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::document::TitanSignatureOptions>
+    for crate::api::document::TitanSignatureOptions
+{
+    fn into_into_dart(self) -> crate::api::document::TitanSignatureOptions {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::document::TitanSigningIdentity {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.pkcs12.into_into_dart().into_dart(),
+            self.certificate.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::document::TitanSigningIdentity
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::document::TitanSigningIdentity>
+    for crate::api::document::TitanSigningIdentity
+{
+    fn into_into_dart(self) -> crate::api::document::TitanSigningIdentity {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::document::TitanSigningSubject {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.common_name.into_into_dart().into_dart(),
+            self.organization.into_into_dart().into_dart(),
+            self.organizational_unit.into_into_dart().into_dart(),
+            self.country.into_into_dart().into_dart(),
+            self.email.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::document::TitanSigningSubject
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::document::TitanSigningSubject>
+    for crate::api::document::TitanSigningSubject
+{
+    fn into_into_dart(self) -> crate::api::document::TitanSigningSubject {
         self
     }
 }
@@ -11158,6 +13271,16 @@ impl SseEncode for Vec<u8> {
     }
 }
 
+impl SseEncode for Vec<crate::api::document::TitanCertificate> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::document::TitanCertificate>::sse_encode(item, serializer);
+        }
+    }
+}
+
 impl SseEncode for Vec<crate::api::text_ops::TitanMatch> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -11204,6 +13327,16 @@ impl SseEncode for Vec<crate::api::pdf_canvas::TitanPdfCanvasPoint> {
         <i32>::sse_encode(self.len() as _, serializer);
         for item in self {
             <crate::api::pdf_canvas::TitanPdfCanvasPoint>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::api::pdf_canvas::TitanPdfFontChoice> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::pdf_canvas::TitanPdfFontChoice>::sse_encode(item, serializer);
         }
     }
 }
@@ -11264,6 +13397,26 @@ impl SseEncode for Vec<crate::api::pdf_canvas::TitanPdfLayerMembership> {
         <i32>::sse_encode(self.len() as _, serializer);
         for item in self {
             <crate::api::pdf_canvas::TitanPdfLayerMembership>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::api::pdf_canvas::TitanPdfLibraryFace> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::pdf_canvas::TitanPdfLibraryFace>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::api::document::TitanPdfMetadataEntry> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::document::TitanPdfMetadataEntry>::sse_encode(item, serializer);
         }
     }
 }
@@ -11378,12 +13531,42 @@ impl SseEncode for Vec<crate::api::pdf_canvas::TitanPdfTextBlockLine> {
     }
 }
 
+impl SseEncode for Vec<crate::api::pdf_canvas::TitanPdfTextFormat> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::pdf_canvas::TitanPdfTextFormat>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::api::pdf_canvas::TitanPdfTextSpan> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::pdf_canvas::TitanPdfTextSpan>::sse_encode(item, serializer);
+        }
+    }
+}
+
 impl SseEncode for Vec<crate::api::document::TitanRefusal> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <i32>::sse_encode(self.len() as _, serializer);
         for item in self {
             <crate::api::document::TitanRefusal>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::api::document::TitanSignatureCheck> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::document::TitanSignatureCheck>::sse_encode(item, serializer);
         }
     }
 }
@@ -11398,6 +13581,16 @@ impl SseEncode for Option<String> {
     }
 }
 
+impl SseEncode for Option<bool> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <bool>::sse_encode(value, serializer);
+        }
+    }
+}
+
 impl SseEncode for Option<f64> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -11408,12 +13601,32 @@ impl SseEncode for Option<f64> {
     }
 }
 
+impl SseEncode for Option<crate::api::document::TitanCertificationLevel> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::document::TitanCertificationLevel>::sse_encode(value, serializer);
+        }
+    }
+}
+
 impl SseEncode for Option<crate::api::text_ops::TitanMatch> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <bool>::sse_encode(self.is_some(), serializer);
         if let Some(value) = self {
             <crate::api::text_ops::TitanMatch>::sse_encode(value, serializer);
+        }
+    }
+}
+
+impl SseEncode for Option<crate::api::document::TitanOfficeFormat> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::document::TitanOfficeFormat>::sse_encode(value, serializer);
         }
     }
 }
@@ -11518,6 +13731,16 @@ impl SseEncode for Option<crate::api::pdf_canvas::TitanPdfDocumentDecorationKind
     }
 }
 
+impl SseEncode for Option<crate::api::pdf_canvas::TitanPdfFontProgram> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::pdf_canvas::TitanPdfFontProgram>::sse_encode(value, serializer);
+        }
+    }
+}
+
 impl SseEncode for Option<crate::api::pdf_canvas::TitanPdfLinkTarget> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -11528,12 +13751,42 @@ impl SseEncode for Option<crate::api::pdf_canvas::TitanPdfLinkTarget> {
     }
 }
 
+impl SseEncode for Option<crate::api::pdf_canvas::TitanPdfTextAlignment> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::pdf_canvas::TitanPdfTextAlignment>::sse_encode(value, serializer);
+        }
+    }
+}
+
+impl SseEncode for Option<crate::api::pdf_canvas::TitanPdfTextLayout> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::pdf_canvas::TitanPdfTextLayout>::sse_encode(value, serializer);
+        }
+    }
+}
+
 impl SseEncode for Option<crate::api::document::TitanRefusal> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <bool>::sse_encode(self.is_some(), serializer);
         if let Some(value) = self {
             <crate::api::document::TitanRefusal>::sse_encode(value, serializer);
+        }
+    }
+}
+
+impl SseEncode for Option<crate::api::document::TitanSignatureAppearance> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::document::TitanSignatureAppearance>::sse_encode(value, serializer);
         }
     }
 }
@@ -11554,6 +13807,16 @@ impl SseEncode for Option<u32> {
         <bool>::sse_encode(self.is_some(), serializer);
         if let Some(value) = self {
             <u32>::sse_encode(value, serializer);
+        }
+    }
+}
+
+impl SseEncode for Option<u64> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <u64>::sse_encode(value, serializer);
         }
     }
 }
@@ -11594,6 +13857,29 @@ impl SseEncode for crate::api::text_ops::TitanCase {
             },
             serializer,
         );
+    }
+}
+
+impl SseEncode for crate::api::document::TitanCertificate {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.subject, serializer);
+        <String>::sse_encode(self.issuer, serializer);
+        <String>::sse_encode(self.serial, serializer);
+        <String>::sse_encode(self.not_before, serializer);
+        <String>::sse_encode(self.not_after, serializer);
+        <bool>::sse_encode(self.self_signed, serializer);
+        <String>::sse_encode(self.fingerprint, serializer);
+    }
+}
+
+impl SseEncode for crate::api::document::TitanCertificationLevel {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(match self {crate::api::document::TitanCertificationLevel::NoChangesAllowed => { 0 }
+crate::api::document::TitanCertificationLevel::FormFillingAndSignatures => { 1 }
+crate::api::document::TitanCertificationLevel::FormFillingSignaturesAndAnnotations => { 2 }
+ _ => { unimplemented!(""); }}, serializer);
     }
 }
 
@@ -11708,6 +13994,23 @@ impl SseEncode for crate::api::text_ops::TitanMatch {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <u32>::sse_encode(self.start, serializer);
         <u32>::sse_encode(self.end, serializer);
+    }
+}
+
+impl SseEncode for crate::api::document::TitanOfficeFormat {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::document::TitanOfficeFormat::Word => 0,
+                crate::api::document::TitanOfficeFormat::Excel => 1,
+                crate::api::document::TitanOfficeFormat::PowerPoint => 2,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
     }
 }
 
@@ -12118,6 +14421,25 @@ impl SseEncode for crate::api::pdf_canvas::TitanPdfDocumentEditOutcome {
     }
 }
 
+impl SseEncode for crate::api::document::TitanPdfExportFormat {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::document::TitanPdfExportFormat::Word => 0,
+                crate::api::document::TitanPdfExportFormat::Excel => 1,
+                crate::api::document::TitanPdfExportFormat::PowerPoint => 2,
+                crate::api::document::TitanPdfExportFormat::PlainText => 3,
+                crate::api::document::TitanPdfExportFormat::Markdown => 4,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
+    }
+}
+
 impl SseEncode for crate::api::document::TitanPdfFlattenReport {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -12135,6 +14457,46 @@ impl SseEncode for crate::api::document::TitanPdfFlattenResult {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <Vec<u8>>::sse_encode(self.bytes, serializer);
         <crate::api::document::TitanPdfFlattenReport>::sse_encode(self.report, serializer);
+    }
+}
+
+impl SseEncode for crate::api::pdf_canvas::TitanPdfFontChoice {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.family, serializer);
+        <crate::api::pdf_canvas::TitanPdfFontSource>::sse_encode(self.source, serializer);
+        <bool>::sse_encode(self.has_bold, serializer);
+        <bool>::sse_encode(self.has_italic, serializer);
+        <Option<String>>::sse_encode(self.category, serializer);
+        <bool>::sse_encode(self.needs_download, serializer);
+    }
+}
+
+impl SseEncode for crate::api::pdf_canvas::TitanPdfFontProgram {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Vec<u8>>::sse_encode(self.bytes, serializer);
+        <Option<String>>::sse_encode(self.family, serializer);
+        <u32>::sse_encode(self.weight, serializer);
+        <bool>::sse_encode(self.italic, serializer);
+    }
+}
+
+impl SseEncode for crate::api::pdf_canvas::TitanPdfFontSource {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::pdf_canvas::TitanPdfFontSource::Document => 0,
+                crate::api::pdf_canvas::TitanPdfFontSource::Standard => 1,
+                crate::api::pdf_canvas::TitanPdfFontSource::Registered => 2,
+                crate::api::pdf_canvas::TitanPdfFontSource::Library => 3,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
     }
 }
 
@@ -12302,6 +14664,19 @@ impl SseEncode for crate::api::pdf_canvas::TitanPdfLayerMembership {
     }
 }
 
+impl SseEncode for crate::api::pdf_canvas::TitanPdfLibraryFace {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.id, serializer);
+        <String>::sse_encode(self.family, serializer);
+        <u32>::sse_encode(self.weight, serializer);
+        <bool>::sse_encode(self.italic, serializer);
+        <String>::sse_encode(self.url, serializer);
+        <String>::sse_encode(self.sha256, serializer);
+        <u32>::sse_encode(self.bytes, serializer);
+    }
+}
+
 impl SseEncode for crate::api::pdf_canvas::TitanPdfLinkTarget {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -12326,6 +14701,45 @@ impl SseEncode for crate::api::pdf_canvas::TitanPdfMarkupKind {
             },
             serializer,
         );
+    }
+}
+
+impl SseEncode for crate::api::document::TitanPdfMetadata {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Option<String>>::sse_encode(self.title, serializer);
+        <Option<String>>::sse_encode(self.author, serializer);
+        <Option<String>>::sse_encode(self.subject, serializer);
+        <Option<String>>::sse_encode(self.keywords, serializer);
+        <Option<String>>::sse_encode(self.creator, serializer);
+        <Option<String>>::sse_encode(self.producer, serializer);
+        <Option<String>>::sse_encode(self.created, serializer);
+        <Option<String>>::sse_encode(self.modified, serializer);
+        <Option<String>>::sse_encode(self.trapped, serializer);
+        <bool>::sse_encode(self.has_xmp, serializer);
+        <Vec<crate::api::document::TitanPdfMetadataEntry>>::sse_encode(self.custom, serializer);
+    }
+}
+
+impl SseEncode for crate::api::document::TitanPdfMetadataEdit {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Option<String>>::sse_encode(self.title, serializer);
+        <Option<String>>::sse_encode(self.author, serializer);
+        <Option<String>>::sse_encode(self.subject, serializer);
+        <Option<String>>::sse_encode(self.keywords, serializer);
+        <Option<String>>::sse_encode(self.creator, serializer);
+        <Option<String>>::sse_encode(self.producer, serializer);
+        <Vec<crate::api::document::TitanPdfMetadataEntry>>::sse_encode(self.custom, serializer);
+        <bool>::sse_encode(self.touch_modified, serializer);
+    }
+}
+
+impl SseEncode for crate::api::document::TitanPdfMetadataEntry {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.key, serializer);
+        <String>::sse_encode(self.value, serializer);
     }
 }
 
@@ -12681,6 +15095,8 @@ impl SseEncode for crate::api::pdf_canvas::TitanPdfTextBlock {
         <u32>::sse_encode(self.id, serializer);
         <u32>::sse_encode(self.page_index, serializer);
         <crate::api::pdf_canvas::TitanPdfCanvasBounds>::sse_encode(self.bounds, serializer);
+        <f64>::sse_encode(self.rotation_degrees, serializer);
+        <crate::api::pdf_canvas::TitanPdfCanvasBounds>::sse_encode(self.frame, serializer);
         <String>::sse_encode(self.text, serializer);
         <Vec<u32>>::sse_encode(self.element_ids, serializer);
         <Vec<crate::api::pdf_canvas::TitanPdfTextBlockLine>>::sse_encode(self.lines, serializer);
@@ -12695,6 +15111,10 @@ impl SseEncode for crate::api::pdf_canvas::TitanPdfTextBlock {
         <bool>::sse_encode(self.italic, serializer);
         <bool>::sse_encode(self.serif, serializer);
         <bool>::sse_encode(self.monospace, serializer);
+        <Option<String>>::sse_encode(self.font_key, serializer);
+        <Option<String>>::sse_encode(self.font_family, serializer);
+        <u32>::sse_encode(self.font_weight, serializer);
+        <Vec<crate::api::pdf_canvas::TitanPdfTextSpan>>::sse_encode(self.spans, serializer);
         <Option<String>>::sse_encode(self.refusal, serializer);
     }
 }
@@ -12706,6 +15126,71 @@ impl SseEncode for crate::api::pdf_canvas::TitanPdfTextBlockLine {
         <f64>::sse_encode(self.baseline, serializer);
         <Vec<u32>>::sse_encode(self.element_ids, serializer);
         <String>::sse_encode(self.text, serializer);
+    }
+}
+
+impl SseEncode for crate::api::pdf_canvas::TitanPdfTextFormat {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <u32>::sse_encode(self.start, serializer);
+        <u32>::sse_encode(self.end, serializer);
+        <Option<bool>>::sse_encode(self.bold, serializer);
+        <Option<bool>>::sse_encode(self.italic, serializer);
+        <Option<bool>>::sse_encode(self.underline, serializer);
+        <Option<bool>>::sse_encode(self.strikethrough, serializer);
+        <Option<String>>::sse_encode(self.font_family, serializer);
+        <Option<f64>>::sse_encode(self.font_size, serializer);
+        <Option<crate::api::pdf_canvas::TitanPdfCanvasColor>>::sse_encode(self.color, serializer);
+        <Option<f64>>::sse_encode(self.letter_spacing, serializer);
+        <Option<f64>>::sse_encode(self.horizontal_scale, serializer);
+        <Option<f64>>::sse_encode(self.rise, serializer);
+        <Option<f64>>::sse_encode(self.opacity, serializer);
+        <Option<f64>>::sse_encode(self.outline_width, serializer);
+        <Option<crate::api::pdf_canvas::TitanPdfCanvasColor>>::sse_encode(
+            self.outline_color,
+            serializer,
+        );
+    }
+}
+
+impl SseEncode for crate::api::pdf_canvas::TitanPdfTextLayout {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Option<crate::api::pdf_canvas::TitanPdfTextAlignment>>::sse_encode(
+            self.alignment,
+            serializer,
+        );
+        <Option<f64>>::sse_encode(self.line_height, serializer);
+        <Option<f64>>::sse_encode(self.first_line_indent, serializer);
+    }
+}
+
+impl SseEncode for crate::api::pdf_canvas::TitanPdfTextSpan {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <u32>::sse_encode(self.start, serializer);
+        <u32>::sse_encode(self.end, serializer);
+        <Option<String>>::sse_encode(self.font_key, serializer);
+        <Option<String>>::sse_encode(self.font_family, serializer);
+        <u32>::sse_encode(self.font_weight, serializer);
+        <bool>::sse_encode(self.italic, serializer);
+        <bool>::sse_encode(self.serif, serializer);
+        <bool>::sse_encode(self.monospace, serializer);
+        <f64>::sse_encode(self.font_size, serializer);
+        <Option<crate::api::pdf_canvas::TitanPdfCanvasColor>>::sse_encode(self.color, serializer);
+        <f64>::sse_encode(self.letter_spacing, serializer);
+        <f64>::sse_encode(self.word_spacing, serializer);
+        <f64>::sse_encode(self.horizontal_scale, serializer);
+        <f64>::sse_encode(self.rise, serializer);
+        <bool>::sse_encode(self.underline, serializer);
+        <bool>::sse_encode(self.strikethrough, serializer);
+        <bool>::sse_encode(self.filled, serializer);
+        <Option<crate::api::pdf_canvas::TitanPdfCanvasColor>>::sse_encode(
+            self.outline_color,
+            serializer,
+        );
+        <f64>::sse_encode(self.outline_width, serializer);
+        <f64>::sse_encode(self.opacity, serializer);
     }
 }
 
@@ -12773,6 +15258,81 @@ impl SseEncode for crate::api::text_ops::TitanSearchQuery {
         <bool>::sse_encode(self.regex, serializer);
         <bool>::sse_encode(self.case_sensitive, serializer);
         <bool>::sse_encode(self.whole_word, serializer);
+    }
+}
+
+impl SseEncode for crate::api::document::TitanSignatureAppearance {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <u32>::sse_encode(self.page_index, serializer);
+        <f64>::sse_encode(self.left, serializer);
+        <f64>::sse_encode(self.top, serializer);
+        <f64>::sse_encode(self.width, serializer);
+        <f64>::sse_encode(self.height, serializer);
+        <Option<String>>::sse_encode(self.text, serializer);
+    }
+}
+
+impl SseEncode for crate::api::document::TitanSignatureCheck {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Option<String>>::sse_encode(self.field_name, serializer);
+        <Option<String>>::sse_encode(self.name, serializer);
+        <Option<String>>::sse_encode(self.reason, serializer);
+        <Option<String>>::sse_encode(self.location, serializer);
+        <Option<String>>::sse_encode(self.contact_info, serializer);
+        <Option<String>>::sse_encode(self.claimed_time, serializer);
+        <Option<String>>::sse_encode(self.signed_time, serializer);
+        <Vec<crate::api::document::TitanCertificate>>::sse_encode(self.chain, serializer);
+        <bool>::sse_encode(self.digest_matches, serializer);
+        <bool>::sse_encode(self.signature_valid, serializer);
+        <bool>::sse_encode(self.covers_whole_document, serializer);
+        <Option<u32>>::sse_encode(self.page_index, serializer);
+        <Option<crate::api::document::TitanCertificationLevel>>::sse_encode(
+            self.certification,
+            serializer,
+        );
+        <Option<String>>::sse_encode(self.problem, serializer);
+        <String>::sse_encode(self.summary, serializer);
+    }
+}
+
+impl SseEncode for crate::api::document::TitanSignatureOptions {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Option<String>>::sse_encode(self.reason, serializer);
+        <Option<String>>::sse_encode(self.location, serializer);
+        <Option<String>>::sse_encode(self.contact_info, serializer);
+        <Option<String>>::sse_encode(self.name, serializer);
+        <Option<u64>>::sse_encode(self.signing_time, serializer);
+        <Option<String>>::sse_encode(self.field_name, serializer);
+        <Option<crate::api::document::TitanSignatureAppearance>>::sse_encode(
+            self.appearance,
+            serializer,
+        );
+        <Option<crate::api::document::TitanCertificationLevel>>::sse_encode(
+            self.certification,
+            serializer,
+        );
+    }
+}
+
+impl SseEncode for crate::api::document::TitanSigningIdentity {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Vec<u8>>::sse_encode(self.pkcs12, serializer);
+        <crate::api::document::TitanCertificate>::sse_encode(self.certificate, serializer);
+    }
+}
+
+impl SseEncode for crate::api::document::TitanSigningSubject {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.common_name, serializer);
+        <Option<String>>::sse_encode(self.organization, serializer);
+        <Option<String>>::sse_encode(self.organizational_unit, serializer);
+        <Option<String>>::sse_encode(self.country, serializer);
+        <Option<String>>::sse_encode(self.email, serializer);
     }
 }
 

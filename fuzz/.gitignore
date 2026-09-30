@@ -3,7 +3,7 @@
 #
 #     python3 rust/fuzz/seed.py
 #
-# The exception is `artifacts/` — a crash found by the fuzzer *is* a source,
+# The exception is `artifacts/`: a crash found by the fuzzer *is* a source,
 # and the way it gets kept is `rust/tests/fixtures/fuzz-regressions/`, which is
 # checked in and replayed by `tests/fuzz_regressions.rs` on stable. A file left
 # in `artifacts/` is a finding nobody has landed yet.

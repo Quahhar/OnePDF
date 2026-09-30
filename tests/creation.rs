@@ -8,12 +8,12 @@
 //! # "Blank" is not always the empty string
 //!
 //! A blank DOCX is one empty paragraph, which reads as `""`. A blank PPTX is a
-//! slide with a title *and* a body placeholder, which reads as two empty lines
-//! — `"\n"`. That is not a defect to paper over: the placeholders are what make
+//! slide with a title *and* a body placeholder, which reads as two empty lines:
+//! `"\n"`. That is not a defect to paper over: the placeholders are what make
 //! it a deck PowerPoint will open, and a codec claiming `""` while its own
 //! package says otherwise would diff two paragraphs against one on the first
 //! save and delete a placeholder. So these tests assert against each format's
-//! own blank text, and separately assert that it contains no *characters* —
+//! own blank text, and separately assert that it contains no *characters*,
 //! only paragraph structure.
 
 use one_pdf::codec::FormatId;

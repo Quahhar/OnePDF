@@ -202,14 +202,26 @@ fn flattening_draws_values_removes_widgets_and_keeps_other_annotations() {
 }
 
 #[test]
-fn xfa_is_detected_and_refuses_before_mutation() {
+fn a_hybrid_xfa_form_is_filled_through_its_fields_and_loses_the_stale_xfa_copy() {
+    // The way tax and government forms ship: AcroForm fields, and an XFA copy
+    // of them. Filling the fields and keeping the XFA copy would leave readers
+    // that prefer XFA showing the old answers, so saving drops the copy.
     let original = fixture("titan-xfa.pdf");
     let mut document = Document::open(&original, FormatId::Pdf).expect("open");
     assert!(document.pdf_form_has_xfa().expect("query"));
+    assert_eq!(document.encode().expect("unchanged save"), original, "nothing changes until a field does");
     let id = document.pdf_form_fields().expect("fields")[0].id;
-    let error = document
+    document
         .set_pdf_form_text(id, "new".to_string())
-        .expect_err("AcroForm-only filling would desynchronise XFA");
-    assert!(error.to_string().contains("XFA"), "{error}");
-    assert_eq!(document.encode().expect("unchanged save"), original);
+        .expect("a hybrid form's fields can be filled");
+    let saved = document.encode().expect("save");
+    assert!(saved.starts_with(&original), "an incremental update");
+
+    let reopened = Document::open(&saved, FormatId::Pdf).expect("reopen");
+    assert!(!reopened.pdf_form_has_xfa().expect("query"), "the stale XFA copy is gone");
+    assert_eq!(
+        reopened.pdf_form_fields().expect("fields")[0].value,
+        PdfFormValue::Text("new".to_string()),
+        "the answer is the field's"
+    );
 }

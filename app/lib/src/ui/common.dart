@@ -4,12 +4,13 @@ import '../rust/api/pdf_canvas.dart' as pdf;
 
 /// Small shared pieces. Nothing here knows what a PDF is.
 
-Color toColor(pdf.TitanPdfCanvasColor color, [double opacity = 1]) => Color.fromRGBO(
-  (color.red * 255).round(),
-  (color.green * 255).round(),
-  (color.blue * 255).round(),
-  opacity,
-);
+Color toColor(pdf.TitanPdfCanvasColor color, [double opacity = 1]) =>
+    Color.fromRGBO(
+      (color.red * 255).round(),
+      (color.green * 255).round(),
+      (color.blue * 255).round(),
+      opacity,
+    );
 
 pdf.TitanPdfCanvasColor fromColor(Color color) => pdf.TitanPdfCanvasColor(
   red: (color.r * 255).round() / 255,
@@ -17,6 +18,12 @@ pdf.TitanPdfCanvasColor fromColor(Color color) => pdf.TitanPdfCanvasColor(
   blue: (color.b * 255).round() / 255,
 );
 
+/// The dozen colours the row under the page offers without being asked.
+///
+/// A shortlist, not the whole set: it is one row on a phone. Everything else
+/// is a tap away in [showColorPicker], which is built from the same hues at
+/// every shade rather than from a second hand-written list, so "more colours"
+/// cannot drift out of step with this one.
 const kPalette = <Color>[
   Color(0xFFFFEB3B),
   Color(0xFFFF9800),
@@ -32,6 +39,126 @@ const kPalette = <Color>[
   Color(0xFFFFFFFF),
 ];
 
+/// Every hue the picker offers, each at five shades, plus a row of greys.
+///
+/// Generated from the Material swatches rather than written out: a palette
+/// typed by hand is a palette with gaps in it, and the complaint that started
+/// this was that there were not enough colours to choose from.
+List<List<Color>> colorShelf() => [
+  for (final hue in const <MaterialColor>[
+    Colors.red,
+    Colors.pink,
+    Colors.purple,
+    Colors.deepPurple,
+    Colors.indigo,
+    Colors.blue,
+    Colors.lightBlue,
+    Colors.cyan,
+    Colors.teal,
+    Colors.green,
+    Colors.lightGreen,
+    Colors.lime,
+    Colors.yellow,
+    Colors.amber,
+    Colors.orange,
+    Colors.deepOrange,
+    Colors.brown,
+    Colors.blueGrey,
+  ])
+    [
+      for (final shade in const [100, 300, 500, 700, 900]) hue[shade]!,
+    ],
+  const [
+    Color(0xFFFFFFFF),
+    Color(0xFFE0E0E0),
+    Color(0xFF9E9E9E),
+    Color(0xFF616161),
+    Color(0xFF000000),
+  ],
+];
+
+/// The whole shelf, as one sheet.
+///
+/// Returns the colour chosen, or null when the sheet is dismissed, which
+/// leaves whatever was already chosen alone.
+Future<Color?> showColorPicker(BuildContext context, Color selected) {
+  return showModalBottomSheet<Color>(
+    context: context,
+    showDragHandle: true,
+    builder: (context) {
+      final scheme = Theme.of(context).colorScheme;
+      return SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: Text('Colour'),
+            ),
+            Flexible(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (final row in colorShelf())
+                      Row(
+                        children: [
+                          for (final color in row)
+                            Expanded(
+                              child: Semantics(
+                                label: _colorName(color),
+                                selected:
+                                    color.toARGB32() == selected.toARGB32(),
+                                child: GestureDetector(
+                                  onTap: () => Navigator.pop(context, color),
+                                  child: Container(
+                                    height: 40,
+                                    margin: const EdgeInsets.all(3),
+                                    decoration: BoxDecoration(
+                                      color: color,
+                                      borderRadius: BorderRadius.circular(6),
+                                      border: Border.all(
+                                        color:
+                                            color.toARGB32() ==
+                                                selected.toARGB32()
+                                            ? scheme.primary
+                                            : Theme.of(context).dividerColor,
+                                        width:
+                                            color.toARGB32() ==
+                                                selected.toARGB32()
+                                            ? 3
+                                            : 1,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    },
+  );
+}
+
+/// A colour as a screen reader should say it: the hex, which is the only name
+/// that is true of every colour in the shelf.
+String _colorName(Color color) =>
+    '#${color.toARGB32().toRadixString(16).padLeft(8, "0").substring(2).toUpperCase()}';
+
+/// The colours a mark can be drawn in: the shortlist, then the rest.
+///
+/// A colour chosen from the sheet that is not on the shortlist is shown at the
+/// front of the row, so what is armed is always visible: a selection the row
+/// cannot show is a control that looks like it did nothing.
 class ColorRow extends StatelessWidget {
   const ColorRow({super.key, required this.selected, required this.onChanged});
 
@@ -40,32 +167,73 @@ class ColorRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = <Color>[
+      if (!kPalette.any((color) => color.toARGB32() == selected.toARGB32()))
+        selected,
+      ...kPalette,
+    ];
     return SizedBox(
       height: 44,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
-        itemCount: kPalette.length,
+        // One past the palette: the last entry opens the rest of the shelf.
+        itemCount: palette.length + 1,
         separatorBuilder: (_, _) => const SizedBox(width: 8),
         itemBuilder: (context, index) {
-          final color = kPalette[index];
+          if (index == palette.length) {
+            return _MoreColors(selected: selected, onChanged: onChanged);
+          }
+          final color = palette[index];
           final isSelected = color.toARGB32() == selected.toARGB32();
-          return GestureDetector(
-            onTap: () => onChanged(color),
-            child: Container(
-              width: 36,
-              decoration: BoxDecoration(
-                color: color,
-                shape: BoxShape.circle,
-                border: Border.all(
-                  color: isSelected
-                      ? Theme.of(context).colorScheme.primary
-                      : Theme.of(context).dividerColor,
-                  width: isSelected ? 3 : 1,
+          return Semantics(
+            label: _colorName(color),
+            selected: isSelected,
+            child: GestureDetector(
+              onTap: () => onChanged(color),
+              child: Container(
+                width: 36,
+                decoration: BoxDecoration(
+                  color: color,
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: isSelected
+                        ? Theme.of(context).colorScheme.primary
+                        : Theme.of(context).dividerColor,
+                    width: isSelected ? 3 : 1,
+                  ),
                 ),
               ),
             ),
           );
         },
+      ),
+    );
+  }
+}
+
+class _MoreColors extends StatelessWidget {
+  const _MoreColors({required this.selected, required this.onChanged});
+
+  final Color selected;
+  final ValueChanged<Color> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: 'More colours',
+      child: InkResponse(
+        onTap: () async {
+          final chosen = await showColorPicker(context, selected);
+          if (chosen != null) onChanged(chosen);
+        },
+        child: Container(
+          width: 36,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            border: Border.all(color: Theme.of(context).dividerColor),
+          ),
+          child: const Icon(Icons.palette_outlined, size: 20),
+        ),
       ),
     );
   }
@@ -129,7 +297,7 @@ class EmptyState extends StatelessWidget {
 
 /// Run an engine call, and put whatever it refuses in front of the user.
 ///
-/// The engine refuses rather than approximating — a refusal is information,
+/// The engine refuses rather than approximating: a refusal is information,
 /// not a crash, so it is shown rather than swallowed.
 Future<T?> guard<T>(
   BuildContext context,
@@ -185,6 +353,10 @@ Future<String?> promptText(
   String? hint,
   bool multiline = false,
   TextInputType? keyboardType,
+
+  /// Hide what is typed. For passwords, which must not be left on screen
+  /// where anyone standing behind the phone can read them.
+  bool obscure = false,
 }) {
   final controller = TextEditingController(text: initial);
   return showDialog<String>(
@@ -194,7 +366,8 @@ Future<String?> promptText(
       content: TextField(
         controller: controller,
         autofocus: true,
-        maxLines: multiline ? 5 : 1,
+        maxLines: multiline && !obscure ? 5 : 1,
+        obscureText: obscure,
         keyboardType: keyboardType,
         decoration: InputDecoration(hintText: hint),
       ),

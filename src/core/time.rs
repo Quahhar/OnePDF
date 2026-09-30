@@ -9,6 +9,27 @@
 //! Local time is deliberately absent. Every timestamp Titan writes into a file
 //! is UTC, because a file travels and the zone it was written in does not.
 
+/// Whole seconds since the Unix epoch, or `None` before it.
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+fn unix_seconds_now() -> Option<u64> {
+    Some(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .ok()?
+            .as_secs(),
+    )
+}
+
+/// Whole seconds since the Unix epoch, or `None` before it.
+///
+/// A browser build has no standard-library clock (`SystemTime::now` panics
+/// there), so the page's own `Date` is asked instead.
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+fn unix_seconds_now() -> Option<u64> {
+    let millis = js_sys::Date::now();
+    (millis >= 0.0).then(|| (millis / 1000.0) as u64)
+}
+
 /// A civil date and time in UTC.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Utc {
@@ -27,11 +48,7 @@ impl Utc {
     /// replace it with something invented: a reader cannot tell the difference
     /// between "not recorded" and "recorded as 1970".
     pub fn now() -> Option<Self> {
-        let seconds = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .ok()?
-            .as_secs();
-        Some(Self::from_unix_seconds(seconds))
+        Some(Self::from_unix_seconds(unix_seconds_now()?))
     }
 
     /// Convert a Unix timestamp to its civil date.
@@ -55,7 +72,7 @@ impl Utc {
         // Howard Hinnant's civil-from-days: shift the year to start in March so
         // the leap day falls at the end of the cycle and needs no special case.
         // Saturating: callers bound their input to a real calendar, and a
-        // date this far out is nonsense either way — but nonsense must not be
+        // date this far out is nonsense either way, but nonsense must not be
         // an arithmetic overflow, which aborts a debug build and silently wraps
         // a release one.
         let z = days.saturating_add(719_468);
@@ -114,7 +131,7 @@ impl Utc {
         (days + 4).rem_euclid(7) as u32
     }
 
-    /// `YYYY-MM-DDTHH:MM:SSZ` — what Dart's
+    /// `YYYY-MM-DDTHH:MM:SSZ`: what Dart's
     /// `DateTime.toUtc().toIso8601String()` writes, without the fractional
     /// seconds, and what `DateTime.parse` reads back.
     pub fn iso8601(&self) -> String {
@@ -165,7 +182,7 @@ mod tests {
     #[test]
     fn the_two_conversions_are_inverses() {
         // Across a leap day, a century that is not one, and the far side of the
-        // epoch — the three places an off-by-one hides.
+        // epoch: the three places an off-by-one hides.
         for days in [-25_567i64, -1, 0, 19_782, 47_540, 0x7fff] {
             let date = Utc::from_days(days, 0, 0, 0);
             assert_eq!(

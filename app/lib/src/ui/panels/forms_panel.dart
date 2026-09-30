@@ -171,7 +171,7 @@ class _FormsPanelState extends State<FormsPanel> {
       case pdf.TitanPdfFormFieldKind.unknown:
         return ListTile(
           title: Text(label),
-          subtitle: Text('$subtitle\n${field.value.text ?? "—"}'),
+          subtitle: Text('$subtitle\n${field.value.text ?? "Empty"}'),
           isThreeLine: true,
           trailing: Row(
             mainAxisSize: MainAxisSize.min,

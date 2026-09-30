@@ -4,8 +4,8 @@
 //! editable block with exactly the text it already has, save, reopen, and draw
 //! each page before and after. A faithful rewrite changes nothing a reader can
 //! see, so any difference between `before-pN.png` and `identity-pN.png` is a
-//! defect — a substituted face, a lost colour or weight, a line that moved or
-//! wrapped — and every refusal or regrouping is printed with the block's text.
+//! defect: a substituted face, a lost colour or weight, a line that moved or
+//! wrapped, and every refusal or regrouping is printed with the block's text.
 //!
 //! Usage: `audit <file.pdf> <outdir>`
 

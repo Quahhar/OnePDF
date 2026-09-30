@@ -1,7 +1,7 @@
 //! The page tree, flattened.
 //!
-//! Pages are leaves of a tree of `/Pages` nodes, and four attributes —
-//! `/Resources`, `/MediaBox`, `/CropBox`, `/Rotate` — are **inheritable**: a
+//! Pages are leaves of a tree of `/Pages` nodes, and four attributes ,
+//! `/Resources`, `/MediaBox`, `/CropBox`, `/Rotate`: are **inheritable**: a
 //! page that does not state one takes it from the nearest ancestor that does.
 //! A reader that looks only at the page dictionary finds no resources on most
 //! files produced by LaTeX, and therefore no fonts, and therefore no text.
@@ -16,7 +16,7 @@ use crate::core::error::{CoreError, Result};
 
 /// A rectangle in PDF user space, normalised so `x0 <= x1` and `y0 <= y1`.
 ///
-/// The origin is the **bottom** left and y grows upward — the opposite of every
+/// The origin is the **bottom** left and y grows upward: the opposite of every
 /// screen coordinate system, which is the single most common source of
 /// upside-down PDF rendering.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -279,7 +279,7 @@ fn finish_page(
 
 /// A page's content, with its several streams concatenated.
 ///
-/// `/Contents` may be an array, and the split between its parts is arbitrary —
+/// `/Contents` may be an array, and the split between its parts is arbitrary ,
 /// an operator's operands can even straddle two of them. Joining with a newline
 /// before parsing is what the spec requires and what makes such files work.
 pub fn page_content(document: &PdfDocument, page: &Page) -> Vec<u8> {

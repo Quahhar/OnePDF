@@ -84,7 +84,7 @@ int sortLines({
 );
 
 /// Move lines `[from, to)` by `delta` lines. Out-of-range moves are a no-op
-/// rather than a clamp — doing something other than what was asked is worse
+/// rather than a clamp: doing something other than what was asked is worse
 /// than doing nothing.
 int moveLines({
   required int id,
@@ -149,7 +149,7 @@ int transformCaseRange({
   kind: kind,
 );
 
-/// Rewrite every line terminator. Explicit and undoable — Titan never
+/// Rewrite every line terminator. Explicit and undoable: Titan never
 /// normalises silently on save.
 int normalizeLineEndings({required int id, required TitanLineEnding target}) =>
     RustLib.instance.api.crateApiTextOpsNormalizeLineEndings(
@@ -176,7 +176,7 @@ String linesText({required int id, required int from, required int to}) =>
 String lineText({required int id, required int line}) =>
     RustLib.instance.api.crateApiTextOpsLineText(id: id, line: line);
 
-/// Offsets bounding a line — the basis of go-to-line.
+/// Offsets bounding a line: the basis of go-to-line.
 TitanLineBounds lineBounds({required int id, required int line}) =>
     RustLib.instance.api.crateApiTextOpsLineBounds(id: id, line: line);
 
@@ -213,7 +213,7 @@ class TitanLineBounds {
           end == other.end;
 }
 
-/// A match, as UTF-16 offsets — directly usable as a Dart `TextSelection`.
+/// A match, as UTF-16 offsets: directly usable as a Dart `TextSelection`.
 class TitanMatch {
   final int start;
   final int end;

@@ -16,18 +16,29 @@ crate-type = ["rlib", "cdylib", "staticlib"]
 
 [features]
 default = ["bridge"]
-# The flutter_rust_bridge translation layer in `api`. On by default so it is
-# built and tested; `default-features = false` drops both the module and the
-# dependency, leaving a library with no FFI surface at all.
-bridge = ["dep:flutter_rust_bridge", "dep:serde"]
+# The host-facing translation layer in `api`: plain functions over plain,
+# serde-serialisable values, with no transport attached. The web build
+# (`OnePDFWeb/engine`) carries it over wasm-bindgen. Its `#[frb]` markers come
+# from the macros crate alone, which only annotates and pulls in no runtime.
+api = ["dep:serde", "dep:serde_bytes", "dep:flutter_rust_bridge_macros"]
+# The flutter_rust_bridge transport over `api`, and its generated glue. On by
+# default so it is built and tested; `default-features = false` drops both the
+# module and the dependency, leaving a library with no FFI surface at all.
+bridge = ["api", "dep:flutter_rust_bridge"]
 
 [dependencies]
 # Only `api` carries bridge attributes, and only to mirror types across the
 # boundary. Optional: see the `bridge` feature.
 flutter_rust_bridge = { version = "=2.12.0", optional = true }
+# The attribute half of the bridge, pinned with it: `api` is marked up for the
+# bridge's code generator even when the bridge itself is not compiled.
+flutter_rust_bridge_macros = { version = "=2.12.0", optional = true }
 # The API mirrors derive serde once so a second transport — Tauri IPC, say —
 # can carry exactly the same values instead of maintaining a drifting model.
 serde = { version = "1", features = ["derive"], optional = true }
+# Marks byte buffers as bytes, not sequences of numbers, so a transport carries
+# a document or a rendered page as one block (a `Uint8Array` on the web).
+serde_bytes = { version = "0.11", optional = true }
 # Rope buffer: O(log n) insert/delete at arbitrary offsets, which a String is not.
 ropey = "1.6"
 # Charset detection + decoding. encoding_rs is the same engine Firefox uses.
@@ -68,10 +79,143 @@ stringprep = "0.1.5"
 quick-xml = "0.41"
 unicode-bidi = "0.3.18"
 
+# ---------------------------------------------------------------------------
+# Office documents (`crate::office`)
+# ---------------------------------------------------------------------------
+#
+# Word, Excel and PowerPoint in and out of PDF. The formats themselves are read
+# and written by open-source libraries rather than by code of our own; what
+# `office` owns is the mapping between their models and a PDF page. Every one
+# is pure Rust, for the same reason as the signing stack below: this engine is
+# compiled to `wasm32-unknown-unknown` and to Android, where C will not build.
+# Default features are off throughout, because the defaults of `zip` and
+# `docx-rs` reach for zstd, bzip2 and image codecs this engine does not need.
+#
+# `.docx`: reading a document's paragraphs, tables and pictures, and writing
+# one. `image` is off: pictures are given their size by the caller, which
+# already knows it from the PDF, rather than by decoding them a second time.
+docx-rs = { version = "0.4", default-features = false }
+# `.xlsx`, `.xlsm`, `.xlsb`, `.xls` and `.ods`: every spreadsheet format a
+# person is likely to have, read into one cell model.
+calamine = { version = "0.36", default-features = false }
+# `.xlsx` out: typed cells, number formats, column widths and bold headers.
+rust_xlsxwriter = { version = "0.99", default-features = false }
+# The package layer under all three, and all of PowerPoint: no pure-Rust
+# library reads or writes `.pptx` well enough, so `office::pptx` does its XML
+# itself over this. The same major version the libraries above resolve, so the
+# binary carries one copy; deflate through `flate2`'s zlib-rs, as the PDF
+# reader already does.
+zip = { version = "8", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+# A read-only XML tree, for PowerPoint: a slide's text inherits from its
+# layout, its master and the theme, and following those links is a matter of
+# walking trees, not of a streaming parser's state.
+roxmltree = "0.20"
+
+# ---------------------------------------------------------------------------
+# Cryptographic signatures
+# ---------------------------------------------------------------------------
+#
+# Every crate below is pure Rust with no C or assembly, because the same engine
+# is compiled to `wasm32-unknown-unknown` for the browser and to Android arm64.
+# A signing stack that reached for OpenSSL or ring would build on neither.
+#
+# They are all one generation of the RustCrypto `der` family (0.7), deliberately.
+# The 0.8 generation exists but only as pre-releases, and mixing the two pulls a
+# second copy of `der`, `spki`, `x509-cert`, `sha2` and `cms` into the binary —
+# which on a WebAssembly download is paid for by every visitor.
+
+# CMS/PKCS#7 `SignedData`: the container a PDF signature actually holds.
+cms = "0.2"
+# X.509 certificates: parsing a signer's chain, and building a self-signed one.
+x509-cert = { version = "0.2", features = ["builder"] }
+der = { version = "0.7", features = ["alloc", "derive", "oid"] }
+spki = "0.7"
+const-oid = { version = "0.9", features = ["db"] }
+# RSA is what almost every document-signing certificate in the world uses;
+# P-256 ECDSA is what the rest use.
+rsa = { version = "0.9", features = ["sha2"] }
+p256 = { version = "0.13", features = ["ecdsa"] }
+ecdsa = { version = "0.16", features = ["der"] }
+signature = "2"
+sha2 = "0.10"
+# PKCS#12 (`.p12`/`.pfx`) is how a certificate authority hands over an identity.
+# `kdf` is the PKCS#12 key derivation, which the legacy PBE schemes need and
+# which nothing else provides.
+pkcs12 = { version = "0.1", features = ["kdf"] }
+# PBES2 (AES) for files written this decade, 3DES for the ones that are not.
+pkcs5 = { version = "0.7", features = ["pbes2", "3des"] }
+pkcs8 = { version = "0.10", features = ["alloc", "encryption", "pkcs5"] }
+cbc = "0.1"
+des = "0.8"
+# RC2 is broken and still turns up in `.p12` files written by Windows. Reading
+# one is not endorsing it; refusing it would mean refusing a user's own
+# certificate.
+rc2 = "0.8"
+rc4 = "0.1"
+hmac = "0.12"
+sha1 = { version = "0.10", features = ["oid"] }
+rand_core = { version = "0.6", features = ["getrandom"] }
+
+# In a browser the standard library has no clock — `SystemTime::now` panics on
+# `wasm32-unknown-unknown` — so the wall clock is read from JavaScript's `Date`.
+[target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dependencies]
+js-sys = "0.3"
+# `getrandom` has no default source on this target: without the `js` feature it
+# compiles but fails at run time, so key generation and every random salt would
+# break in the browser only. Named here rather than in the shared table because
+# the feature is meaningless everywhere else.
+getrandom = { version = "0.2", features = ["js"] }
+# The same clock, for Excel files: `Workbook::new` stamps the file's creation
+# time from `SystemTime::now`, which panicked every PDF → Excel conversion in
+# the browser. The feature makes it ask `Date` instead.
+rust_xlsxwriter = { version = "0.99", default-features = false, features = ["wasm"] }
+
 # flutter_rust_bridge's attributes expand under a cfg it sets itself; declaring
 # it here is what stops every one of them warning. Copied from Titan's manifest.
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(frb_expand)'] }
 
+# hayro 0.7.1 with one fix: a tiling pattern whose step is far wider than the
+# page (mPDF writes 99999) made a 17 GB tile and aborted the process. What was
+# changed and when to drop it is in `vendor/hayro/PATCHED.md`. The web build's
+# workspace (`OnePDFWeb/Cargo.toml`) carries the same entry.
+[patch.crates-io]
+hayro = { path = "vendor/hayro" }
+
 [profile.dev]
 debug = 1
+
+# Cryptography compiled without optimisation is not slow, it is unusable:
+# generating one RSA key takes tens of seconds in a debug build and well under
+# a second at `opt-level = 2`, and `num-bigint-dig` is where nearly all of that
+# time goes. The same gap shows up in every signature made and checked.
+#
+# These are dependencies, so optimising them changes nothing about how this
+# crate's own code is compiled, stepped through or symbolised. It makes a debug
+# build of the app able to sign a document in the time a person will wait, and
+# it is the difference between a test suite that runs in seconds and one that
+# runs in minutes.
+[profile.dev.package.num-bigint-dig]
+opt-level = 3
+[profile.dev.package.rsa]
+opt-level = 3
+[profile.dev.package.p256]
+opt-level = 3
+[profile.dev.package.elliptic-curve]
+opt-level = 3
+[profile.dev.package.crypto-bigint]
+opt-level = 3
+[profile.dev.package.sha2]
+opt-level = 3
+[profile.dev.package.sha1]
+opt-level = 3
+[profile.dev.package.des]
+opt-level = 3
+[profile.dev.package.aes]
+opt-level = 3
+[profile.dev.package.pbkdf2]
+opt-level = 3
+[profile.dev.package.hmac]
+opt-level = 3
+[profile.dev.package.digest]
+opt-level = 3

@@ -1,7 +1,7 @@
 //! Plain text (`.txt`, and any file with no richer structure).
 //!
 //! The simplest possible [`Codec`], and the one that proves the contract: the
-//! text is stored exactly as decoded — line endings included, never normalised —
+//! text is stored exactly as decoded: line endings included, never normalised ,
 //! so an untouched open→save reproduces the original bytes.
 
 use super::{Codec, Decoded, FormatId, Residue};

@@ -1,4 +1,4 @@
-//! PDF protection management — roadmap item A2.
+//! PDF protection management: roadmap item A2.
 
 use std::sync::Arc;
 
@@ -184,14 +184,23 @@ fn owner_can_remove_protection_without_losing_the_object_graph() {
 fn invalid_password_combinations_refuse_before_writing() {
     let source = fixture("titan-sample.pdf");
     for options in [
+        // One password cannot also guard restrictions: whoever opens the file
+        // could lift them.
         PdfSecurityOptions {
             user_password: Some("same".to_string()),
             owner_password: Some("same".to_string()),
-            permissions: PdfPermissions::all(),
+            permissions: restricted(),
             allow_signature_invalidation: false,
         },
         PdfSecurityOptions {
             user_password: Some("reader".to_string()),
+            owner_password: None,
+            permissions: restricted(),
+            allow_signature_invalidation: false,
+        },
+        // One password that is empty protects nothing.
+        PdfSecurityOptions {
+            user_password: Some(String::new()),
             owner_password: None,
             permissions: PdfPermissions::all(),
             allow_signature_invalidation: false,
@@ -211,6 +220,41 @@ fn invalid_password_combinations_refuse_before_writing() {
     ] {
         assert!(rewrite_pdf_security(&source, "", options).is_err());
     }
+}
+
+#[test]
+fn one_password_opens_the_file_and_can_take_its_protection_off() {
+    let original = fixture("titan-sample.pdf");
+    let protected = rewrite_pdf_security(
+        &original,
+        "",
+        PdfSecurityOptions {
+            user_password: Some("only-one".to_string()),
+            owner_password: None,
+            permissions: PdfPermissions::all(),
+            allow_signature_invalidation: false,
+        },
+    )
+    .expect("one password, nothing withheld");
+    assert!(PdfDocument::parse(&protected).is_err(), "it needs the password to open");
+    let opened = PdfDocument::parse_with_password(&protected, "only-one").expect("the password opens it");
+    assert_eq!(
+        opened.security_access(),
+        Some((PdfAuthentication::Owner, PdfPermissions::all())),
+        "whoever has the one password has full authority"
+    );
+    let removed = rewrite_pdf_security(
+        &protected,
+        "only-one",
+        PdfSecurityOptions {
+            user_password: None,
+            owner_password: None,
+            permissions: PdfPermissions::all(),
+            allow_signature_invalidation: false,
+        },
+    )
+    .expect("the same password takes the protection off");
+    assert!(!PdfDocument::parse(&removed).expect("opens with no password").is_encrypted());
 }
 
 #[test]
@@ -237,7 +281,22 @@ fn revision_six_passwords_follow_saslprep_normalization() {
     PdfDocument::parse_with_password(&protected, "\u{00c5}-reader")
         .expect("canonical equivalent opens");
 
+    // Where restrictions are set, two roles cannot normalize to one password.
     let error = rewrite_pdf_security(
+        &source,
+        "",
+        PdfSecurityOptions {
+            user_password: Some("\u{212b}".to_string()),
+            owner_password: Some("\u{00c5}".to_string()),
+            permissions: restricted(),
+            allow_signature_invalidation: false,
+        },
+    )
+    .expect_err("roles cannot normalize to one password");
+    assert!(error.to_string().contains("normalize"), "{error}");
+
+    // With nothing withheld they are simply one password, spelled two ways.
+    let one = rewrite_pdf_security(
         &source,
         "",
         PdfSecurityOptions {
@@ -247,8 +306,9 @@ fn revision_six_passwords_follow_saslprep_normalization() {
             allow_signature_invalidation: false,
         },
     )
-    .expect_err("roles cannot normalize to one password");
-    assert!(error.to_string().contains("normalize"), "{error}");
+    .expect("one password, nothing withheld");
+    let opened = PdfDocument::parse_with_password(&one, "\u{00c5}").expect("either spelling opens it");
+    assert_eq!(opened.security_access().map(|(role, _)| role), Some(PdfAuthentication::Owner));
 }
 
 #[test]

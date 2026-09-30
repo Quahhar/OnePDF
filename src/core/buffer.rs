@@ -2,8 +2,8 @@
 //!
 //! # Why offsets are UTF-16 code units
 //!
-//! Dart strings — and therefore every offset Flutter hands us out of a
-//! `TextEditingValue` — are indexed in UTF-16 code units. Rust indexes by byte,
+//! Dart strings, and therefore every offset Flutter hands us out of a
+//! `TextEditingValue`: are indexed in UTF-16 code units. Rust indexes by byte,
 //! and `ropey` by `char` (Unicode scalar). Those three disagree the moment a
 //! document contains an emoji, a CJK character, or anything outside the BMP.
 //!
@@ -108,8 +108,8 @@ impl TextBuffer {
     // -----------------------------------------------------------------------
     // Line addressing
     //
-    // Everything line-oriented — go-to-line, sorting, windowed reads for the
-    // Milestone-2 renderer — routes through these, so the "lines are 0-based,
+    // Everything line-oriented: go-to-line, sorting, windowed reads for the
+    // Milestone-2 renderer: routes through these, so the "lines are 0-based,
     // offsets are UTF-16" convention is stated once.
     // -----------------------------------------------------------------------
 

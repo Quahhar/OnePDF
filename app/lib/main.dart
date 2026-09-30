@@ -19,7 +19,7 @@ Future<void> main() async {
   await Billing.instance.init();
 
   // Ads are not. Starting the ad stack means a consent lookup over the
-  // network, and no part of opening a document depends on the answer — so it
+  // network, and no part of opening a document depends on the answer, so it
   // runs behind the first frame, and the app is usable while it does.
   unawaited(Ads.start());
 

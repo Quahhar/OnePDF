@@ -334,6 +334,7 @@ fn every_kind_of_canvas_edit_leaves_the_text_and_the_pages_agreeing() {
                         None,
                         12.0,
                         0.0,
+                        None,
                     )
                     .expect("add text")
             }),
@@ -699,6 +700,80 @@ fn an_image_can_be_moved_resized_deleted_and_duplicated() {
 }
 
 #[test]
+fn new_text_is_written_in_the_colour_it_was_asked_for() {
+    let original = fixture("titan-sample.pdf");
+    let mut document = Document::open(&original, FormatId::Pdf).expect("open");
+    let red = PdfCanvasColor {
+        red: 0.8,
+        green: 0.1,
+        blue: 0.1,
+    };
+    document
+        .add_pdf_canvas_text(
+            0,
+            PdfCanvasBounds {
+                left: 80.0,
+                top: 320.0,
+                width: 200.0,
+                height: 18.0,
+            },
+            "Overdue".to_string(),
+            None,
+            16.0,
+            0.0,
+            Some(red),
+        )
+        .expect("add text");
+    let reopened =
+        Document::open(&document.encode().expect("save"), FormatId::Pdf).expect("reopen");
+    let block = reopened
+        .pdf_text_blocks(0)
+        .expect("blocks")
+        .into_iter()
+        .find(|block| block.text == "Overdue")
+        .expect("the new paragraph");
+    let color = block.color.expect("a colour");
+    assert!(
+        (color.red - red.red).abs() < 0.02 && color.blue < 0.2,
+        "written in the colour asked for: {color:?}"
+    );
+
+    // Unstated is the PDF default, which is black, never the viewer's idea of
+    // a text colour.
+    let mut plain = Document::open(&original, FormatId::Pdf).expect("open");
+    plain
+        .add_pdf_canvas_text(
+            0,
+            PdfCanvasBounds {
+                left: 80.0,
+                top: 360.0,
+                width: 200.0,
+                height: 18.0,
+            },
+            "Plain".to_string(),
+            None,
+            16.0,
+            0.0,
+            None,
+        )
+        .expect("add text");
+    let reopened = Document::open(&plain.encode().expect("save"), FormatId::Pdf).expect("reopen");
+    let block = reopened
+        .pdf_text_blocks(0)
+        .expect("blocks")
+        .into_iter()
+        .find(|block| block.text == "Plain")
+        .expect("the new paragraph");
+    assert!(
+        block
+            .color
+            .is_none_or(|color| color.red < 0.05 && color.green < 0.05 && color.blue < 0.05),
+        "{:?}",
+        block.color
+    );
+}
+
+#[test]
 fn new_canvas_text_is_written_with_a_page_resource() {
     let original = fixture("titan-sample.pdf");
     let mut document = Document::open(&original, FormatId::Pdf).expect("open");
@@ -715,6 +790,7 @@ fn new_canvas_text_is_written_with_a_page_resource() {
             None,
             16.0,
             0.0,
+            None,
         )
         .expect("add text");
     assert_eq!(
@@ -895,7 +971,7 @@ fn locked_objects_refuse_mutation_until_unlocked() {
 fn form_content_pdf() -> Vec<u8> {
     // A page whose only drawing is one `Do`, and a form that fills a green
     // rectangle inside it. Before K6 the payload held a single opaque Form box
-    // and nothing else — the rectangle was invisible to a canvas.
+    // and nothing else: the rectangle was invisible to a canvas.
     let page_content = b"q 1 0 0 1 100 100 cm /Fm1 Do Q\n".to_vec();
     let form_content = b"0 1 0 rg 10 10 50 40 re f\n".to_vec();
     let objects: Vec<Vec<u8>> = vec![
@@ -949,7 +1025,7 @@ fn form_content_pdf() -> Vec<u8> {
 #[test]
 fn what_a_form_draws_reaches_the_payload_but_stays_locked() {
     // K6. A form used to be one opaque box. Its contents are on the page and a
-    // canvas has to see them — but they cannot be moved on their own, because
+    // canvas has to see them, but they cannot be moved on their own, because
     // a form's placement comes from its matrix and the operation that invokes
     // it. Visible and locked is the only honest combination.
     let canvas = PdfCanvas::from_bytes(&form_content_pdf()).expect("canvas");
@@ -1007,7 +1083,7 @@ fn what_a_form_draws_reaches_the_payload_but_stays_locked() {
 fn nested_clip_pdf() -> Vec<u8> {
     // Two nested clips, then a rectangle far larger than either. The inner
     // clip is 200x200 at (100,100); the outer is 150x150 at (50,50), so the
-    // visible intersection is 100x100 at (100,100) — a payload that reported
+    // visible intersection is 100x100 at (100,100): a payload that reported
     // only the newest clip would claim 200x200.
     let content = b"q 50 50 150 150 re W n\n\
                     q 100 100 200 200 re W n\n\
@@ -1064,9 +1140,9 @@ fn a_clipped_element_reports_the_shape_and_the_true_intersection() {
 fn vector_paint_pdf() -> Vec<u8> {
     // Four paths whose shape and paint are all different, and none of which is
     // its own bounding box:
-    //   * a red 4pt diagonal line — two points, so a payload that kept only the
+    //   * a red 4pt diagonal line: two points, so a payload that kept only the
     //     box would draw a rectangle here
-    //   * a green filled triangle — three points, stroke must stay absent
+    //   * a green filled triangle: three points, stroke must stay absent
     //   * a rectangle painted with `B`, so it is filled *and* stroked
     //   * a rectangle whose fill is set in CMYK, which has to reach RGB
     let content = b"q 1 0 0 RG 4 w 10 700 m 200 750 l S Q\n\
@@ -1361,7 +1437,7 @@ fn writing_an_ocr_layer_twice_is_refused_rather_than_stacked() {
     assert!(error.to_string().contains("already carries"), "{error}");
 
     // After a reopen the page carries a real text layer, so it is no longer
-    // planned for recognition at all — the duplicate cannot even be produced.
+    // planned for recognition at all: the duplicate cannot even be produced.
     let saved = document.encode().expect("save");
     let mut reopened = Document::open(&saved, FormatId::Pdf).expect("reopen");
     let error = reopened
@@ -1372,7 +1448,7 @@ fn writing_an_ocr_layer_twice_is_refused_rather_than_stacked() {
 
 #[test]
 fn recognition_can_be_discarded_and_run_again_with_a_better_result() {
-    // A first pass can be wrong — wrong language, upside-down page, an engine
+    // A first pass can be wrong: wrong language, upside-down page, an engine
     // that has improved since. Re-running has to replace the old words, not
     // add a second copy of them.
     let mut document = Document::open(&fixture("titan-sample.pdf"), FormatId::Pdf).expect("open");
@@ -1502,7 +1578,7 @@ fn text_inside_a_single_use_form_is_editable_and_a_shared_one_is_not() {
     );
     assert!(single.source_operation.is_some());
 
-    // Page 4 draws one form twice, so the same bytes serve both — locked.
+    // Page 4 draws one form twice, so the same bytes serve both: locked.
     let shared: Vec<_> = canvas.pages()[3]
         .elements
         .iter()
@@ -1605,7 +1681,100 @@ fn text_inside_a_single_use_form_can_be_edited_and_saved() {
     );
 }
 
-/// A real 1x1 PNG, CRCs and all — the image validator rejects anything less,
+/// Three pages: a title on the first, and one form, an icon with nothing but
+/// a path in it, drawn once on each of the other two.
+fn shared_icon_pdf() -> Vec<u8> {
+    let stream = |dict: &str, content: &[u8]| {
+        [
+            format!("<< {dict} /Length {} >>\nstream\n", content.len()).into_bytes(),
+            content.to_vec(),
+            b"\nendstream".to_vec(),
+        ]
+        .concat()
+    };
+    let icon_page = b"q 1 0 0 1 100 600 cm /Fm1 Do Q\n";
+    let objects: Vec<Vec<u8>> = vec![
+        b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),
+        b"<< /Type /Pages /Count 3 /Kids [3 0 R 4 0 R 5 0 R] /MediaBox [0 0 612 792] >>".to_vec(),
+        b"<< /Type /Page /Parent 2 0 R /Contents 6 0 R \
+           /Resources << /Font << /F1 8 0 R >> >> >>"
+            .to_vec(),
+        b"<< /Type /Page /Parent 2 0 R /Contents 7 0 R \
+           /Resources << /XObject << /Fm1 9 0 R >> >> >>"
+            .to_vec(),
+        b"<< /Type /Page /Parent 2 0 R /Contents 10 0 R \
+           /Resources << /XObject << /Fm1 9 0 R >> >> >>"
+            .to_vec(),
+        stream("", b"BT /F1 24 Tf 72 700 Td (Mail Report) Tj ET\n"),
+        stream("", icon_page),
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_vec(),
+        stream(
+            "/Type /XObject /Subtype /Form /BBox [0 0 21 21]",
+            b"0.2 0.7 0.6 rg 0 0 21 21 re f\n",
+        ),
+        stream("", icon_page),
+    ];
+
+    let mut out = b"%PDF-1.7\n%\xE2\xE3\xCF\xD3\n".to_vec();
+    let mut offsets = vec![0usize];
+    for (index, object) in objects.iter().enumerate() {
+        offsets.push(out.len());
+        out.extend_from_slice(format!("{} 0 obj\n", index + 1).as_bytes());
+        out.extend_from_slice(object);
+        out.extend_from_slice(b"\nendobj\n");
+    }
+    let xref = out.len();
+    out.extend_from_slice(format!("xref\n0 {}\n", offsets.len()).as_bytes());
+    out.extend_from_slice(b"0000000000 65535 f \n");
+    for offset in offsets.into_iter().skip(1) {
+        out.extend_from_slice(format!("{offset:010} 00000 n \n").as_bytes());
+    }
+    out.extend_from_slice(
+        format!(
+            "trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n",
+            objects.len() + 1
+        )
+        .as_bytes(),
+    );
+    out
+}
+
+#[test]
+fn a_form_drawn_on_several_pages_does_not_stop_an_edit_elsewhere_saving() {
+    // Found on a mail-tester report: retyping its title failed to save with
+    // "object 77 was written twice", 77 being a check-mark icon drawn on three
+    // other pages. Every page drawing a form was being rewritten, form and all,
+    // although nothing on it had changed.
+    let original = shared_icon_pdf();
+    let mut document = Document::open(&original, FormatId::Pdf).expect("open");
+    let title = document
+        .pdf_canvas_page(0)
+        .expect("page")
+        .elements
+        .iter()
+        .find(|element| element.text.as_deref() == Some("Mail Report"))
+        .expect("the title")
+        .id;
+    document
+        .replace_pdf_canvas_text(title, "Mail Reports".to_string())
+        .expect("retype the title");
+    let saved = document.encode().expect("an edit on the first page saves");
+
+    let update = String::from_utf8_lossy(&saved[original.len()..]).into_owned();
+    for untouched in ["4 0 obj", "5 0 obj", "9 0 obj"] {
+        assert!(
+            !update.contains(&format!("\n{untouched}")),
+            "{untouched} did not change but was written again"
+        );
+    }
+    let reopened = PdfCanvas::from_bytes(&saved).expect("reopen");
+    assert!(reopened.pages()[0]
+        .elements
+        .iter()
+        .any(|element| element.text.as_deref() == Some("Mail Reports")));
+}
+
+/// A real 1x1 PNG, CRCs and all: the image validator rejects anything less,
 /// which is the point: it refuses malformed input rather than embedding it.
 fn png_1x1() -> Vec<u8> {
     use std::io::Write;
@@ -1641,7 +1810,7 @@ fn png_1x1() -> Vec<u8> {
 fn adding_an_image_to_a_page_keeps_its_inherited_resources() {
     // Pages 1 and 2 of the sample carry no /Resources of their own: their fonts
     // come from the page tree. Installing an image used to build a *local*
-    // dictionary from nothing, which replaces the inherited one wholesale — the
+    // dictionary from nothing, which replaces the inherited one wholesale: the
     // file stays valid, and every glyph on the page disappears.
     let original = fixture("titan-sample.pdf");
     let before = PdfCanvas::from_bytes(&original).expect("open");
@@ -1682,7 +1851,7 @@ fn a_page_whose_resources_resolve_to_nothing_still_inherits_them() {
     // Page 1 says `/Resources null`; page 2 points at an object that is not in
     // the file. Both resolve to no dictionary, so both must fall back to the
     // page tree's. A syntactic `contains("Resources")` check sees a key and
-    // skips the fallback — then the save writes a local dictionary holding only
+    // skips the fallback, then the save writes a local dictionary holding only
     // the new image, and the page's font is gone.
     //
     // This is asserted on the *resource dictionary*, not on extracted text:
@@ -2409,7 +2578,7 @@ fn align_distribute_and_snap_report_exact_atomic_geometry() {
 #[test]
 fn an_alpha_image_raises_the_declared_pdf_version() {
     // A soft mask is a PDF 1.4 feature. Written into a file that still declares
-    // 1.3, a reader is entitled to ignore it and paint the image opaque — the
+    // 1.3, a reader is entitled to ignore it and paint the image opaque: the
     // transparency is silently lost. An append-only update cannot rewrite the
     // `%PDF-` header, so the catalogue's /Version has to carry the raise.
     let original = fixture("titan-legacy13.pdf");
@@ -2482,7 +2651,7 @@ fn an_opaque_image_leaves_the_version_alone() {
 #[test]
 fn a_refused_canvas_edit_leaves_no_trace() {
     // Text outside WinAnsi with no font registered is refused up front, before
-    // anything is recorded — typing that the canvas accepts and the save later
+    // anything is recorded: typing that the canvas accepts and the save later
     // rejects is the worst of both. Nothing may be left behind either way.
     let original = fixture("titan-sample.pdf");
     let mut document = Document::open(&original, FormatId::Pdf).expect("open");
@@ -2505,6 +2674,7 @@ fn a_refused_canvas_edit_leaves_no_trace() {
                 None,
                 18.0,
                 0.0,
+                None,
             )
             .expect_err("no registered font can draw that text");
         assert!(error.to_string().contains("font"), "{error}");
@@ -2581,7 +2751,7 @@ fn a_page_without_dependent_geometry_can_still_be_resized() {
 #[test]
 fn the_incremental_text_splice_matches_a_full_rebuild() {
     // The buffer is spliced rather than rebuilt after a canvas edit. A wrong
-    // offset there corrupts the document text silently — the edit looks fine
+    // offset there corrupts the document text silently: the edit looks fine
     // and the text is wrong from that point on. Every UTF-16 offset the editor
     // uses comes from this buffer, so it is checked against the canvas after
     // each step, including a non-BMP character where UTF-16 and chars disagree.
@@ -2626,7 +2796,7 @@ fn the_incremental_text_splice_matches_a_full_rebuild() {
 
     // A plain edit, then one whose text is longer, then one outside the BMP.
     document
-        .add_pdf_canvas_text(0, bounds(300.0), "First".to_string(), None, 12.0, 0.0)
+        .add_pdf_canvas_text(0, bounds(300.0), "First".to_string(), None, 12.0, 0.0, None)
         .expect("add");
     expect_consistent(&document, "after adding to page 1");
 
@@ -2638,12 +2808,21 @@ fn the_incremental_text_splice_matches_a_full_rebuild() {
             None,
             12.0,
             0.0,
+            None,
         )
         .expect("add");
     expect_consistent(&document, "after a longer run");
 
     document
-        .add_pdf_canvas_text(1, bounds(360.0), "\u{20BB7}".to_string(), None, 12.0, 0.0)
+        .add_pdf_canvas_text(
+            1,
+            bounds(360.0),
+            "\u{20BB7}".to_string(),
+            None,
+            12.0,
+            0.0,
+            None,
+        )
         .expect("add non-BMP");
     expect_consistent(&document, "after a non-BMP character on page 2");
 
@@ -2657,7 +2836,7 @@ fn the_incremental_text_splice_matches_a_full_rebuild() {
 #[test]
 fn deleting_a_page_a_named_destination_targets_is_refused() {
     // The catalogue holds /Dests aimed at page 2. Removing that page would
-    // leave the destination pointing at an object no longer in the page tree —
+    // leave the destination pointing at an object no longer in the page tree:
     // a link that silently goes nowhere, or worse, somewhere else.
     let original = fixture("titan-dests.pdf");
     let before = PdfCanvas::from_bytes(&original).expect("open");
@@ -2691,7 +2870,7 @@ fn deleting_a_page_with_no_destinations_still_works() {
 #[test]
 fn restructuring_a_page_tree_with_a_direct_child_is_refused() {
     // A page written inline in /Kids has no object number of its own, so the
-    // tree cannot be rebuilt by rearranging references — and anything private
+    // tree cannot be rebuilt by rearranging references, and anything private
     // hanging off that dictionary would be dropped by regenerating it.
     let mut document = Document::open(&fixture("titan-pagetree.pdf"), FormatId::Pdf).expect("open");
     let error = document
@@ -2736,7 +2915,7 @@ fn a_rotated_image_keeps_its_real_corners_not_just_a_bounding_box() {
                 .fold(f64::INFINITY, f64::min);
         assert!(width > 1.0, "the quad collapsed: {quad:?}");
 
-        // At least one edge is off-axis — that is the whole point of keeping it.
+        // At least one edge is off-axis: that is the whole point of keeping it.
         let off_axis = quad.windows(2).any(|edge| {
             (edge[1].x - edge[0].x).abs() > 0.001 && (edge[1].y - edge[0].y).abs() > 0.001
         });
@@ -2745,7 +2924,7 @@ fn a_rotated_image_keeps_its_real_corners_not_just_a_bounding_box() {
 
     // Rotating one *by its bounding box* is still refused: the box does not
     // describe the shape, so there is no honest answer to what the rotated
-    // version of it would be. Moving and resizing are allowed — see
+    // version of it would be. Moving and resizing are allowed: see
     // `a_sheared_image_can_be_moved_and_duplicated`.
     let mut document = Document::open(&fixture("titan-rotated.pdf"), FormatId::Pdf).expect("open");
     let error = document
@@ -2777,7 +2956,7 @@ fn sample_image(canvas: &PdfCanvas) -> PdfCanvasElement {
 }
 
 /// Whether a placement is off-axis, read from the corners rather than from the
-/// canvas's own flag — the corners are what the writer uses.
+/// canvas's own flag: the corners are what the writer uses.
 fn off_axis(element: &PdfCanvasElement) -> bool {
     element.source_quad.as_ref().is_some_and(|quad| {
         let first = (quad[1].x - quad[0].x, quad[1].y - quad[0].y);
@@ -2815,7 +2994,7 @@ fn a_placed_image_is_not_mirrored() {
     // ones negates the vertical scale.
     //
     // Nothing else notices. The bounding box still lands exactly where it was
-    // asked to, the file still reopens, the round trip still agrees — and
+    // asked to, the file still reopens, the round trip still agrees, and
     // every picture Titan places is upside down. That is how this shipped:
     // the whole suite passed on both signs. Only the corner correspondence
     // shows it, so that is what is asserted here.
@@ -2847,7 +3026,7 @@ fn a_placed_image_is_not_mirrored() {
         .expect("the offset copy");
     let after = copy.source_quad.clone().expect("the copy has corners");
 
-    // The copy is the original shifted by the duplication offset — corner for
+    // The copy is the original shifted by the duplication offset: corner for
     // corner. A mirrored placement reverses which corner is which, so this
     // fails on the flip even though the bounding boxes agree.
     for (index, (from, to)) in before.iter().zip(&after).enumerate() {
@@ -2906,7 +3085,7 @@ fn a_sheared_image_can_be_moved_and_duplicated() {
     // A box map is an axis-aligned scale and translation, which commutes with
     // taking a bounding box: it carries the real corners faithfully and their
     // bounding box lands exactly where the drag put it. So moving and resizing
-    // a sheared object needs no refusal — only rotating it does.
+    // a sheared object needs no refusal, only rotating it does.
     let original = fixture("titan-rotated.pdf");
     let sheared = images_on(&PdfCanvas::from_bytes(&original).expect("canvas"), 0)
         .into_iter()
@@ -3010,7 +3189,7 @@ fn an_image_can_be_placed_by_its_corners() {
 #[test]
 fn a_shear_the_bounding_box_cannot_see_still_reaches_the_file() {
     // Two parallelograms can share a bounding box and a leading edge and still
-    // be different shapes — lean the shear the other way. A writer that decides
+    // be different shapes: lean the shear the other way. A writer that decides
     // whether an object moved by comparing boxes and angles sees no change at
     // all here, accepts the edit, reports success, and saves the old shape.
     let original = fixture("titan-sample.pdf");
@@ -3125,7 +3304,7 @@ fn an_unchanged_placement_is_written_back_exactly_as_the_source_drew_it() {
     // assert that corners correspond the way the PDF specification says they
     // do, which is only as good as that reading. This one would fail on a
     // vertical mirror, a horizontal one, a transposition or a sign error
-    // without knowing what any of those are — it just checks that Titan wrote
+    // without knowing what any of those are: it just checks that Titan wrote
     // back what real software wrote in the first place.
     // An upright placement, a rotation and a shear. The upright one matters
     // most: it is the case the writer used to get wrong, and the one every
@@ -3224,7 +3403,7 @@ fn one_string_of_a_kerned_line_can_be_edited_without_moving_its_neighbours() {
     // §5 recorded this as a refusal: a `TJ` array places every string by the
     // accumulated advance of the ones before it, so changing one string's width
     // slides all of them. The compensating number was appended after the whole
-    // operation, which cannot reach a string inside it — hence the refusal.
+    // operation, which cannot reach a string inside it, hence the refusal.
     //
     // Putting the number directly after the edited string does reach them. That
     // is what this checks: the *untouched* neighbours must not move, which is
@@ -3283,7 +3462,7 @@ fn one_string_of_a_kerned_line_can_be_edited_without_moving_its_neighbours() {
 fn a_form_drawn_once_is_told_apart_from_one_drawn_twice() {
     // Nested text is read-only because one form can be drawn on several pages,
     // so editing inside it would change every other use. That reason does not
-    // reach a form drawn exactly once — and producers that wrap a whole page in
+    // reach a form drawn exactly once, and producers that wrap a whole page in
     // a single form would otherwise make the entire file uneditable. Counting
     // is what separates the two, and it has to count across the *document*:
     // "used once on this page" is not the same claim.
@@ -3325,8 +3504,8 @@ fn a_signature_can_be_drawn_and_lands_the_way_it_was_drawn() {
     // A drawn signature is written as vector paths, so what has to be checked
     // is that the strokes come out where the finger put them. This project has
     // already shipped a placement that passed every size assertion while
-    // drawing the picture upside down, so the assertion here is *correspondence*
-    // — a mark drawn near the top of the box must reach the file near the top
+    // drawing the picture upside down, so the assertion here is *correspondence*:
+    // a mark drawn near the top of the box must reach the file near the top
     // of the box.
     let original = fixture("titan-sample.pdf");
     let mut document = Document::open(&original, FormatId::Pdf).expect("open");
@@ -3372,7 +3551,7 @@ fn a_signature_can_be_drawn_and_lands_the_way_it_was_drawn() {
         .clone();
 
     // Read back from the file it is an ordinary vector path, and a path is
-    // measured by the line itself — the file does not record that this was ink
+    // measured by the line itself: the file does not record that this was ink
     // drawn with a 2pt pen. So the box comes back as the *centre line*: the
     // drawn box less half a stroke width on each side.
     let tolerance = 0.5;
@@ -3386,13 +3565,13 @@ fn a_signature_can_be_drawn_and_lands_the_way_it_was_drawn() {
     // And now the assertion that actually pins the orientation. **The box does
     // not**: mirror this L inside its own box and the box is bit-identical, so
     // every bounds check above passes against a drawing that comes out
-    // backwards. That is not hypothetical — it is the shape of a bug this
+    // backwards. That is not hypothetical: it is the shape of a bug this
     // project shipped once, in image placement, and a first version of this
     // very test passed against a deliberately flipped normalization.
     //
     // So check the corners against the file: display y counts down from the
     // top, PDF user space counts up from the bottom, so the first point of the
-    // stroke — drawn at display y 300 on a 792-point page — must be written at
+    // stroke, drawn at display y 300 on a 792-point page, must be written at
     // user y 492. A flip would write it at 392, where the stroke *ends*.
     let drawing = appended_drawing(&saved);
     assert!(
@@ -3412,7 +3591,7 @@ fn a_signature_can_be_drawn_and_lands_the_way_it_was_drawn() {
 /// worse than no check.
 ///
 /// Reads the page's *decoded* content rather than scanning the file for
-/// plaintext operators, because appended streams are Flate-encoded — scanning
+/// plaintext operators, because appended streams are Flate-encoded: scanning
 /// raw bytes would find nothing and every caller would fail, which is exactly
 /// what this function is built to make impossible to miss.
 fn appended_drawing(saved: &[u8]) -> String {
@@ -3548,7 +3727,7 @@ fn a_drawing_that_cannot_be_written_is_refused_as_it_is_made() {
         "a colour outside 0..1 is not a colour"
     );
 
-    // A single dot is a real drawing — it is what the dot on an "i" is — so it
+    // A single dot is a real drawing, it is what the dot on an "i" is, so it
     // must be accepted where the cases above are refused.
     document
         .add_pdf_canvas_ink(0, point(), 2.0, black)
@@ -3560,7 +3739,7 @@ fn an_image_written_inline_can_still_be_copied() {
     // An inline image lives in the drawing program itself, so there is no
     // resource to point a second `Do` at. Copying one used to be refused for
     // that reason. Re-emitting the original `BI … EI` run under a new placement
-    // needs no resource and no decoding — the copy is the same bytes.
+    // needs no resource and no decoding: the copy is the same bytes.
     let original = fixture("titan-sample.pdf");
     let source = Document::open(&original, FormatId::Pdf).expect("open");
     let (page_index, element_id) = source
@@ -3634,7 +3813,7 @@ fn editing_a_previewed_page_drops_the_stale_preview_instead_of_refusing() {
     );
 
     // The newest revision of page 1 must no longer claim a thumbnail. The
-    // original bytes are still in the file — an incremental update appends —
+    // original bytes are still in the file: an incremental update appends,
     // so this checks the page object that now wins, not the whole file.
     let document = PdfDocument::parse(&saved).expect("parse saved");
     let page = pages(&document)
@@ -3741,7 +3920,7 @@ fn no_edit_the_canvas_accepts_is_refused_by_the_save() {
     // This drives every operation on every object of every fixture and fails
     // if any of them is accepted and then rejected. It is a sweep rather than a
     // list of cases because the interesting ones were not the ones anybody
-    // predicted — the last four found this way were an inline image with no
+    // predicted: the last four found this way were an inline image with no
     // resource to copy, a page written directly into the page tree, an
     // *unrelated* such page blocking edits elsewhere, and a subset font with no
     // glyph for the typed character.
@@ -3862,7 +4041,7 @@ fn no_edit_the_canvas_accepts_is_refused_by_the_save() {
         }
 
         // The page-level operations, which no amount of walking the elements
-        // reaches. A page can refuse for reasons none of its objects can see —
+        // reaches. A page can refuse for reasons none of its objects can see:
         // it is the page that carries `/Thumb`, `/PieceInfo` and the boxes a
         // resize would invalidate, and the page that may have no object of its
         // own to replace.
@@ -3905,5 +4084,120 @@ fn no_edit_the_canvas_accepts_is_refused_by_the_save() {
         "{} edits were accepted and then refused by the save:\n  {}",
         gaps.len(),
         gaps.join("\n  ")
+    );
+}
+
+/// The box a person drags says where new text goes, not how wide its letters
+/// are.
+///
+/// Every run is drawn with a horizontal scale that makes its glyphs fill its
+/// own box (`edit::fit_text_scale`). For text read from a document that is
+/// exact: the box came from the producer's own glyph positions. For text just
+/// typed, the box is whatever rectangle was dragged, so a short phrase in a
+/// wide box was smeared across it, and then snapped back to its own shape the
+/// first time it was moved, because a move re-measures. The user's words:
+/// "instead of making a nonsense text in the first place, make a good and big
+/// or small sized text depending on the box size and stick with it".
+#[test]
+fn added_text_takes_its_own_width_rather_than_the_box_it_was_drawn_in() {
+    let mut document = Document::open(&fixture("titan-sample.pdf"), FormatId::Pdf).expect("open");
+
+    // A short phrase in a box eight times wider than it needs.
+    let outcome = document
+        .add_pdf_canvas_text(
+            0,
+            PdfCanvasBounds {
+                left: 60.0,
+                top: 120.0,
+                width: 400.0,
+                height: 60.0,
+            },
+            "Demo Test".to_string(),
+            None,
+            12.0,
+            0.0,
+            None,
+        )
+        .expect("add text");
+    let element = outcome.element.expect("the outcome names what it added");
+
+    // Helvetica draws "Demo Test" at 12pt in a little under 60 points. The
+    // test is not the exact number: it is that the box is the text's own
+    // width and nothing like the 400 it was drawn in.
+    assert!(
+        (20.0..120.0).contains(&element.bounds.width),
+        "added text kept the drawn box's width: {:?}",
+        element.bounds
+    );
+    assert!(
+        element.bounds.width < 200.0,
+        "the text is still being stretched across its box: {:?}",
+        element.bounds
+    );
+    // One line tall, so the baseline sits under the top of the box that was
+    // drawn rather than three quarters of the way down it.
+    assert!(
+        (element.bounds.height - 12.0).abs() < 0.001,
+        "a line of 12pt text should be 12 points tall, got {}",
+        element.bounds.height
+    );
+    assert_eq!(element.bounds.left, 60.0, "it moved sideways");
+    assert_eq!(element.bounds.top, 120.0, "it moved down the page");
+
+    // And it stays: the width the canvas recorded is the width the writer
+    // measures against, so the scale it writes is 100% and a later move
+    // changes nothing about the letters.
+    let bytes = document.encode().expect("save");
+    let canvas = PdfCanvas::from_bytes(&bytes).expect("reopen");
+    let saved = canvas.pages()[0]
+        .elements
+        .iter()
+        .find(|element| element.text.as_deref() == Some("Demo Test"))
+        .expect("the text is on the reopened page");
+    assert!(
+        (saved.bounds.width - element.bounds.width).abs() < 2.0,
+        "reopening changed the text's width: {} then {}",
+        element.bounds.width,
+        saved.bounds.width
+    );
+}
+
+/// Text too long for the room left on the page is made smaller, not run off
+/// the edge: a box dragged near the right margin must not produce a line
+/// nobody can read.
+#[test]
+fn added_text_shrinks_rather_than_running_off_the_page() {
+    let mut document = Document::open(&fixture("titan-sample.pdf"), FormatId::Pdf).expect("open");
+    let page_width = PdfCanvas::from_bytes(&fixture("titan-sample.pdf"))
+        .expect("read")
+        .pages()[0]
+        .width;
+
+    let outcome = document
+        .add_pdf_canvas_text(
+            0,
+            PdfCanvasBounds {
+                left: page_width - 80.0,
+                top: 200.0,
+                width: 60.0,
+                height: 20.0,
+            },
+            "A sentence with rather a lot of words in it".to_string(),
+            None,
+            24.0,
+            0.0,
+            None,
+        )
+        .expect("add text");
+    let element = outcome.element.expect("the outcome names what it added");
+    assert!(
+        element.bounds.left + element.bounds.width <= page_width + 0.5,
+        "the text runs off the page: {:?} on a page {page_width} wide",
+        element.bounds
+    );
+    assert!(
+        element.font_size.is_some_and(|size| size < 24.0),
+        "it should have been made smaller to fit, got {:?}",
+        element.font_size
     );
 }

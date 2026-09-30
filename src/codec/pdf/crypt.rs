@@ -1,4 +1,4 @@
-//! The PDF standard security handler — opening password-protected files.
+//! The PDF standard security handler: opening password-protected files.
 //!
 //! A PDF is "encrypted" in a narrow sense: the structure stays readable, and
 //! only **strings and streams** are ciphertext. That is why a protected file
@@ -8,14 +8,14 @@
 //!
 //! * **Revisions 2–4** derive a key with MD5 from the password, the `/O` entry,
 //!   the permissions and the file identifier, then encrypt each object with a
-//!   key derived from that plus the object number — RC4, or AES-128 from
+//!   key derived from that plus the object number: RC4, or AES-128 from
 //!   revision 4.
 //! * **Revisions 5–6** use SHA-2 and AES-256, and encrypt every object with the
 //!   *same* file key; the object number does not enter into it.
 //!
 //! # An empty user password is normal, not a bypass
 //!
-//! Most "protected" PDFs — bank statements, payslips, invoices — carry an owner
+//! Most "protected" PDFs, bank statements, payslips, invoices, carry an owner
 //! password that restricts printing or copying and leave the *user* password
 //! empty, so the document itself opens. Every reader opens these without
 //! prompting, and so does Titan. A file with a real user password is reported
@@ -139,7 +139,7 @@ impl PdfPermissions {
 enum Method {
     Rc4,
     Aes,
-    /// `/Identity` — the crypt filter that does nothing. Real files use it to
+    /// `/Identity`: the crypt filter that does nothing. Real files use it to
     /// leave metadata or attachments readable.
     None,
 }
@@ -361,7 +361,7 @@ impl Decryptor {
                 // CBC needs an initialisation vector, and Titan has no source
                 // of randomness. This derives one from the key, the object and
                 // the content, which gives a different vector for every object
-                // and every edit while keeping a save **reproducible** — the
+                // and every edit while keeping a save **reproducible**: the
                 // same document saved twice produces the same bytes, which is
                 // what makes an unchanged save comparable and a diff useful.
                 let mut seed = key.clone();
@@ -707,7 +707,9 @@ pub(crate) fn build_aes256_protection(
                 .to_string(),
         ));
     }
-    if user == owner {
+    // One password is sound only while it withholds nothing: whoever opens the
+    // file is then its owner, and there is no restriction to lift.
+    if user == owner && permissions != PdfPermissions::all() {
         return Err(CoreError::Encode(
             "the PDF user and owner passwords normalize to the same text; choose distinct passwords so user access cannot grant owner authority"
                 .to_string(),
@@ -892,7 +894,7 @@ pub(crate) fn rc4(key: &[u8], data: &[u8]) -> Vec<u8> {
 /// Pad to a whole number of AES blocks, the way CBC requires.
 ///
 /// PKCS#7: every added byte holds the number of bytes added, and a message that
-/// is already a whole number of blocks gains a **full block** of padding — so
+/// is already a whole number of blocks gains a **full block** of padding, so
 /// there is always something to strip, and stripping can never eat real data.
 fn pkcs7(data: &[u8]) -> Vec<u8> {
     let pad = 16 - (data.len() % 16);
@@ -1562,7 +1564,7 @@ mod write_tests {
         // AES prepends an initialisation vector and appends padding, so the
         // ciphertext is always longer than the plaintext. A `/Length` left at
         // the old value describes a stream that stops short. Tolerant readers
-        // recover by scanning for `endstream` — which is why this is asserted
+        // recover by scanning for `endstream`, which is why this is asserted
         // directly rather than through one.
         let decryptor = Decryptor {
             key: vec![0x11; 16],

@@ -162,7 +162,7 @@ void main() {
     testWidgets('refuse to copy a document past the size limit', (
       tester,
     ) async {
-      // Not a rejection of the document — the app still opens it — only of
+      // Not a rejection of the document, the app still opens it, only of
       // keeping a copy, which is what the ceiling is actually about.
       final huge = Uint8List(Recents.documentSizeLimit + 1);
       await Recents.instance.remember('huge.pdf', huge);

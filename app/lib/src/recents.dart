@@ -18,7 +18,7 @@ class RecentDocument {
   /// The file name of this document's copy inside the store.
   final String id;
 
-  /// What to call it on screen — the name it had when it was opened.
+  /// What to call it on screen: the name it had when it was opened.
   final String name;
 
   final DateTime openedAt;
@@ -157,7 +157,7 @@ class Recents extends ChangeNotifier {
     }
   }
 
-  /// The bytes behind a row, or null when the copy has gone missing — a user
+  /// The bytes behind a row, or null when the copy has gone missing: a user
   /// can clear app storage from Settings at any time, and the row must fail
   /// gracefully rather than throw.
   Future<Uint8List?> read(RecentDocument entry) async {

@@ -9,8 +9,8 @@ use one_pdf::core::document::Document;
 /// `/F2`.
 ///
 /// Written by hand rather than taken from a fixture because these tests are
-/// about *how a producer drew the text* — one run per word, two fonts in one
-/// sentence, a line broken where the paragraph did not end — and that is
+/// about *how a producer drew the text*: one run per word, two fonts in one
+/// sentence, a line broken where the paragraph did not end, and that is
 /// exactly what a fixture file fixes in place.
 fn pdf_with(content: &str) -> Vec<u8> {
     pdf_with_parts(content, "", "", &[])
@@ -116,8 +116,8 @@ fn assert_grey(colour: Option<(f64, f64, f64)>, level: f64, what: &str) {
     }
 }
 
-/// Two lines of one paragraph, drawn one word at a time — the way LibreOffice,
-/// Word and most producers actually write text — with one word in a second
+/// Two lines of one paragraph, drawn one word at a time: the way LibreOffice,
+/// Word and most producers actually write text, with one word in a second
 /// font.
 fn word_by_word_paragraph() -> Vec<u8> {
     let mut content = String::from("BT\n/F1 12 Tf\n72 720 Td\n");
@@ -180,6 +180,8 @@ fn rewriting_a_block_keeps_the_style_of_the_words_it_did_not_touch() {
         .replace_pdf_text_block(ids, rewritten.clone())
         .expect("rewrite");
 
+    // A rewritten run names the document's font by the object it is: `/F1`
+    // is object 5 and `/F2` object 6, however the page named it.
     let styled: Vec<&str> = outcome
         .elements
         .iter()
@@ -189,15 +191,19 @@ fn rewriting_a_block_keeps_the_style_of_the_words_it_did_not_touch() {
                 .as_deref()
                 .is_some_and(|text| text.contains("fox"))
         })
-        .filter_map(|element| element.font_name.as_deref())
+        .filter_map(|element| element.text_style.font_key.as_deref())
         .collect();
-    assert_eq!(styled, vec!["F2"], "the untouched word kept its own font");
+    assert_eq!(
+        styled,
+        vec!["6 0 R"],
+        "the untouched word kept its own font"
+    );
     assert!(
         outcome
             .elements
             .iter()
             .filter(|element| element.text.as_deref() == Some("One"))
-            .all(|element| element.font_name.as_deref() == Some("F1")),
+            .all(|element| element.text_style.font_key.as_deref() == Some("5 0 R")),
         "a word typed at the start takes the style of the text it replaced"
     );
 
@@ -517,6 +523,40 @@ fn moving_a_block_does_not_rewrap_it() {
     assert_eq!(after.lines.len(), paragraph.lines.len());
 }
 
+/// Moving a paragraph is one step, and undoing it puts the paragraph back
+/// where it was drawn, not merely back to its old text.
+#[test]
+fn undoing_a_move_puts_the_paragraph_back() {
+    let mut document = open(&word_by_word_paragraph());
+    let before = document.pdf_text_blocks(0).unwrap().remove(0);
+    let moved = PdfCanvasBounds {
+        left: before.bounds.left + 25.0,
+        top: before.bounds.top + 40.0,
+        ..before.bounds
+    };
+    document
+        .move_pdf_text_block(before.element_ids.clone(), moved)
+        .expect("move");
+    let carried = document.pdf_text_blocks(0).unwrap().remove(0);
+    assert!(
+        (carried.bounds.left - moved.left).abs() < 1.0
+            && (carried.bounds.top - moved.top).abs() < 1.0,
+        "precondition: it moved, to {:?}",
+        carried.bounds
+    );
+
+    document.undo_pdf_canvas().expect("undo the move");
+    let back = document.pdf_text_blocks(0).unwrap().remove(0);
+    assert_eq!(back.text, before.text);
+    assert!(
+        (back.bounds.left - before.bounds.left).abs() < 1.0
+            && (back.bounds.top - before.bounds.top).abs() < 1.0,
+        "undo left it at {:?}, not back at {:?}",
+        back.bounds,
+        before.bounds
+    );
+}
+
 #[test]
 fn a_double_spaced_paragraph_is_still_one_block() {
     let lines = [
@@ -595,7 +635,7 @@ fn an_items_note_in_another_style_is_not_part_of_its_name() {
 #[test]
 fn rewriting_some_blocks_does_not_regroup_the_others() {
     // Found auditing an invoice: three address columns side by side. Each line
-    // shares its row with the other columns, which keeps the lines apart — until
+    // shares its row with the other columns, which keeps the lines apart, until
     // the first two columns were rewritten, stopped counting as evidence, and
     // the third column's lines merged into one block between two edits.
     let columns = [
@@ -743,7 +783,7 @@ fn retyping_one_cell_of_a_column_does_not_realign_the_cell_above_it() {
     // Found replaying edits to a scanned receipt: a heading ending at the right
     // margin shares its left edge with the line under it, which says the two
     // are set to the left. Once that line was retyped it stopped counting as
-    // evidence, and the untouched heading turned right-aligned — so the next
+    // evidence, and the untouched heading turned right-aligned, so the next
     // edit to it would have grown to the left instead of the right.
     let content =
         "BT\n/F1 10 Tf\n72 760 Td\n(A left-aligned line puts the margin at an inch.) Tj\nET\n\
@@ -878,7 +918,7 @@ fn a_line_that_opens_with_a_label_starts_a_new_line_of_a_list() {
 fn two_centred_lines_are_centred_not_indented() {
     // Found auditing an invoice: a signature's caption over a longer name,
     // both centred, read as a left-aligned paragraph with its first line
-    // indented — and the break between them as a wrap.
+    // indented, and the break between them as a wrap.
     let (caption, name) = ("Authorised signature", "Tunde Okonkwo, Finance Director");
     let centre = 450.0;
     let content = format!(
@@ -976,4 +1016,261 @@ fn a_centred_line_is_recognised_and_stays_centred_when_it_grows() {
         moved.abs() < 1.0,
         "it grew from its centre, not its left edge: {moved}"
     );
+}
+
+/// A page drawing `content` with `/F3`, a Type3 font in the shape Figma writes
+/// one: an identity `/FontMatrix`, so its widths are fractions of an em, glyph
+/// names that say nothing, and a `/ToUnicode` map for the text. Every letter is
+/// 0.6 wide and the space `space` wide.
+fn type3_page(space: f64, content: &str) -> Vec<u8> {
+    let characters = [
+        (32, ' '),
+        (45, '-'),
+        (52, '4'),
+        (56, '8'),
+        (67, 'C'),
+        (75, 'K'),
+        (77, 'M'),
+        (89, 'Y'),
+    ];
+    let names: String = characters
+        .iter()
+        .map(|(code, _)| format!("/g{code} 8 0 R "))
+        .collect();
+    let differences: String = characters
+        .iter()
+        .map(|(code, _)| format!("{code} /g{code} "))
+        .collect();
+    let mappings: String = characters
+        .iter()
+        .map(|(code, text)| format!("<{code:02X}> <{:04X}> ", *text as u32))
+        .collect();
+    let widths = std::iter::once(space.to_string())
+        .chain(std::iter::repeat_n("0.6".to_string(), 57))
+        .collect::<Vec<_>>()
+        .join(" ");
+    let font = format!(
+        "<< /Type /Font /Subtype /Type3 /FontMatrix [1 0 0 1 0 0] /FontBBox [0 0 1 1] \
+         /FirstChar 32 /LastChar 89 /Widths [{widths}] /CharProcs << {names}>> \
+         /Encoding << /Type /Encoding /Differences [{differences}] >> /ToUnicode 9 0 R \
+         /Resources << >> >>"
+    );
+    let glyph = stream("", "0.6 0 d0 0 0 m 0.5 0 l 0.5 0.7 l 0 0.7 l f");
+    let to_unicode = stream(
+        "",
+        &format!(
+            "/CIDInit /ProcSet findresource begin 12 dict begin begincmap \
+             1 begincodespacerange <00> <FF> endcodespacerange \
+             {} beginbfchar {mappings}endbfchar endcmap end end",
+            characters.len()
+        ),
+    );
+    pdf_with_parts(
+        content,
+        "/F3 7 0 R",
+        "",
+        &[font.into_bytes(), glyph, to_unicode],
+    )
+}
+
+#[test]
+fn a_type3_font_is_read_in_its_own_glyph_space() {
+    // Figma draws its text in Type3 fonts with an identity `/FontMatrix`, so
+    // their widths are fractions of an em (0.6), not thousandths (600). Read
+    // as thousandths, every letter sat within a point of the first and a
+    // kerning adjustment moved "48" in front of "CMYK": the user's brand sheet
+    // read "- 48, 55, 0, 0CMYK".
+    let document = open(&type3_page(
+        0.6,
+        "BT\n16 0 0 16 72 700 Tm\n/F3 1 Tf\n[ (CMYK) ( ) (-) ( ) 20 (48) ] TJ\nET\n",
+    ));
+    let blocks = document.pdf_text_blocks(0).expect("blocks");
+    assert_eq!(blocks.len(), 1, "{blocks:#?}");
+    assert_eq!(blocks[0].text, "CMYK - 48");
+    // Nine letters of 0.6 em at 16 points, less the 0.02 em kerning.
+    let width = blocks[0].bounds.width;
+    assert!(
+        (80.0..=92.0).contains(&width),
+        "the line is {width} points wide"
+    );
+}
+
+#[test]
+fn a_space_no_wider_than_a_letter_gap_is_written_so_it_reads_back() {
+    // A rewrite sets each word where it goes and leaves the space between
+    // them as a gap, which reads as a space only when it is wider than a gap
+    // between letters, a fifth of an em. Figma's Manrope sets its space
+    // exactly that wide, condensed faces narrower: "Royal Fuchsia" read back
+    // "RoyalFuchsia" after any retype.
+    let mut document = open(&type3_page(
+        0.18,
+        "BT\n24 0 0 24 72 700 Tm\n/F3 1 Tf\n[ (CMYK 48) ] TJ\nET\n",
+    ));
+    let block = document.pdf_text_blocks(0).unwrap().remove(0);
+    assert_eq!(block.text, "CMYK 48");
+    document
+        .replace_pdf_text_block(block.element_ids.clone(), "CMYK 48 YMCK".to_string())
+        .expect("retype");
+    let texts = |document: &Document| -> Vec<String> {
+        document
+            .pdf_text_blocks(0)
+            .unwrap()
+            .into_iter()
+            .map(|block| block.text)
+            .collect()
+    };
+    assert_eq!(
+        texts(&document),
+        ["CMYK 48 YMCK"],
+        "straight after the edit"
+    );
+    let reopened = open(&document.encode().expect("save"));
+    assert_eq!(texts(&reopened), ["CMYK 48 YMCK"], "after a save");
+}
+
+#[test]
+fn a_space_drawn_squeezed_is_still_a_space_after_a_retype() {
+    // The IRS's W-9 draws the space in "* Note:" at half its width, before a
+    // bold "Note:". A retype keeps that width for the space, and the gap it
+    // leaves is narrower than any reader takes for a word break: every note
+    // read "*Note:" after it.
+    // Helvetica with the widths it declares there: a space is 278 thousandths.
+    let widths: Vec<String> = (32u8..=126)
+        .map(|code| match code {
+            b' ' => "278",
+            b'*' => "389",
+            b':' => "278",
+            b'i' | b'l' => "222",
+            _ => "556",
+        })
+        .map(str::to_string)
+        .collect();
+    let font = format!(
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding \
+         /FirstChar 32 /LastChar 126 /Widths [{}] >>",
+        widths.join(" ")
+    );
+    let mut document = open(&pdf_with_parts(
+        "BT\n/F3 8 Tf\n72 700 Td\n(*) Tj\n50 Tz\n( ) Tj\n100 Tz\n/F2 8 Tf\n(Note:) Tj\n\
+         /F3 8 Tf\n( the grantor must sign) Tj\nET\n",
+        "/F3 7 0 R",
+        "",
+        &[font.into_bytes()],
+    ));
+    let block = document.pdf_text_blocks(0).unwrap().remove(0);
+    assert_eq!(block.text, "* Note: the grantor must sign");
+    document
+        .replace_pdf_text_block(block.element_ids.clone(), block.text.clone())
+        .expect("retype");
+    let text = document.pdf_text_blocks(0).unwrap().remove(0).text;
+    assert_eq!(
+        text, "* Note: the grantor must sign",
+        "straight after the edit"
+    );
+    let reopened = open(&document.encode().expect("save"));
+    let text = reopened.pdf_text_blocks(0).unwrap().remove(0).text;
+    assert_eq!(text, "* Note: the grantor must sign", "after a save");
+}
+
+#[test]
+fn a_word_wider_than_its_box_keeps_the_retyped_block_together() {
+    // The W-9 sets a "–" in the narrow gap between the boxes of a taxpayer
+    // number. Retyped longer, the text wraps in that gap, and a word wider
+    // than it stands out of it. The block's stored frame then held less than
+    // its own runs, so it was read as a frame the page had moved out from
+    // under: the block fell apart, its dash read as a list marker.
+    let mut document = open(&pdf_with(
+        "0 0 0 RG 0.5 w\n80 690 18 18 re S\n108 690 18 18 re S\n\
+         BT\n/F1 8 Tf\n100 696 Td\n(\\226) Tj\nET\n\
+         BT\n/F1 8 Tf\n72 650 Td\n(Employer identification number) Tj\nET\n",
+    ));
+    let dash = document
+        .pdf_text_blocks(0)
+        .unwrap()
+        .into_iter()
+        .find(|block| block.text == "\u{2013}")
+        .expect("the dash");
+    document
+        .replace_pdf_text_block(dash.element_ids.clone(), "\u{2013} overflowing".to_string())
+        .expect("retype");
+    let texts = |document: &Document| -> Vec<String> {
+        document
+            .pdf_text_blocks(0)
+            .unwrap()
+            .into_iter()
+            .map(|block| block.text)
+            .collect()
+    };
+    assert!(
+        texts(&document).contains(&"\u{2013} overflowing".to_string()),
+        "straight after the edit: {:?}",
+        texts(&document)
+    );
+    let reopened = open(&document.encode().expect("save"));
+    assert!(
+        texts(&reopened).contains(&"\u{2013} overflowing".to_string()),
+        "after a save: {:?}",
+        texts(&reopened)
+    );
+}
+
+#[test]
+fn a_line_of_short_words_drawn_a_word_at_a_time_keeps_its_spaces() {
+    // "for . . . x", one run a word: four of its five runs are a letter long,
+    // which is what a line drawn a glyph at a time looks like too. The gaps
+    // between them were taken for letters set apart, and it read "for...x".
+    // Helvetica at 8 points, with the widths it declares: a space and a full
+    // stop are 2.224 points wide, "for" 9.336, so each word starts a space
+    // after the last one ends.
+    let widths: Vec<&str> = (32u8..=126)
+        .map(|code| match code {
+            b' ' | b'.' | b'f' => "278",
+            b'r' => "333",
+            b'x' => "500",
+            _ => "556",
+        })
+        .collect();
+    let font = format!(
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding \
+         /FirstChar 32 /LastChar 126 /Widths [{}] >>",
+        widths.join(" ")
+    );
+    let document = open(&pdf_with_parts(
+        "BT\n/F3 8 Tf\n72 700 Td\n(for) Tj\n11.56 0 Td\n(.) Tj\n4.448 0 Td\n(.) Tj\n\
+         4.448 0 Td\n(.) Tj\n4.448 0 Td\n(x) Tj\nET\n",
+        "/F3 7 0 R",
+        "",
+        &[font.into_bytes()],
+    ));
+    let texts: Vec<String> = document
+        .pdf_text_blocks(0)
+        .unwrap()
+        .into_iter()
+        .map(|block| block.text)
+        .collect();
+    assert_eq!(texts, ["for . . . x"]);
+}
+
+#[test]
+fn a_retyped_line_of_one_letter_words_keeps_its_spaces() {
+    // A line with nothing but one-letter words, ". . . . x", is drawn a word
+    // at a time by a rewrite and cannot be told from a line drawn a glyph at
+    // a time with its letters spaced a space apart. The rewrite draws its
+    // spaces, so it reads back as typed.
+    let mut document = open(&pdf_with("BT\n/F1 8 Tf\n72 700 Td\n(Total) Tj\nET\n"));
+    let block = document.pdf_text_blocks(0).unwrap().remove(0);
+    document
+        .replace_pdf_text_block(block.element_ids.clone(), ". . . . x".to_string())
+        .expect("retype");
+    let texts = |document: &Document| -> Vec<String> {
+        document
+            .pdf_text_blocks(0)
+            .unwrap()
+            .into_iter()
+            .map(|block| block.text)
+            .collect()
+    };
+    assert_eq!(texts(&document), [". . . . x"], "straight after the edit");
+    let reopened = open(&document.encode().expect("save"));
+    assert_eq!(texts(&reopened), [". . . . x"], "after a save");
 }

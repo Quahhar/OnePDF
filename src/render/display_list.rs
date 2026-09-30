@@ -1,7 +1,7 @@
 //! The renderer-agnostic output of layout.
 //!
 //! Layout produces a *display list*: where every glyph sits, which font drew
-//! it, and — critically — which part of the document it came from. Nothing here
+//! it, and, critically, which part of the document it came from. Nothing here
 //! knows how pixels eventually appear.
 //!
 //! That decoupling is deliberate. Whether Flutter ends up painting these via a
@@ -14,7 +14,7 @@
 //!
 //! Every offset here is a **UTF-16 code unit into the document**, matching
 //! `core::buffer` and Dart. cosmic-text works in byte offsets within a line, so
-//! [`super::layout`] translates before anything reaches this module — otherwise
+//! [`super::layout`] translates before anything reaches this module: otherwise
 //! caret placement would drift the moment a document contained an emoji.
 
 /// A font actually used by a layout, so runs can reference it by index rather
@@ -27,7 +27,7 @@ pub struct FontRef {
     pub post_script_name: String,
     pub weight: u16,
     pub italic: bool,
-    /// True when this font was chosen by fallback rather than requested —
+    /// True when this font was chosen by fallback rather than requested ,
     /// useful for diagnosing "why is this CJK text in a different face".
     pub is_fallback: bool,
 }
@@ -35,7 +35,7 @@ pub struct FontRef {
 /// One glyph, positioned relative to its line's origin.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PositionedGlyph {
-    /// Index within the font — *not* a character. Ligatures make these differ.
+    /// Index within the font, *not* a character. Ligatures make these differ.
     pub glyph_id: u16,
     /// Horizontal offset from the line start.
     pub x: f32,
@@ -103,7 +103,7 @@ pub enum VerticalPosition {
     Subscript,
 }
 
-/// A maximal span of glyphs sharing one font and size — the unit a renderer
+/// A maximal span of glyphs sharing one font and size: the unit a renderer
 /// can draw in a single batched call.
 #[derive(Debug, Clone, PartialEq)]
 pub struct GlyphRun {
@@ -126,6 +126,10 @@ pub struct GlyphRun {
     /// indistinguishable from one that should be emboldened, and the text
     /// silently renders too light.
     pub weight: u16,
+    /// Whether the text asked to be slanted. Like `weight`, the request and
+    /// not the face: a family with no italic resolves to its upright face, and
+    /// a renderer that is not told has no way to slant it.
+    pub italic: bool,
     pub underline: TextUnderline,
     pub underline_color: Option<u32>,
     pub strike: TextStrike,
@@ -149,7 +153,7 @@ pub struct GlyphRun {
     pub glyphs: Vec<PositionedGlyph>,
 }
 
-/// One *visual* line — a paragraph that wraps produces several of these.
+/// One *visual* line: a paragraph that wraps produces several of these.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LayoutLine {
     /// Visual line index, counting wrapped lines.
@@ -186,7 +190,7 @@ impl LayoutLine {
 pub struct DisplayList {
     /// Width the text was laid out into, if it was constrained.
     pub layout_width: Option<f32>,
-    /// Widest inked line — may exceed `layout_width` when wrapping is off.
+    /// Widest inked line: may exceed `layout_width` when wrapping is off.
     pub content_width: f32,
     pub content_height: f32,
     pub fonts: Vec<FontRef>,
@@ -243,7 +247,7 @@ impl DisplayList {
         Some((x, line.top, line.height))
     }
 
-    /// The UTF-16 offset nearest a point — the hit-test a tap performs.
+    /// The UTF-16 offset nearest a point: the hit-test a tap performs.
     pub fn offset_at_point(&self, x: f32, y: f32) -> u32 {
         let Some(line) = self
             .lines

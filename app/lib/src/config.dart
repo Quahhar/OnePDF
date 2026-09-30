@@ -1,7 +1,7 @@
 /// Build-time configuration.
 ///
-/// Nothing here is a secret in the cryptographic sense — a RevenueCat public
-/// key and an AdMob unit id both ship inside any built app — but they are
+/// Nothing here is a secret in the cryptographic sense: a RevenueCat public
+/// key and an AdMob unit id both ship inside any built app, but they are
 /// per-account values that do not belong in version control, so they arrive
 /// through `--dart-define` and default to empty. Every consumer treats empty
 /// as "this integration is not configured" and degrades rather than crashing.

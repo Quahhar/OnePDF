@@ -241,7 +241,7 @@ class _PaywallState extends State<Paywall> {
 
 /// Ask for a subscription before running a pro feature.
 ///
-/// Returns true when the caller may proceed — which is always the case in a
+/// Returns true when the caller may proceed, which is always the case in a
 /// build with no billing configured, and true after a purchase that lands
 /// while the paywall is open.
 Future<bool> requirePro(BuildContext context, ProFeature feature) async {

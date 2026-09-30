@@ -1,6 +1,6 @@
 //! Thin bridge translation for the Rust-owned PDF canvas and native OCR.
 
-use flutter_rust_bridge::frb;
+use flutter_rust_bridge_macros::frb;
 
 use crate::codec::pdf::annot::{PdfAnnotationKind, PdfAnnotationStyle};
 use crate::codec::pdf::blocks::{PdfTextAlignment, PdfTextBlock, PdfTextBlockLine};
@@ -301,7 +301,7 @@ pub struct TitanPdfCanvasPoint {
 
 /// How a vector path is painted.
 ///
-/// `fill` and `stroke` are `null` when the path is *not* filled or stroked —
+/// `fill` and `stroke` are `null` when the path is *not* filled or stroked:
 /// the operator that ended the path decides that, not the colours in force, so
 /// a null here means "not painted this way" rather than "colour unknown".
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, PartialEq)]
@@ -382,6 +382,7 @@ impl From<TitanPdfTextWatermarkOptions> for PdfTextWatermarkOptions {
 #[serde(rename_all = "camelCase")]
 pub struct TitanPdfImageWatermarkOptions {
     pub page_indices: Vec<u32>,
+    #[serde(with = "serde_bytes")]
     pub bytes: Vec<u8>,
     pub width_fraction: f64,
     pub opacity: f64,
@@ -1045,7 +1046,7 @@ pub struct TitanPdfCanvasElement {
     /// in the same place into a thread.
     pub reply_to: Option<u32>,
     /// How this mark is drawn, whoever made it. `null` for anything that is not
-    /// a mark — and, for a mark that came with the file, `null` also means
+    /// a mark: and, for a mark that came with the file, `null` also means
     /// `setPdfCanvasAnnotationStyle` would refuse it, because Titan cannot draw
     /// that kind again.
     pub annotation_style: Option<TitanPdfAnnotationStyle>,
@@ -1090,7 +1091,7 @@ pub struct TitanPdfCanvasElement {
     ///
     /// PDF *intersects* nested clips and this is only the innermost shape, so
     /// drawing exactly this can show content an enclosing clip would have
-    /// removed. `clipBounds` is the true intersection of every clip in force —
+    /// removed. `clipBounds` is the true intersection of every clip in force:
     /// exact for the ordinary rectangular case, and a correct culling box
     /// always.
     pub clip_points: Vec<TitanPdfCanvasPoint>,
@@ -1162,6 +1163,7 @@ impl From<PdfCanvasElement> for TitanPdfCanvasElement {
 pub struct TitanPdfCanvasImagePreview {
     /// `"jpeg"` or `"png"`. Both decode natively on Android and iOS.
     pub format: String,
+    #[serde(with = "serde_bytes")]
     pub bytes: Vec<u8>,
     /// The image's natural size, to scale from when decoding.
     pub width_pixels: u32,
@@ -1734,6 +1736,17 @@ pub enum TitanPdfTextAlignment {
     Justify,
 }
 
+impl From<TitanPdfTextAlignment> for PdfTextAlignment {
+    fn from(value: TitanPdfTextAlignment) -> Self {
+        match value {
+            TitanPdfTextAlignment::Left => Self::Left,
+            TitanPdfTextAlignment::Center => Self::Center,
+            TitanPdfTextAlignment::Right => Self::Right,
+            TitanPdfTextAlignment::Justify => Self::Justify,
+        }
+    }
+}
+
 impl From<PdfTextAlignment> for TitanPdfTextAlignment {
     fn from(value: PdfTextAlignment) -> Self {
         match value {
@@ -1778,7 +1791,16 @@ impl From<PdfTextBlockLine> for TitanPdfTextBlockLine {
 pub struct TitanPdfTextBlock {
     pub id: u32,
     pub page_index: u32,
+    /// The box the block covers on the page.
     pub bounds: TitanPdfCanvasBounds,
+    /// Clockwise degrees the block's lines run at: 0 for level text, 270 for
+    /// text running up the page.
+    pub rotation_degrees: f64,
+    /// The block's box in its own frame, placed so that turning it by
+    /// `rotation_degrees` about its centre sets it on the page: what an editor
+    /// draws, turned. Lines' boxes and baselines are in this frame. The same
+    /// as `bounds` for level text.
+    pub frame: TitanPdfCanvasBounds,
     /// The block's text, with soft line breaks read as spaces and explicit
     /// ones as `\n`.
     pub text: String,
@@ -1799,6 +1821,13 @@ pub struct TitanPdfTextBlock {
     pub italic: bool,
     pub serif: bool,
     pub monospace: bool,
+    /// That font's name across the document, family and weight (1–1000).
+    pub font_key: Option<String>,
+    pub font_family: Option<String>,
+    pub font_weight: u32,
+    /// How every stretch of the text is drawn, in order, covering all of it:
+    /// each word in its own face, weight, slant, spacing and lines.
+    pub spans: Vec<TitanPdfTextSpan>,
     /// Why this block cannot be rewritten, when it cannot.
     pub refusal: Option<String>,
 }
@@ -1809,6 +1838,8 @@ impl From<PdfTextBlock> for TitanPdfTextBlock {
             id: value.id,
             page_index: value.page_index,
             bounds: value.bounds.into(),
+            rotation_degrees: value.rotation_degrees,
+            frame: value.frame.into(),
             text: value.text,
             element_ids: value.element_ids,
             lines: value.lines.into_iter().map(Into::into).collect(),
@@ -1823,9 +1854,321 @@ impl From<PdfTextBlock> for TitanPdfTextBlock {
             italic: value.italic,
             serif: value.serif,
             monospace: value.monospace,
+            font_key: value.font_key,
+            font_family: value.font_family,
+            font_weight: value.font_weight as u32,
+            spans: value.spans.into_iter().map(Into::into).collect(),
             refusal: value.refusal,
         }
     }
+}
+
+/// How a stretch of a block's text is drawn.
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct TitanPdfTextSpan {
+    /// Where the stretch starts and ends in the block's text, in UTF-16 code
+    /// units.
+    pub start: u32,
+    pub end: u32,
+    /// The document font that draws it, for [`pdf_document_font_program`];
+    /// `None` for a standard face or one the device supplied.
+    pub font_key: Option<String>,
+    pub font_family: Option<String>,
+    /// 1 to 1000.
+    pub font_weight: u32,
+    pub italic: bool,
+    pub serif: bool,
+    pub monospace: bool,
+    pub font_size: f64,
+    pub color: Option<TitanPdfCanvasColor>,
+    /// Extra space after each letter and each word, in points.
+    pub letter_spacing: f64,
+    pub word_spacing: f64,
+    /// How much wider than its face draws it the text is set.
+    pub horizontal_scale: f64,
+    /// How far above the line the text sits, in points; negative is below.
+    pub rise: f64,
+    pub underline: bool,
+    pub strikethrough: bool,
+    /// The glyphs are filled; outlined-only text is not.
+    pub filled: bool,
+    pub outline_color: Option<TitanPdfCanvasColor>,
+    pub outline_width: f64,
+    pub opacity: f64,
+}
+
+impl From<crate::codec::pdf::blocks::PdfTextSpan> for TitanPdfTextSpan {
+    fn from(value: crate::codec::pdf::blocks::PdfTextSpan) -> Self {
+        Self {
+            start: value.start,
+            end: value.end,
+            font_key: value.font_key,
+            font_family: value.font_family,
+            font_weight: value.font_weight as u32,
+            italic: value.italic,
+            serif: value.serif,
+            monospace: value.monospace,
+            font_size: value.font_size,
+            color: value.color.map(Into::into),
+            letter_spacing: value.letter_spacing,
+            word_spacing: value.word_spacing,
+            horizontal_scale: value.horizontal_scale,
+            rise: value.rise,
+            underline: value.underline,
+            strikethrough: value.strikethrough,
+            filled: value.filled,
+            outline_color: value.outline_color.map(Into::into),
+            outline_width: value.outline_width,
+            opacity: value.opacity,
+        }
+    }
+}
+
+/// Formatting asked for over a stretch of a block's new text. A property left
+/// `None` stays as the text around it has it.
+///
+/// This is everything an editor can change about how a stretch of text is
+/// drawn. A caller switching one thing on fills in that one field and leaves
+/// the rest `None`; the text keeps the face, size, colour and spacing it has.
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct TitanPdfTextFormat {
+    /// In UTF-16 code units of the new text.
+    pub start: u32,
+    pub end: u32,
+    pub bold: Option<bool>,
+    pub italic: Option<bool>,
+    pub underline: Option<bool>,
+    pub strikethrough: Option<bool>,
+    /// A family from [`pdf_canvas_fonts`]. One nothing answers to is ignored,
+    /// so text is never moved into a face that does not exist.
+    pub font_family: Option<String>,
+    /// Points.
+    pub font_size: Option<f64>,
+    pub color: Option<TitanPdfCanvasColor>,
+    /// Extra space after each letter, in points: tracking. Negative sets the
+    /// letters tighter than the face draws them.
+    pub letter_spacing: Option<f64>,
+    /// How much wider than its face draws it the text is set: 1 as designed,
+    /// below 1 condensed, above 1 extended.
+    pub horizontal_scale: Option<f64>,
+    /// How far above the line the text sits, in points; negative is below. A
+    /// superscript or a subscript is this together with a smaller size.
+    pub rise: Option<f64>,
+    /// 0 is invisible, 1 solid.
+    pub opacity: Option<f64>,
+    /// The width, in points, of the outline stroked round the glyphs; 0 takes
+    /// it away.
+    pub outline_width: Option<f64>,
+    /// What that outline is stroked in; the text's own colour when unset.
+    pub outline_color: Option<TitanPdfCanvasColor>,
+}
+
+impl From<TitanPdfTextFormat> for crate::codec::pdf::blocks::PdfTextFormat {
+    fn from(value: TitanPdfTextFormat) -> Self {
+        Self {
+            start: value.start,
+            end: value.end,
+            bold: value.bold,
+            italic: value.italic,
+            underline: value.underline,
+            strikethrough: value.strikethrough,
+            font_family: value.font_family,
+            font_size: value.font_size,
+            color: value.color.map(Into::into),
+            letter_spacing: value.letter_spacing,
+            horizontal_scale: value.horizontal_scale,
+            rise: value.rise,
+            opacity: value.opacity,
+            outline_width: value.outline_width,
+            outline_color: value.outline_color.map(Into::into),
+        }
+    }
+}
+
+/// How a block as a whole is set: what an editor's paragraph controls change.
+/// A property left `None` stays as the block already has it.
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct TitanPdfTextLayout {
+    pub alignment: Option<TitanPdfTextAlignment>,
+    /// Baseline to baseline, in points. Left unset, the block's own pitch
+    /// follows the size of its largest text.
+    pub line_height: Option<f64>,
+    /// How far the first line starts right of the others, in points; negative
+    /// hangs it left, the way a list item's marker hangs.
+    pub first_line_indent: Option<f64>,
+}
+
+impl From<TitanPdfTextLayout> for crate::codec::pdf::blocks::PdfTextLayout {
+    fn from(value: TitanPdfTextLayout) -> Self {
+        Self {
+            alignment: value.alignment.map(Into::into),
+            line_height: value.line_height,
+            first_line_indent: value.first_line_indent,
+        }
+    }
+}
+
+/// Where a face text can be set in comes from.
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum TitanPdfFontSource {
+    /// One of the document's own fonts: text set in it matches the page.
+    Document,
+    /// A standard PDF face, which every reader supplies.
+    Standard,
+    /// A font registered with the document by [`register_pdf_font`].
+    Registered,
+    /// A family of the open font library: fetched the first time text is set
+    /// in it. See [`pdf_fonts_wanted`].
+    Library,
+}
+
+impl From<crate::codec::pdf::canvas::PdfFontSource> for TitanPdfFontSource {
+    fn from(value: crate::codec::pdf::canvas::PdfFontSource) -> Self {
+        use crate::codec::pdf::canvas::PdfFontSource;
+        match value {
+            PdfFontSource::Document => Self::Document,
+            PdfFontSource::Standard => Self::Standard,
+            PdfFontSource::Registered => Self::Registered,
+            PdfFontSource::Library => Self::Library,
+        }
+    }
+}
+
+/// A family text can be set in: see [`pdf_canvas_fonts`].
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct TitanPdfFontChoice {
+    /// The name to pass as [`TitanPdfTextFormat::font_family`].
+    pub family: String,
+    pub source: TitanPdfFontSource,
+    /// Whether the family has a real bold or italic face here. Where it does
+    /// not, asking for one still works: the weight or the slant is drawn on.
+    pub has_bold: bool,
+    pub has_italic: bool,
+    /// For a library family, its kind: "Sans Serif", "Serif", "Display",
+    /// "Handwriting" or "Monospace".
+    pub category: Option<String>,
+    /// A library family none of whose faces has been fetched yet.
+    pub needs_download: bool,
+}
+
+impl From<crate::codec::pdf::canvas::PdfFontChoice> for TitanPdfFontChoice {
+    fn from(value: crate::codec::pdf::canvas::PdfFontChoice) -> Self {
+        Self {
+            family: value.family,
+            source: value.source.into(),
+            has_bold: value.has_bold,
+            has_italic: value.has_italic,
+            category: value.category,
+            needs_download: value.needs_download,
+        }
+    }
+}
+
+/// A face of the open font library: where its file is, and what to hand it
+/// over as once fetched ([`install_library_font`]).
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct TitanPdfLibraryFace {
+    /// The face's name to the engine: family, colon, weight, and `i` for an
+    /// italic.
+    pub id: String,
+    pub family: String,
+    pub weight: u32,
+    pub italic: bool,
+    /// Where to fetch the file.
+    pub url: String,
+    /// The file's SHA-256, lowercase hex: the engine refuses any other file.
+    pub sha256: String,
+    /// The file's size, to say how much a fetch costs.
+    pub bytes: u32,
+}
+
+impl From<crate::codec::pdf::library::LibraryFaceInfo> for TitanPdfLibraryFace {
+    fn from(value: crate::codec::pdf::library::LibraryFaceInfo) -> Self {
+        Self {
+            id: value.id,
+            family: value.family,
+            weight: u32::from(value.weight),
+            italic: value.italic,
+            url: value.url,
+            sha256: value.sha256,
+            bytes: value.bytes,
+        }
+    }
+}
+
+/// The faces of the open font library rewriting a block would draw with that
+/// have not been fetched yet: a family chosen from the library, letters the
+/// document's own fonts lack drawn in their own family, a real bold or italic
+/// the document does not have, the faces a scan's words look like. Fetch
+/// them, hand each over with [`install_library_font`], then commit the edit
+/// with the same arguments ([`replace_pdf_canvas_text_block_formatted`]). An
+/// edit committed without them is drawn as it was before the library.
+#[frb(sync)]
+pub fn pdf_fonts_wanted(
+    id: u32,
+    element_ids: Vec<u32>,
+    text: String,
+    formats: Vec<TitanPdfTextFormat>,
+) -> Result<Vec<TitanPdfLibraryFace>, String> {
+    document::with_document(id, |document| {
+        document.pdf_fonts_wanted(
+            element_ids,
+            text,
+            formats.into_iter().map(Into::into).collect(),
+        )
+    })
+    .map_err(|error| error.to_string())?
+    .map(|faces| faces.into_iter().map(Into::into).collect())
+    .map_err(|error| error.to_string())
+}
+
+/// Hand over a fetched face of the open font library, for every document. It
+/// must be the file the library names: its SHA-256 is checked.
+#[frb(sync)]
+pub fn install_library_font(face_id: String, bytes: Vec<u8>) -> Result<(), String> {
+    crate::codec::pdf::library::FontLibrary::current()
+        .install_face(&face_id, bytes)
+        .map_err(|error| error.to_string())
+}
+
+/// Every face of one of the library's families, fetched or not: for an editor
+/// that shows text in a family as it is typed.
+#[frb(sync)]
+pub fn pdf_library_font_faces(family: String) -> Vec<TitanPdfLibraryFace> {
+    crate::codec::pdf::library::FontLibrary::current()
+        .family_named(&family)
+        .map(|family| family.faces.iter().map(|face| face.info().into()).collect())
+        .unwrap_or_default()
+}
+
+/// The families text in this document can be set in, for an editor's font
+/// list: the document's own fonts first, then the standard PDF faces, then
+/// whatever [`register_pdf_font`] has added.
+#[frb(sync)]
+pub fn pdf_canvas_fonts(id: u32) -> Result<Vec<TitanPdfFontChoice>, String> {
+    document::with_document(id, |document| document.pdf_available_fonts())
+        .map_err(|error| error.to_string())?
+        .map(|fonts| fonts.into_iter().map(Into::into).collect())
+        .map_err(|error| error.to_string())
+}
+
+/// A font program a document embeds, to show text in.
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct TitanPdfFontProgram {
+    /// A TrueType program: what a browser's `FontFace` or Flutter's
+    /// `FontLoader` loads.
+    #[serde(with = "serde_bytes")]
+    pub bytes: Vec<u8>,
+    pub family: Option<String>,
+    pub weight: u32,
+    pub italic: bool,
 }
 
 /// The text blocks on a page, top to bottom: what an editor should box.
@@ -1834,6 +2177,47 @@ pub fn pdf_canvas_text_blocks(id: u32, page_index: u32) -> Result<Vec<TitanPdfTe
     document::with_document(id, |document| document.pdf_text_blocks(page_index))
         .map_err(|error| error.to_string())?
         .map(|blocks| blocks.into_iter().map(Into::into).collect())
+        .map_err(|error| error.to_string())
+}
+
+/// [`replace_pdf_canvas_text_block`], with formatting asked for over stretches
+/// of the new text and with how the block as a whole is set: what an editor
+/// that shows formatting sends back. One undo step.
+#[frb(sync)]
+pub fn replace_pdf_canvas_text_block_formatted(
+    id: u32,
+    element_ids: Vec<u32>,
+    text: String,
+    formats: Vec<TitanPdfTextFormat>,
+    layout: Option<TitanPdfTextLayout>,
+) -> Result<TitanPdfCanvasBatchEditOutcome, String> {
+    canvas_batch_edit(id, |document| {
+        document.replace_pdf_text_block_formatted(
+            element_ids,
+            text,
+            formats.into_iter().map(Into::into).collect(),
+            layout.map(Into::into),
+        )
+    })
+}
+
+/// The program of a font the document embeds, by the key a span names it
+/// with, so a host can show text in it. `None` when Titan cannot hand it out.
+#[frb(sync)]
+pub fn pdf_document_font_program(
+    id: u32,
+    font_key: String,
+) -> Result<Option<TitanPdfFontProgram>, String> {
+    document::with_document(id, |document| document.pdf_document_font_program(&font_key))
+        .map_err(|error| error.to_string())?
+        .map(|program| {
+            program.map(|program| TitanPdfFontProgram {
+                bytes: program.bytes,
+                family: program.family,
+                weight: program.weight as u32,
+                italic: program.italic,
+            })
+        })
         .map_err(|error| error.to_string())
 }
 
@@ -1851,7 +2235,8 @@ pub fn replace_pdf_canvas_text_block(
 }
 
 /// Move or resize a text block. A new width re-wraps its text; the height is
-/// ignored, since a block is as tall as its text.
+/// ignored, since a block is as tall as its text. For text set at an angle,
+/// `bounds` is where its `frame` goes: the box it is drawn turned from.
 #[frb(sync)]
 pub fn move_pdf_canvas_text_block(
     id: u32,
@@ -1961,6 +2346,12 @@ pub fn snap_pdf_canvas_elements(
     })
 }
 
+/// A new paragraph on the page.
+///
+/// `color` is what the letters are written in; unstated is the PDF default,
+/// black. `font_name` is a family from [`pdf_canvas_fonts`], and everything
+/// else about how the text is drawn can be changed afterwards with
+/// [`replace_pdf_canvas_text_block_formatted`].
 #[frb(sync)]
 #[allow(clippy::too_many_arguments)]
 pub fn add_pdf_canvas_text(
@@ -1971,6 +2362,7 @@ pub fn add_pdf_canvas_text(
     font_name: Option<String>,
     font_size: f64,
     rotation_degrees: f64,
+    color: Option<TitanPdfCanvasColor>,
 ) -> Result<TitanPdfCanvasEditOutcome, String> {
     canvas_edit(id, |document| {
         document.add_pdf_canvas_text(
@@ -1980,6 +2372,7 @@ pub fn add_pdf_canvas_text(
             font_name,
             font_size,
             rotation_degrees,
+            color.map(Into::into),
         )
     })
 }
@@ -1991,7 +2384,7 @@ pub fn add_pdf_canvas_text(
 /// a CJK face runs to several megabytes.
 ///
 /// Refuses a font whose licence forbids embedding, and one that is not a
-/// readable TrueType/OpenType program — at registration, so the user learns
+/// readable TrueType/OpenType program: at registration, so the user learns
 /// while choosing rather than after typing.
 pub fn register_pdf_font(id: u32, bytes: Vec<u8>) -> Result<(), String> {
     document::with_document_mut(id, |document| document.register_pdf_font(bytes))
@@ -2157,7 +2550,7 @@ pub fn remove_pdf_document_decorations(
     })
 }
 
-/// Draw freehand strokes onto a page — a signature, an initial, a tick.
+/// Draw freehand strokes onto a page: a signature, an initial, a tick.
 ///
 /// `strokes` holds one list of points per continuous movement of the finger or
 /// pen, in displayed page coordinates. A stroke of a single point is a dot.
@@ -2191,7 +2584,7 @@ pub fn add_pdf_canvas_ink(
 /// squiggle.
 ///
 /// `regions` are the rectangles the marked words occupy, in displayed page
-/// coordinates — one per line of the selection, which is what makes a highlight
+/// coordinates: one per line of the selection, which is what makes a highlight
 /// follow the text rather than boxing the whole paragraph.
 ///
 /// A mark is not part of the page's drawing program, so this works on pages
@@ -2222,7 +2615,7 @@ pub fn add_pdf_canvas_markup(
 /// Leave a sticky note at a point on the page.
 ///
 /// The icon is a fixed 20 points square. `contents` is what the reader typed,
-/// and every viewer shows it on a click — in any script, because a comment is
+/// and every viewer shows it on a click: in any script, because a comment is
 /// stored as text rather than drawn.
 #[frb(sync)]
 pub fn add_pdf_canvas_note(
@@ -2241,7 +2634,7 @@ pub fn add_pdf_canvas_note(
 /// Draw a rectangle, an ellipse, a line or an arrow.
 ///
 /// `from` and `to` are the opposite corners of a rectangle or ellipse, and the
-/// two ends of a line or arrow — the arrowhead is drawn at `to`.
+/// two ends of a line or arrow: the arrowhead is drawn at `to`.
 #[frb(sync)]
 #[allow(clippy::too_many_arguments)]
 pub fn add_pdf_canvas_shape(
@@ -2270,11 +2663,11 @@ pub fn add_pdf_canvas_shape(
 /// Put a box of text on the page as a mark rather than as page content.
 ///
 /// Unlike `addPdfCanvasText` this leaves the page's drawing program alone, so
-/// it works on a page Titan will not redraw — and the box stays a separate
+/// it works on a page Titan will not redraw, and the box stays a separate
 /// object the reader can move or remove later.
 ///
-/// `callout` turns it into a labelled pointer: pass the tip — the point on the
-/// page the note is about — and optionally a second point the line bends at.
+/// `callout` turns it into a labelled pointer: pass the tip: the point on the
+/// page the note is about, and optionally a second point the line bends at.
 /// Where the line meets the box is worked out here, so a caller never has to
 /// intersect a line with a rectangle. Pass an empty list for a plain box.
 #[frb(sync)]
@@ -2333,7 +2726,7 @@ pub fn add_pdf_canvas_polygon(
 
 /// Answer a mark with a written reply.
 ///
-/// The reply sits at the same place as the mark it answers and draws nothing —
+/// The reply sits at the same place as the mark it answers and draws nothing:
 /// it belongs in a comment list, where an icon of its own would land exactly on
 /// top of the one it replies to. Read the thread back through `replyTo` on each
 /// element, which holds the id of the mark being answered.
@@ -2352,7 +2745,7 @@ pub fn add_pdf_canvas_reply(
     })
 }
 
-/// Change how a mark is drawn — its colour, fill, opacity or line width.
+/// Change how a mark is drawn: its colour, fill, opacity or line width.
 ///
 /// Works on marks Titan made and on marks that came with the file. For the
 /// second, Titan has to draw the mark again, because a mark's colour lives in
@@ -2371,7 +2764,7 @@ pub fn set_pdf_canvas_annotation_style(
     })
 }
 
-/// Stamp a short phrase — "Approved", "Draft", "Paid" — inside a border.
+/// Stamp a short phrase, "Approved", "Draft", "Paid", inside a border.
 ///
 /// The label is sized to its frame rather than to `style.fontSize`, which caps
 /// it: a stamp that overflows its own border reads as a mistake.
@@ -2972,6 +3365,11 @@ pub fn clear_pdf_ocr(id: u32, page_indices: Vec<u32>) -> Result<u32, String> {
 /// and the page becomes searchable, so it survives saving and reopening. Use it
 /// rather than `convertScannedPdfPageToEditableBlank`, which rebuilds the page
 /// from positioned objects and drops the picture.
+///
+/// The recognised words themselves are marked as the layer (their
+/// `decorationKind` becomes `ocrLayer`), and stay the scan's words to edit:
+/// the save writes them as they stand then, and a file reopened reads them
+/// back as recognised words, editable as before.
 #[frb(sync)]
 pub fn persist_pdf_ocr_layer(
     id: u32,
@@ -3050,12 +3448,13 @@ pub struct TitanPdfRenderRegion {
 pub struct TitanRenderedPage {
     pub width: u32,
     pub height: u32,
+    #[serde(with = "serde_bytes")]
     pub pixels: Vec<u8>,
 }
 
 /// Draw a PDF page to an image.
 ///
-/// `scale` is 1.0 for 72 pixels per inch — 2.0 suits a screen, 4.0 approaches
+/// `scale` is 1.0 for 72 pixels per inch: 2.0 suits a screen, 4.0 approaches
 /// print. Async because rasterising a page is real work and a large one at a
 /// high scale is tens of megabytes of pixels.
 pub async fn render_pdf_page(
@@ -3072,7 +3471,30 @@ pub async fn render_pdf_page(
         .map_err(|error| error.to_string())
 }
 
-/// Draw one rectangle of a page — a viewport tile.
+/// Draw a page of a password-protected PDF: [`render_pdf_page`] with the
+/// password that opens the file. Without it an encrypted document's pages
+/// cannot be drawn at all. `None` draws an unprotected file.
+pub async fn render_pdf_page_with_password(
+    bytes: Vec<u8>,
+    password: Option<String>,
+    page_index: u32,
+    scale: f32,
+) -> Result<TitanRenderedPage, String> {
+    crate::codec::pdf::raster::render_page_with_password(
+        &bytes,
+        password.as_deref().unwrap_or(""),
+        page_index,
+        scale,
+    )
+    .map(|page| TitanRenderedPage {
+        width: page.width,
+        height: page.height,
+        pixels: page.pixels,
+    })
+    .map_err(|error| error.to_string())
+}
+
+/// Draw one rectangle of a page: a viewport tile.
 ///
 /// `left`/`top`/`width`/`height` are pixels at the requested `scale`, with the
 /// origin at the page's top-left. A tile at the right or bottom edge is
@@ -3080,8 +3502,8 @@ pub async fn render_pdf_page(
 /// special-casing of the last row and column.
 ///
 /// **This is not yet cheaper to render than a whole page**, only cheaper to
-/// carry. `hayro` cannot render an arbitrary region — its transform takes a
-/// scale but no origin — so Titan draws the page and cuts the rectangle out.
+/// carry. `hayro` cannot render an arbitrary region: its transform takes a
+/// scale but no origin, so Titan draws the page and cuts the rectangle out.
 /// The saving is the bridge payload, which is the dominant cost in practice: a
 /// 512×512 tile is a megabyte where the page behind it at 8× is over a hundred.
 /// The `MAX_PIXELS` ceiling still applies to the whole page, so very deep zoom
@@ -3132,4 +3554,26 @@ pub async fn render_pdf_page_png(
 /// Export every page of a PDF as a PNG.
 pub async fn pdf_pages_to_images(bytes: Vec<u8>, scale: f32) -> Result<Vec<Vec<u8>>, String> {
     crate::core::convert::pdf_to_images(&bytes, scale).map_err(|error| error.to_string())
+}
+
+/// Draw one page as a JPEG at `quality` (1–100). Scale as for
+/// [`render_pdf_page_png`].
+pub async fn render_pdf_page_jpeg(
+    bytes: Vec<u8>,
+    page_index: u32,
+    scale: f32,
+    quality: u8,
+) -> Result<Vec<u8>, String> {
+    let page = crate::codec::pdf::raster::render_page(&bytes, page_index, scale)
+        .map_err(|error| error.to_string())?;
+    crate::codec::pdf::raster::to_jpeg(&page, quality).map_err(|error| error.to_string())
+}
+
+/// Export every page of a PDF as a JPEG at `quality` (1–100).
+pub async fn pdf_pages_to_jpeg(
+    bytes: Vec<u8>,
+    scale: f32,
+    quality: u8,
+) -> Result<Vec<Vec<u8>>, String> {
+    crate::core::convert::pdf_to_jpegs(&bytes, scale, quality).map_err(|error| error.to_string())
 }

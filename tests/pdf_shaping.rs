@@ -3,7 +3,7 @@
 //! Arabic joins its letters, Indic scripts fuse consonants and move vowel signs,
 //! and many faces set ligatures: the characters typed are not the glyphs drawn.
 //! The face says which glyphs to use, in its `GSUB` table, and the writer has
-//! to follow it — while the text read back from the page stays the characters
+//! to follow it, while the text read back from the page stays the characters
 //! that were typed.
 //!
 //! The fixture joins two Private Use Area characters, each drawn as a tall box,

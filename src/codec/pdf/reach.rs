@@ -3,8 +3,8 @@
 //!
 //! A recognition engine boxes a word's ink. Turning that box into a size of
 //! type and a baseline needs to know how much of an em the word's letters
-//! cover, and that depends on the letters — capitals, ascenders, descenders,
-//! marks, the shapes of a script — and on the face that will draw them.
+//! cover, and that depends on the letters: capitals, ascenders, descenders,
+//! marks, the shapes of a script, and on the face that will draw them.
 //! Nothing here lists letters: each character is drawn once, large, in the face
 //! a rewrite would set it in, and its ink measured. What was measured is kept
 //! for the life of the process.

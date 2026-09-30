@@ -8,7 +8,7 @@
 // The interesting assertion is the coordinate convention. Vision normalises
 // bottom-left and Titan normalises top-left, so `PdfOcrChannel.swift` flips
 // every box. Nothing has ever executed that flip. A wrong flip puts recognised
-// words at the mirror image of where they belong — text that looks fine in a
+// words at the mirror image of where they belong: text that looks fine in a
 // word list and lands in the wrong place the moment anyone draws or searches it.
 //
 // Run with: flutter test integration_test -d <device>
@@ -32,7 +32,7 @@ void main() {
   /// A PDF holding one page that is nothing but a picture of real words.
   ///
   /// Built here rather than checked in, because a fixture "scan" drawn by a
-  /// script contains no glyphs an OCR engine could read — a test against one
+  /// script contains no glyphs an OCR engine could read: a test against one
   /// would find nothing and fail for a reason that has nothing to do with
   /// Vision. This writes real text, rasterises the page, and turns the picture
   /// back into a PDF, which is a genuine scan of genuine words.
@@ -98,7 +98,7 @@ void main() {
     expect(
       outcome.usedNativeEngine,
       isTrue,
-      reason: 'the platform channel did not run — is PdfOcrChannel registered?',
+      reason: 'the platform channel did not run. Is PdfOcrChannel registered?',
     );
     await closeDocument(id: id);
   });
@@ -165,7 +165,7 @@ void main() {
       lessThan(page.height / 2),
       reason:
           'recognised text landed in the lower half of a page whose words are '
-          'at the top — the Vision bottom-left to Titan top-left flip is wrong',
+          'at the top, so the Vision bottom-left to Titan top-left flip is wrong',
     );
 
     await closeDocument(id: id);

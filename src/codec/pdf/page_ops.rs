@@ -151,6 +151,17 @@ pub fn import_pages(
     for page in &selected {
         validate_importable_page(&source_document, page)?;
     }
+    // Tags travel with the pages when both files are tagged: the copies'
+    // parent-tree keys move above every key the target uses. Into an untagged
+    // file the copies go untagged, as the rest of that file is.
+    let carry_tags = super::tagged_pages::structure_root(&target_document).is_some()
+        && super::tagged_pages::structure_root(&source_document).is_some();
+    let offset = match super::tagged_pages::structure_root(&target_document) {
+        Some(root) if carry_tags => super::tagged_pages::next_structure_key(&target_document, root)?,
+        _ => 0,
+    };
+    let mut copied: HashMap<ObjectId, ObjectId> = HashMap::new();
+    let mut tagged_copies: HashSet<ObjectId> = HashSet::new();
 
     let root_id = target_document
         .trailer
@@ -192,19 +203,39 @@ pub fn import_pages(
         }
     }
 
-    // A repeated source page is a separate copy, so each occurrence gets an
-    // independent clone context and independent object graph.
+    // What the pages share, their fonts and pictures, is copied once: the
+    // first copy of every page clones through one mapping. Each page cloning
+    // its own made a 12-page document's fonts arrive 12 times, and a merge of
+    // three CVs and a proposal weigh 1.6 MB where its sources were 450 KB. A
+    // repeated source page is a separate copy, so a repeat gets an independent
+    // clone context and object graph.
+    let mut shared: HashMap<ObjectId, ObjectId> = HashMap::new();
     for (source_page, page_id) in selected.into_iter().zip(imported_page_ids.iter().copied()) {
+        // Only a page's first copy is in the carried tree; a repeat would
+        // claim the same content twice, so it goes untagged.
+        let first_copy = source_page
+            .id
+            .is_some_and(|id| selected_page_mapping.get(&id) == Some(&page_id));
+        let structure = if carry_tags && first_copy {
+            StructureKeys::MoveBy(offset)
+        } else {
+            StructureKeys::Strip
+        };
         let mut context = CloneContext {
             source: &source_document,
             source_page_ids: &source_page_ids,
             selected_page_mapping: &selected_page_mapping,
             current_source_page: source_page.id,
             current_target_page: page_id,
-            mapping: HashMap::new(),
+            mapping: if first_copy {
+                std::mem::take(&mut shared)
+            } else {
+                HashMap::new()
+            },
             objects: Vec::new(),
             next: &mut next,
             stream_bytes: 0,
+            structure,
         };
         if let Some(source_id) = source_page.id {
             context.mapping.insert(source_id, page_id);
@@ -219,8 +250,18 @@ pub fn import_pages(
         let mut cloned = context.clone_dictionary(&source_dictionary, 0)?;
         cloned.set("Type", Object::Name("Page".to_string()));
         cloned.set("Parent", Object::Reference(page_tree_id));
+        if matches!(structure, StructureKeys::MoveBy(_)) {
+            tagged_copies.insert(page_id);
+        }
+        if first_copy {
+            shared = std::mem::take(&mut context.mapping);
+        }
         objects.append(&mut context.objects);
         objects.push((page_id, Object::Dictionary(cloned)));
+    }
+    if carry_tags {
+        // Every object the first copies brought, for the tags to point at.
+        copied = shared;
     }
 
     let mut page_ids = Vec::with_capacity(target_pages.len() + imported_page_ids.len());
@@ -251,6 +292,27 @@ pub fn import_pages(
     );
     objects.push((page_tree_id, Object::Dictionary(page_tree)));
     catalog.set("Pages", Object::Reference(page_tree_id));
+    if carry_tags {
+        let pages: HashMap<ObjectId, ObjectId> = selected_page_mapping
+            .iter()
+            .filter(|(_, target)| tagged_copies.contains(target))
+            .map(|(source, target)| (*source, *target))
+            .collect();
+        let import = super::tagged_pages::Import {
+            source: &source_document,
+            target: &target_document,
+            target_catalog: &catalog,
+            pages: &pages,
+            copied: &copied,
+            offset,
+        };
+        if let Some(patch) = super::tagged_pages::import_structure(&import, &mut next)? {
+            objects.extend(patch.objects);
+            if let Some(value) = patch.catalog_value {
+                catalog.set("StructTreeRoot", value);
+            }
+        }
+    }
     objects.push((root_id, Object::Dictionary(catalog)));
     objects.sort_by_key(|(id, _)| *id);
     super::edit::append_objects(&target_document, target, objects)
@@ -322,12 +384,6 @@ fn display_to_user(page: &Page, x: f64, y: f64) -> (f64, f64) {
 }
 
 fn validate_importable_page(document: &PdfDocument, page: &Page) -> Result<()> {
-    if page.dict.contains("StructParents") {
-        return Err(CoreError::Encode(
-            "that source page belongs to a tagged-PDF structure tree; importing it without its document-wide tags would break accessibility"
-                .to_string(),
-        ));
-    }
     if let Some(annotations) = document
         .resolve_in(&page.dict, "Annots")
         .and_then(Object::as_array)
@@ -350,6 +406,16 @@ fn validate_importable_page(document: &PdfDocument, page: &Page) -> Result<()> {
     Ok(())
 }
 
+/// What a copied page does with its parent-tree keys (`/StructParents` on the
+/// page and its forms, `/StructParent` on its annotations).
+#[derive(Clone, Copy)]
+enum StructureKeys {
+    /// Its tags come too: every key moves up by this much.
+    MoveBy(i64),
+    /// It arrives untagged: the keys would point into a tree it is not in.
+    Strip,
+}
+
 struct CloneContext<'a> {
     source: &'a PdfDocument,
     source_page_ids: &'a HashSet<ObjectId>,
@@ -360,6 +426,7 @@ struct CloneContext<'a> {
     objects: Vec<(ObjectId, Object)>,
     next: &'a mut u32,
     stream_bytes: usize,
+    structure: StructureKeys,
 }
 
 impl CloneContext<'_> {
@@ -405,6 +472,12 @@ impl CloneContext<'_> {
     fn clone_dictionary(&mut self, dictionary: &Dictionary, depth: usize) -> Result<Dictionary> {
         let mut cloned = Dictionary::new();
         for (name, value) in dictionary.iter() {
+            if matches!(name, "StructParents" | "StructParent") {
+                if let (StructureKeys::MoveBy(offset), Some(key)) = (self.structure, value.as_i64()) {
+                    cloned.set(name, Object::Integer(key + offset));
+                }
+                continue;
+            }
             cloned.set(name, self.clone_object(value, depth + 1)?);
         }
         Ok(cloned)

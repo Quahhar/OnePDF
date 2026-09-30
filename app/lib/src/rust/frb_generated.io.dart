@@ -28,10 +28,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   bool dco_decode_bool(dynamic raw);
 
   @protected
+  bool dco_decode_box_autoadd_bool(dynamic raw);
+
+  @protected
   double dco_decode_box_autoadd_f_64(dynamic raw);
 
   @protected
+  TitanCertificationLevel dco_decode_box_autoadd_titan_certification_level(
+    dynamic raw,
+  );
+
+  @protected
   TitanMatch dco_decode_box_autoadd_titan_match(dynamic raw);
+
+  @protected
+  TitanOfficeFormat dco_decode_box_autoadd_titan_office_format(dynamic raw);
 
   @protected
   TitanPdfAnnotationStyle dco_decode_box_autoadd_titan_pdf_annotation_style(
@@ -88,6 +99,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   dco_decode_box_autoadd_titan_pdf_document_decoration_kind(dynamic raw);
 
   @protected
+  TitanPdfFontProgram dco_decode_box_autoadd_titan_pdf_font_program(
+    dynamic raw,
+  );
+
+  @protected
   TitanPdfHeaderFooterOptions
   dco_decode_box_autoadd_titan_pdf_header_footer_options(dynamic raw);
 
@@ -101,6 +117,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   TitanPdfLinkTarget dco_decode_box_autoadd_titan_pdf_link_target(dynamic raw);
+
+  @protected
+  TitanPdfMetadataEdit dco_decode_box_autoadd_titan_pdf_metadata_edit(
+    dynamic raw,
+  );
 
   @protected
   TitanPdfOptimizeOptions dco_decode_box_autoadd_titan_pdf_optimize_options(
@@ -125,6 +146,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  TitanPdfTextAlignment dco_decode_box_autoadd_titan_pdf_text_alignment(
+    dynamic raw,
+  );
+
+  @protected
+  TitanPdfTextLayout dco_decode_box_autoadd_titan_pdf_text_layout(dynamic raw);
+
+  @protected
   TitanPdfTextWatermarkOptions
   dco_decode_box_autoadd_titan_pdf_text_watermark_options(dynamic raw);
 
@@ -135,6 +164,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   TitanSearchQuery dco_decode_box_autoadd_titan_search_query(dynamic raw);
 
   @protected
+  TitanSignatureAppearance dco_decode_box_autoadd_titan_signature_appearance(
+    dynamic raw,
+  );
+
+  @protected
+  TitanSignatureOptions dco_decode_box_autoadd_titan_signature_options(
+    dynamic raw,
+  );
+
+  @protected
+  TitanSigningSubject dco_decode_box_autoadd_titan_signing_subject(dynamic raw);
+
+  @protected
   TitanSnapshot dco_decode_box_autoadd_titan_snapshot(dynamic raw);
 
   @protected
@@ -142,6 +184,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   int dco_decode_box_autoadd_u_32(dynamic raw);
+
+  @protected
+  BigInt dco_decode_box_autoadd_u_64(dynamic raw);
 
   @protected
   double dco_decode_f_32(dynamic raw);
@@ -176,6 +221,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw);
 
   @protected
+  List<TitanCertificate> dco_decode_list_titan_certificate(dynamic raw);
+
+  @protected
   List<TitanMatch> dco_decode_list_titan_match(dynamic raw);
 
   @protected
@@ -195,6 +243,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<TitanPdfCanvasPoint> dco_decode_list_titan_pdf_canvas_point(dynamic raw);
 
   @protected
+  List<TitanPdfFontChoice> dco_decode_list_titan_pdf_font_choice(dynamic raw);
+
+  @protected
   List<TitanPdfFormField> dco_decode_list_titan_pdf_form_field(dynamic raw);
 
   @protected
@@ -211,6 +262,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<TitanPdfLayerMembership> dco_decode_list_titan_pdf_layer_membership(
+    dynamic raw,
+  );
+
+  @protected
+  List<TitanPdfLibraryFace> dco_decode_list_titan_pdf_library_face(dynamic raw);
+
+  @protected
+  List<TitanPdfMetadataEntry> dco_decode_list_titan_pdf_metadata_entry(
     dynamic raw,
   );
 
@@ -262,16 +321,38 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<TitanPdfTextFormat> dco_decode_list_titan_pdf_text_format(dynamic raw);
+
+  @protected
+  List<TitanPdfTextSpan> dco_decode_list_titan_pdf_text_span(dynamic raw);
+
+  @protected
   List<TitanRefusal> dco_decode_list_titan_refusal(dynamic raw);
+
+  @protected
+  List<TitanSignatureCheck> dco_decode_list_titan_signature_check(dynamic raw);
 
   @protected
   String? dco_decode_opt_String(dynamic raw);
 
   @protected
+  bool? dco_decode_opt_box_autoadd_bool(dynamic raw);
+
+  @protected
   double? dco_decode_opt_box_autoadd_f_64(dynamic raw);
 
   @protected
+  TitanCertificationLevel? dco_decode_opt_box_autoadd_titan_certification_level(
+    dynamic raw,
+  );
+
+  @protected
   TitanMatch? dco_decode_opt_box_autoadd_titan_match(dynamic raw);
+
+  @protected
+  TitanOfficeFormat? dco_decode_opt_box_autoadd_titan_office_format(
+    dynamic raw,
+  );
 
   @protected
   TitanPdfAnnotationStyle?
@@ -318,7 +399,22 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   dco_decode_opt_box_autoadd_titan_pdf_document_decoration_kind(dynamic raw);
 
   @protected
+  TitanPdfFontProgram? dco_decode_opt_box_autoadd_titan_pdf_font_program(
+    dynamic raw,
+  );
+
+  @protected
   TitanPdfLinkTarget? dco_decode_opt_box_autoadd_titan_pdf_link_target(
+    dynamic raw,
+  );
+
+  @protected
+  TitanPdfTextAlignment? dco_decode_opt_box_autoadd_titan_pdf_text_alignment(
+    dynamic raw,
+  );
+
+  @protected
+  TitanPdfTextLayout? dco_decode_opt_box_autoadd_titan_pdf_text_layout(
     dynamic raw,
   );
 
@@ -326,10 +422,17 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   TitanRefusal? dco_decode_opt_box_autoadd_titan_refusal(dynamic raw);
 
   @protected
+  TitanSignatureAppearance?
+  dco_decode_opt_box_autoadd_titan_signature_appearance(dynamic raw);
+
+  @protected
   TitanSnapshot? dco_decode_opt_box_autoadd_titan_snapshot(dynamic raw);
 
   @protected
   int? dco_decode_opt_box_autoadd_u_32(dynamic raw);
+
+  @protected
+  BigInt? dco_decode_opt_box_autoadd_u_64(dynamic raw);
 
   @protected
   Uint8List? dco_decode_opt_list_prim_u_8_strict(dynamic raw);
@@ -341,6 +444,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   TitanCase dco_decode_titan_case(dynamic raw);
+
+  @protected
+  TitanCertificate dco_decode_titan_certificate(dynamic raw);
+
+  @protected
+  TitanCertificationLevel dco_decode_titan_certification_level(dynamic raw);
 
   @protected
   TitanCharset dco_decode_titan_charset(dynamic raw);
@@ -368,6 +477,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   TitanMatch dco_decode_titan_match(dynamic raw);
+
+  @protected
+  TitanOfficeFormat dco_decode_titan_office_format(dynamic raw);
 
   @protected
   TitanPdfAnnotationStyle dco_decode_titan_pdf_annotation_style(dynamic raw);
@@ -455,10 +567,22 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  TitanPdfExportFormat dco_decode_titan_pdf_export_format(dynamic raw);
+
+  @protected
   TitanPdfFlattenReport dco_decode_titan_pdf_flatten_report(dynamic raw);
 
   @protected
   TitanPdfFlattenResult dco_decode_titan_pdf_flatten_result(dynamic raw);
+
+  @protected
+  TitanPdfFontChoice dco_decode_titan_pdf_font_choice(dynamic raw);
+
+  @protected
+  TitanPdfFontProgram dco_decode_titan_pdf_font_program(dynamic raw);
+
+  @protected
+  TitanPdfFontSource dco_decode_titan_pdf_font_source(dynamic raw);
 
   @protected
   TitanPdfFormField dco_decode_titan_pdf_form_field(dynamic raw);
@@ -511,10 +635,22 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   TitanPdfLayerMembership dco_decode_titan_pdf_layer_membership(dynamic raw);
 
   @protected
+  TitanPdfLibraryFace dco_decode_titan_pdf_library_face(dynamic raw);
+
+  @protected
   TitanPdfLinkTarget dco_decode_titan_pdf_link_target(dynamic raw);
 
   @protected
   TitanPdfMarkupKind dco_decode_titan_pdf_markup_kind(dynamic raw);
+
+  @protected
+  TitanPdfMetadata dco_decode_titan_pdf_metadata(dynamic raw);
+
+  @protected
+  TitanPdfMetadataEdit dco_decode_titan_pdf_metadata_edit(dynamic raw);
+
+  @protected
+  TitanPdfMetadataEntry dco_decode_titan_pdf_metadata_entry(dynamic raw);
 
   @protected
   TitanPdfNamedDestination dco_decode_titan_pdf_named_destination(dynamic raw);
@@ -610,6 +746,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   TitanPdfTextBlockLine dco_decode_titan_pdf_text_block_line(dynamic raw);
 
   @protected
+  TitanPdfTextFormat dco_decode_titan_pdf_text_format(dynamic raw);
+
+  @protected
+  TitanPdfTextLayout dco_decode_titan_pdf_text_layout(dynamic raw);
+
+  @protected
+  TitanPdfTextSpan dco_decode_titan_pdf_text_span(dynamic raw);
+
+  @protected
   TitanPdfTextWatermarkOptions dco_decode_titan_pdf_text_watermark_options(
     dynamic raw,
   );
@@ -625,6 +770,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   TitanSearchQuery dco_decode_titan_search_query(dynamic raw);
+
+  @protected
+  TitanSignatureAppearance dco_decode_titan_signature_appearance(dynamic raw);
+
+  @protected
+  TitanSignatureCheck dco_decode_titan_signature_check(dynamic raw);
+
+  @protected
+  TitanSignatureOptions dco_decode_titan_signature_options(dynamic raw);
+
+  @protected
+  TitanSigningIdentity dco_decode_titan_signing_identity(dynamic raw);
+
+  @protected
+  TitanSigningSubject dco_decode_titan_signing_subject(dynamic raw);
 
   @protected
   TitanSnapshot dco_decode_titan_snapshot(dynamic raw);
@@ -654,10 +814,23 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   bool sse_decode_bool(SseDeserializer deserializer);
 
   @protected
+  bool sse_decode_box_autoadd_bool(SseDeserializer deserializer);
+
+  @protected
   double sse_decode_box_autoadd_f_64(SseDeserializer deserializer);
 
   @protected
+  TitanCertificationLevel sse_decode_box_autoadd_titan_certification_level(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   TitanMatch sse_decode_box_autoadd_titan_match(SseDeserializer deserializer);
+
+  @protected
+  TitanOfficeFormat sse_decode_box_autoadd_titan_office_format(
+    SseDeserializer deserializer,
+  );
 
   @protected
   TitanPdfAnnotationStyle sse_decode_box_autoadd_titan_pdf_annotation_style(
@@ -716,6 +889,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  TitanPdfFontProgram sse_decode_box_autoadd_titan_pdf_font_program(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   TitanPdfHeaderFooterOptions
   sse_decode_box_autoadd_titan_pdf_header_footer_options(
     SseDeserializer deserializer,
@@ -735,6 +913,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   TitanPdfLinkTarget sse_decode_box_autoadd_titan_pdf_link_target(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  TitanPdfMetadataEdit sse_decode_box_autoadd_titan_pdf_metadata_edit(
     SseDeserializer deserializer,
   );
 
@@ -765,6 +948,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  TitanPdfTextAlignment sse_decode_box_autoadd_titan_pdf_text_alignment(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  TitanPdfTextLayout sse_decode_box_autoadd_titan_pdf_text_layout(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   TitanPdfTextWatermarkOptions
   sse_decode_box_autoadd_titan_pdf_text_watermark_options(
     SseDeserializer deserializer,
@@ -781,6 +974,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  TitanSignatureAppearance sse_decode_box_autoadd_titan_signature_appearance(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  TitanSignatureOptions sse_decode_box_autoadd_titan_signature_options(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  TitanSigningSubject sse_decode_box_autoadd_titan_signing_subject(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   TitanSnapshot sse_decode_box_autoadd_titan_snapshot(
     SseDeserializer deserializer,
   );
@@ -792,6 +1000,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   int sse_decode_box_autoadd_u_32(SseDeserializer deserializer);
+
+  @protected
+  BigInt sse_decode_box_autoadd_u_64(SseDeserializer deserializer);
 
   @protected
   double sse_decode_f_32(SseDeserializer deserializer);
@@ -828,6 +1039,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer);
 
   @protected
+  List<TitanCertificate> sse_decode_list_titan_certificate(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<TitanMatch> sse_decode_list_titan_match(SseDeserializer deserializer);
 
   @protected
@@ -847,6 +1063,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<TitanPdfCanvasPoint> sse_decode_list_titan_pdf_canvas_point(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<TitanPdfFontChoice> sse_decode_list_titan_pdf_font_choice(
     SseDeserializer deserializer,
   );
 
@@ -877,6 +1098,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<TitanPdfLayerMembership> sse_decode_list_titan_pdf_layer_membership(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<TitanPdfLibraryFace> sse_decode_list_titan_pdf_library_face(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<TitanPdfMetadataEntry> sse_decode_list_titan_pdf_metadata_entry(
     SseDeserializer deserializer,
   );
 
@@ -936,7 +1167,22 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<TitanPdfTextFormat> sse_decode_list_titan_pdf_text_format(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<TitanPdfTextSpan> sse_decode_list_titan_pdf_text_span(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<TitanRefusal> sse_decode_list_titan_refusal(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<TitanSignatureCheck> sse_decode_list_titan_signature_check(
     SseDeserializer deserializer,
   );
 
@@ -944,10 +1190,23 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   String? sse_decode_opt_String(SseDeserializer deserializer);
 
   @protected
+  bool? sse_decode_opt_box_autoadd_bool(SseDeserializer deserializer);
+
+  @protected
   double? sse_decode_opt_box_autoadd_f_64(SseDeserializer deserializer);
 
   @protected
+  TitanCertificationLevel? sse_decode_opt_box_autoadd_titan_certification_level(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   TitanMatch? sse_decode_opt_box_autoadd_titan_match(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  TitanOfficeFormat? sse_decode_opt_box_autoadd_titan_office_format(
     SseDeserializer deserializer,
   );
 
@@ -1008,12 +1267,33 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  TitanPdfFontProgram? sse_decode_opt_box_autoadd_titan_pdf_font_program(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   TitanPdfLinkTarget? sse_decode_opt_box_autoadd_titan_pdf_link_target(
     SseDeserializer deserializer,
   );
 
   @protected
+  TitanPdfTextAlignment? sse_decode_opt_box_autoadd_titan_pdf_text_alignment(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  TitanPdfTextLayout? sse_decode_opt_box_autoadd_titan_pdf_text_layout(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   TitanRefusal? sse_decode_opt_box_autoadd_titan_refusal(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  TitanSignatureAppearance?
+  sse_decode_opt_box_autoadd_titan_signature_appearance(
     SseDeserializer deserializer,
   );
 
@@ -1026,6 +1306,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   int? sse_decode_opt_box_autoadd_u_32(SseDeserializer deserializer);
 
   @protected
+  BigInt? sse_decode_opt_box_autoadd_u_64(SseDeserializer deserializer);
+
+  @protected
   Uint8List? sse_decode_opt_list_prim_u_8_strict(SseDeserializer deserializer);
 
   @protected
@@ -1035,6 +1318,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   TitanCase sse_decode_titan_case(SseDeserializer deserializer);
+
+  @protected
+  TitanCertificate sse_decode_titan_certificate(SseDeserializer deserializer);
+
+  @protected
+  TitanCertificationLevel sse_decode_titan_certification_level(
+    SseDeserializer deserializer,
+  );
 
   @protected
   TitanCharset sse_decode_titan_charset(SseDeserializer deserializer);
@@ -1068,6 +1359,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   TitanMatch sse_decode_titan_match(SseDeserializer deserializer);
+
+  @protected
+  TitanOfficeFormat sse_decode_titan_office_format(
+    SseDeserializer deserializer,
+  );
 
   @protected
   TitanPdfAnnotationStyle sse_decode_titan_pdf_annotation_style(
@@ -1183,12 +1479,32 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  TitanPdfExportFormat sse_decode_titan_pdf_export_format(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   TitanPdfFlattenReport sse_decode_titan_pdf_flatten_report(
     SseDeserializer deserializer,
   );
 
   @protected
   TitanPdfFlattenResult sse_decode_titan_pdf_flatten_result(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  TitanPdfFontChoice sse_decode_titan_pdf_font_choice(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  TitanPdfFontProgram sse_decode_titan_pdf_font_program(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  TitanPdfFontSource sse_decode_titan_pdf_font_source(
     SseDeserializer deserializer,
   );
 
@@ -1259,12 +1575,30 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  TitanPdfLibraryFace sse_decode_titan_pdf_library_face(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   TitanPdfLinkTarget sse_decode_titan_pdf_link_target(
     SseDeserializer deserializer,
   );
 
   @protected
   TitanPdfMarkupKind sse_decode_titan_pdf_markup_kind(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  TitanPdfMetadata sse_decode_titan_pdf_metadata(SseDeserializer deserializer);
+
+  @protected
+  TitanPdfMetadataEdit sse_decode_titan_pdf_metadata_edit(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  TitanPdfMetadataEntry sse_decode_titan_pdf_metadata_entry(
     SseDeserializer deserializer,
   );
 
@@ -1404,6 +1738,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  TitanPdfTextFormat sse_decode_titan_pdf_text_format(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  TitanPdfTextLayout sse_decode_titan_pdf_text_layout(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  TitanPdfTextSpan sse_decode_titan_pdf_text_span(SseDeserializer deserializer);
+
+  @protected
   TitanPdfTextWatermarkOptions sse_decode_titan_pdf_text_watermark_options(
     SseDeserializer deserializer,
   );
@@ -1421,6 +1768,31 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   TitanSearchQuery sse_decode_titan_search_query(SseDeserializer deserializer);
+
+  @protected
+  TitanSignatureAppearance sse_decode_titan_signature_appearance(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  TitanSignatureCheck sse_decode_titan_signature_check(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  TitanSignatureOptions sse_decode_titan_signature_options(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  TitanSigningIdentity sse_decode_titan_signing_identity(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  TitanSigningSubject sse_decode_titan_signing_subject(
+    SseDeserializer deserializer,
+  );
 
   @protected
   TitanSnapshot sse_decode_titan_snapshot(SseDeserializer deserializer);
@@ -1450,11 +1822,26 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_bool(bool self, SseSerializer serializer);
 
   @protected
+  void sse_encode_box_autoadd_bool(bool self, SseSerializer serializer);
+
+  @protected
   void sse_encode_box_autoadd_f_64(double self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_titan_certification_level(
+    TitanCertificationLevel self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_box_autoadd_titan_match(
     TitanMatch self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_titan_office_format(
+    TitanOfficeFormat self,
     SseSerializer serializer,
   );
 
@@ -1525,6 +1912,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_titan_pdf_font_program(
+    TitanPdfFontProgram self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_titan_pdf_header_footer_options(
     TitanPdfHeaderFooterOptions self,
     SseSerializer serializer,
@@ -1545,6 +1938,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_titan_pdf_link_target(
     TitanPdfLinkTarget self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_titan_pdf_metadata_edit(
+    TitanPdfMetadataEdit self,
     SseSerializer serializer,
   );
 
@@ -1579,6 +1978,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_titan_pdf_text_alignment(
+    TitanPdfTextAlignment self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_titan_pdf_text_layout(
+    TitanPdfTextLayout self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_titan_pdf_text_watermark_options(
     TitanPdfTextWatermarkOptions self,
     SseSerializer serializer,
@@ -1597,6 +2008,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_titan_signature_appearance(
+    TitanSignatureAppearance self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_titan_signature_options(
+    TitanSignatureOptions self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_titan_signing_subject(
+    TitanSigningSubject self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_titan_snapshot(
     TitanSnapshot self,
     SseSerializer serializer,
@@ -1610,6 +2039,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_box_autoadd_u_32(int self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_u_64(BigInt self, SseSerializer serializer);
 
   @protected
   void sse_encode_f_32(double self, SseSerializer serializer);
@@ -1657,6 +2089,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_titan_certificate(
+    List<TitanCertificate> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_titan_match(
     List<TitanMatch> self,
     SseSerializer serializer,
@@ -1683,6 +2121,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_titan_pdf_canvas_point(
     List<TitanPdfCanvasPoint> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_titan_pdf_font_choice(
+    List<TitanPdfFontChoice> self,
     SseSerializer serializer,
   );
 
@@ -1719,6 +2163,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_titan_pdf_layer_membership(
     List<TitanPdfLayerMembership> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_titan_pdf_library_face(
+    List<TitanPdfLibraryFace> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_titan_pdf_metadata_entry(
+    List<TitanPdfMetadataEntry> self,
     SseSerializer serializer,
   );
 
@@ -1789,8 +2245,26 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_titan_pdf_text_format(
+    List<TitanPdfTextFormat> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_titan_pdf_text_span(
+    List<TitanPdfTextSpan> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_titan_refusal(
     List<TitanRefusal> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_titan_signature_check(
+    List<TitanSignatureCheck> self,
     SseSerializer serializer,
   );
 
@@ -1798,11 +2272,26 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_opt_String(String? self, SseSerializer serializer);
 
   @protected
+  void sse_encode_opt_box_autoadd_bool(bool? self, SseSerializer serializer);
+
+  @protected
   void sse_encode_opt_box_autoadd_f_64(double? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_titan_certification_level(
+    TitanCertificationLevel? self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_opt_box_autoadd_titan_match(
     TitanMatch? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_titan_office_format(
+    TitanOfficeFormat? self,
     SseSerializer serializer,
   );
 
@@ -1867,14 +2356,38 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_titan_pdf_font_program(
+    TitanPdfFontProgram? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_titan_pdf_link_target(
     TitanPdfLinkTarget? self,
     SseSerializer serializer,
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_titan_pdf_text_alignment(
+    TitanPdfTextAlignment? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_titan_pdf_text_layout(
+    TitanPdfTextLayout? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_titan_refusal(
     TitanRefusal? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_titan_signature_appearance(
+    TitanSignatureAppearance? self,
     SseSerializer serializer,
   );
 
@@ -1886,6 +2399,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_opt_box_autoadd_u_32(int? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_u_64(BigInt? self, SseSerializer serializer);
 
   @protected
   void sse_encode_opt_list_prim_u_8_strict(
@@ -1901,6 +2417,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_titan_case(TitanCase self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_titan_certificate(
+    TitanCertificate self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_titan_certification_level(
+    TitanCertificationLevel self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_titan_charset(TitanCharset self, SseSerializer serializer);
@@ -1943,6 +2471,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_titan_match(TitanMatch self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_titan_office_format(
+    TitanOfficeFormat self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_titan_pdf_annotation_style(
@@ -2083,6 +2617,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_titan_pdf_export_format(
+    TitanPdfExportFormat self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_titan_pdf_flatten_report(
     TitanPdfFlattenReport self,
     SseSerializer serializer,
@@ -2091,6 +2631,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_titan_pdf_flatten_result(
     TitanPdfFlattenResult self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_titan_pdf_font_choice(
+    TitanPdfFontChoice self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_titan_pdf_font_program(
+    TitanPdfFontProgram self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_titan_pdf_font_source(
+    TitanPdfFontSource self,
     SseSerializer serializer,
   );
 
@@ -2173,6 +2731,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_titan_pdf_library_face(
+    TitanPdfLibraryFace self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_titan_pdf_link_target(
     TitanPdfLinkTarget self,
     SseSerializer serializer,
@@ -2181,6 +2745,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_titan_pdf_markup_kind(
     TitanPdfMarkupKind self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_titan_pdf_metadata(
+    TitanPdfMetadata self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_titan_pdf_metadata_edit(
+    TitanPdfMetadataEdit self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_titan_pdf_metadata_entry(
+    TitanPdfMetadataEntry self,
     SseSerializer serializer,
   );
 
@@ -2359,6 +2941,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_titan_pdf_text_format(
+    TitanPdfTextFormat self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_titan_pdf_text_layout(
+    TitanPdfTextLayout self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_titan_pdf_text_span(
+    TitanPdfTextSpan self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_titan_pdf_text_watermark_options(
     TitanPdfTextWatermarkOptions self,
     SseSerializer serializer,
@@ -2382,6 +2982,36 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_titan_search_query(
     TitanSearchQuery self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_titan_signature_appearance(
+    TitanSignatureAppearance self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_titan_signature_check(
+    TitanSignatureCheck self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_titan_signature_options(
+    TitanSignatureOptions self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_titan_signing_identity(
+    TitanSigningIdentity self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_titan_signing_subject(
+    TitanSigningSubject self,
     SseSerializer serializer,
   );
 

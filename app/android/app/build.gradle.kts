@@ -12,7 +12,7 @@ plugins {
 // The environment is checked first so a CI runner can supply the same four
 // values without writing a file. A build that finds none of it falls back to
 // the debug key, which is what keeps `flutter run --release` working on a
-// developer's machine — but that build cannot be uploaded to Play, and the
+// developer's machine, but that build cannot be uploaded to Play, and the
 // warning below says so rather than letting it fail at the upload step.
 val keyProperties = Properties().apply {
     val file = rootProject.file("key.properties")
@@ -91,7 +91,7 @@ android {
                 logger.warn(
                     "OnePDF: no release keystore found (android/key.properties " +
                         "or ANDROID_KEYSTORE_* in the environment). Signing " +
-                        "with the debug key — this build cannot be uploaded " +
+                        "with the debug key; this build cannot be uploaded " +
                         "to Play.",
                 )
                 signingConfigs.getByName("debug")

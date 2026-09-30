@@ -2,7 +2,7 @@
 //!
 //! The contract this module exists to uphold: **open → save with no edits must
 //! reproduce the original bytes exactly.** That means remembering three things
-//! the naive "just use UTF-8" approach throws away — the charset, whether the
+//! the naive "just use UTF-8" approach throws away: the charset, whether the
 //! file carried a byte-order mark, and the original line endings.
 
 use chardetng::EncodingDetector;
@@ -13,7 +13,7 @@ use super::error::{CoreError, Result};
 /// How the file's bytes map to text.
 ///
 /// UTF-16 is split out from [`Charset::Legacy`] because `encoding_rs` is
-/// decode-only for UTF-16 — encoding back to it is done by hand below.
+/// decode-only for UTF-16: encoding back to it is done by hand below.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Charset {
     Utf8,
@@ -58,7 +58,7 @@ pub enum LineEnding {
     Lf,
     CrLf,
     Cr,
-    /// More than one convention present — preserved verbatim, never normalised.
+    /// More than one convention present: preserved verbatim, never normalised.
     Mixed,
     /// No line break at all (single-line or empty file).
     None,

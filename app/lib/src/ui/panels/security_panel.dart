@@ -109,7 +109,7 @@ class _SecurityPanelState extends State<SecurityPanel> {
                 if (signatures?.saveWillReportAChange == true)
                   'saving will show as a change',
               ].join(' · ').isEmpty
-                  ? 'Detected, never verified — this engine makes no '
+                  ? 'Detected, never verified. This engine makes no '
                         'validity claim.'
                   : '${[
                       if (signatures?.certified == true) 'certified',

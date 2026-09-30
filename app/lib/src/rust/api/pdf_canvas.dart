@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `canvas_batch_edit`, `canvas_edit`, `document_edit`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `try_from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `try_from`
 
 int pdfCanvasPageCount({required int id}) =>
     RustLib.instance.api.crateApiPdfCanvasPdfCanvasPageCount(id: id);
@@ -194,6 +194,44 @@ List<TitanPdfCanvasElement> pdfCanvasGroupMembers({
   elementId: elementId,
 );
 
+/// The faces of the open font library rewriting a block would draw with that
+/// have not been fetched yet: a family chosen from the library, letters the
+/// document's own fonts lack drawn in their own family, a real bold or italic
+/// the document does not have, the faces a scan's words look like. Fetch
+/// them, hand each over with [`install_library_font`], then commit the edit
+/// with the same arguments ([`replace_pdf_canvas_text_block_formatted`]). An
+/// edit committed without them is drawn as it was before the library.
+List<TitanPdfLibraryFace> pdfFontsWanted({
+  required int id,
+  required List<int> elementIds,
+  required String text,
+  required List<TitanPdfTextFormat> formats,
+}) => RustLib.instance.api.crateApiPdfCanvasPdfFontsWanted(
+  id: id,
+  elementIds: elementIds,
+  text: text,
+  formats: formats,
+);
+
+/// Hand over a fetched face of the open font library, for every document. It
+/// must be the file the library names: its SHA-256 is checked.
+void installLibraryFont({required String faceId, required List<int> bytes}) =>
+    RustLib.instance.api.crateApiPdfCanvasInstallLibraryFont(
+      faceId: faceId,
+      bytes: bytes,
+    );
+
+/// Every face of one of the library's families, fetched or not: for an editor
+/// that shows text in a family as it is typed.
+List<TitanPdfLibraryFace> pdfLibraryFontFaces({required String family}) =>
+    RustLib.instance.api.crateApiPdfCanvasPdfLibraryFontFaces(family: family);
+
+/// The families text in this document can be set in, for an editor's font
+/// list: the document's own fonts first, then the standard PDF faces, then
+/// whatever [`register_pdf_font`] has added.
+List<TitanPdfFontChoice> pdfCanvasFonts({required int id}) =>
+    RustLib.instance.api.crateApiPdfCanvasPdfCanvasFonts(id: id);
+
 /// The text blocks on a page, top to bottom: what an editor should box.
 List<TitanPdfTextBlock> pdfCanvasTextBlocks({
   required int id,
@@ -201,6 +239,33 @@ List<TitanPdfTextBlock> pdfCanvasTextBlocks({
 }) => RustLib.instance.api.crateApiPdfCanvasPdfCanvasTextBlocks(
   id: id,
   pageIndex: pageIndex,
+);
+
+/// [`replace_pdf_canvas_text_block`], with formatting asked for over stretches
+/// of the new text and with how the block as a whole is set: what an editor
+/// that shows formatting sends back. One undo step.
+TitanPdfCanvasBatchEditOutcome replacePdfCanvasTextBlockFormatted({
+  required int id,
+  required List<int> elementIds,
+  required String text,
+  required List<TitanPdfTextFormat> formats,
+  TitanPdfTextLayout? layout,
+}) => RustLib.instance.api.crateApiPdfCanvasReplacePdfCanvasTextBlockFormatted(
+  id: id,
+  elementIds: elementIds,
+  text: text,
+  formats: formats,
+  layout: layout,
+);
+
+/// The program of a font the document embeds, by the key a span names it
+/// with, so a host can show text in it. `None` when Titan cannot hand it out.
+TitanPdfFontProgram? pdfDocumentFontProgram({
+  required int id,
+  required String fontKey,
+}) => RustLib.instance.api.crateApiPdfCanvasPdfDocumentFontProgram(
+  id: id,
+  fontKey: fontKey,
 );
 
 /// Rewrite a text block, re-wrapped in its own frame and keeping the style of
@@ -216,7 +281,8 @@ TitanPdfCanvasBatchEditOutcome replacePdfCanvasTextBlock({
 );
 
 /// Move or resize a text block. A new width re-wraps its text; the height is
-/// ignored, since a block is as tall as its text.
+/// ignored, since a block is as tall as its text. For text set at an angle,
+/// `bounds` is where its `frame` goes: the box it is drawn turned from.
 TitanPdfCanvasBatchEditOutcome movePdfCanvasTextBlock({
   required int id,
   required List<int> elementIds,
@@ -315,6 +381,12 @@ TitanPdfCanvasBatchEditOutcome snapPdfCanvasElements({
   gridSize: gridSize,
 );
 
+/// A new paragraph on the page.
+///
+/// `color` is what the letters are written in; unstated is the PDF default,
+/// black. `font_name` is a family from [`pdf_canvas_fonts`], and everything
+/// else about how the text is drawn can be changed afterwards with
+/// [`replace_pdf_canvas_text_block_formatted`].
 TitanPdfCanvasEditOutcome addPdfCanvasText({
   required int id,
   required int pageIndex,
@@ -323,6 +395,7 @@ TitanPdfCanvasEditOutcome addPdfCanvasText({
   String? fontName,
   required double fontSize,
   required double rotationDegrees,
+  TitanPdfCanvasColor? color,
 }) => RustLib.instance.api.crateApiPdfCanvasAddPdfCanvasText(
   id: id,
   pageIndex: pageIndex,
@@ -331,6 +404,7 @@ TitanPdfCanvasEditOutcome addPdfCanvasText({
   fontName: fontName,
   fontSize: fontSize,
   rotationDegrees: rotationDegrees,
+  color: color,
 );
 
 /// Register a font so text outside Western European can be written.
@@ -340,7 +414,7 @@ TitanPdfCanvasEditOutcome addPdfCanvasText({
 /// a CJK face runs to several megabytes.
 ///
 /// Refuses a font whose licence forbids embedding, and one that is not a
-/// readable TrueType/OpenType program — at registration, so the user learns
+/// readable TrueType/OpenType program: at registration, so the user learns
 /// while choosing rather than after typing.
 Future<void> registerPdfFont({required int id, required List<int> bytes}) =>
     RustLib.instance.api.crateApiPdfCanvasRegisterPdfFont(id: id, bytes: bytes);
@@ -489,7 +563,7 @@ TitanPdfDocumentEditOutcome removePdfDocumentDecorations({
   kind: kind,
 );
 
-/// Draw freehand strokes onto a page — a signature, an initial, a tick.
+/// Draw freehand strokes onto a page: a signature, an initial, a tick.
 ///
 /// `strokes` holds one list of points per continuous movement of the finger or
 /// pen, in displayed page coordinates. A stroke of a single point is a dot.
@@ -516,7 +590,7 @@ TitanPdfCanvasEditOutcome addPdfCanvasInk({
 /// squiggle.
 ///
 /// `regions` are the rectangles the marked words occupy, in displayed page
-/// coordinates — one per line of the selection, which is what makes a highlight
+/// coordinates: one per line of the selection, which is what makes a highlight
 /// follow the text rather than boxing the whole paragraph.
 ///
 /// A mark is not part of the page's drawing program, so this works on pages
@@ -543,7 +617,7 @@ TitanPdfCanvasEditOutcome addPdfCanvasMarkup({
 /// Leave a sticky note at a point on the page.
 ///
 /// The icon is a fixed 20 points square. `contents` is what the reader typed,
-/// and every viewer shows it on a click — in any script, because a comment is
+/// and every viewer shows it on a click: in any script, because a comment is
 /// stored as text rather than drawn.
 TitanPdfCanvasEditOutcome addPdfCanvasNote({
   required int id,
@@ -564,7 +638,7 @@ TitanPdfCanvasEditOutcome addPdfCanvasNote({
 /// Draw a rectangle, an ellipse, a line or an arrow.
 ///
 /// `from` and `to` are the opposite corners of a rectangle or ellipse, and the
-/// two ends of a line or arrow — the arrowhead is drawn at `to`.
+/// two ends of a line or arrow: the arrowhead is drawn at `to`.
 TitanPdfCanvasEditOutcome addPdfCanvasShape({
   required int id,
   required int pageIndex,
@@ -588,11 +662,11 @@ TitanPdfCanvasEditOutcome addPdfCanvasShape({
 /// Put a box of text on the page as a mark rather than as page content.
 ///
 /// Unlike `addPdfCanvasText` this leaves the page's drawing program alone, so
-/// it works on a page Titan will not redraw — and the box stays a separate
+/// it works on a page Titan will not redraw, and the box stays a separate
 /// object the reader can move or remove later.
 ///
-/// `callout` turns it into a labelled pointer: pass the tip — the point on the
-/// page the note is about — and optionally a second point the line bends at.
+/// `callout` turns it into a labelled pointer: pass the tip: the point on the
+/// page the note is about, and optionally a second point the line bends at.
 /// Where the line meets the box is worked out here, so a caller never has to
 /// intersect a line with a rectangle. Pass an empty list for a plain box.
 TitanPdfCanvasEditOutcome addPdfCanvasTextBox({
@@ -638,7 +712,7 @@ TitanPdfCanvasEditOutcome addPdfCanvasPolygon({
 
 /// Answer a mark with a written reply.
 ///
-/// The reply sits at the same place as the mark it answers and draws nothing —
+/// The reply sits at the same place as the mark it answers and draws nothing:
 /// it belongs in a comment list, where an icon of its own would land exactly on
 /// top of the one it replies to. Read the thread back through `replyTo` on each
 /// element, which holds the id of the mark being answered.
@@ -657,7 +731,7 @@ TitanPdfCanvasEditOutcome addPdfCanvasReply({
   author: author,
 );
 
-/// Change how a mark is drawn — its colour, fill, opacity or line width.
+/// Change how a mark is drawn: its colour, fill, opacity or line width.
 ///
 /// Works on marks Titan made and on marks that came with the file. For the
 /// second, Titan has to draw the mark again, because a mark's colour lives in
@@ -675,7 +749,7 @@ TitanPdfCanvasEditOutcome setPdfCanvasAnnotationStyle({
   style: style,
 );
 
-/// Stamp a short phrase — "Approved", "Draft", "Paid" — inside a border.
+/// Stamp a short phrase, "Approved", "Draft", "Paid", inside a border.
 ///
 /// The label is sized to its frame rather than to `style.fontSize`, which caps
 /// it: a stamp that overflows its own border reads as a mistake.
@@ -1101,6 +1175,11 @@ int clearPdfOcr({required int id, required List<int> pageIndices}) => RustLib
 /// and the page becomes searchable, so it survives saving and reopening. Use it
 /// rather than `convertScannedPdfPageToEditableBlank`, which rebuilds the page
 /// from positioned objects and drops the picture.
+///
+/// The recognised words themselves are marked as the layer (their
+/// `decorationKind` becomes `ocrLayer`), and stay the scan's words to edit:
+/// the save writes them as they stand then, and a file reopened reads them
+/// back as recognised words, editable as before.
 TitanPdfDocumentEditOutcome persistPdfOcrLayer({
   required int id,
   required List<int> pageIndices,
@@ -1126,7 +1205,7 @@ TitanPdfCanvasEditOutcome redoPdfCanvas({required int id}) =>
 
 /// Draw a PDF page to an image.
 ///
-/// `scale` is 1.0 for 72 pixels per inch — 2.0 suits a screen, 4.0 approaches
+/// `scale` is 1.0 for 72 pixels per inch: 2.0 suits a screen, 4.0 approaches
 /// print. Async because rasterising a page is real work and a large one at a
 /// high scale is tens of megabytes of pixels.
 Future<TitanRenderedPage> renderPdfPage({
@@ -1139,7 +1218,22 @@ Future<TitanRenderedPage> renderPdfPage({
   scale: scale,
 );
 
-/// Draw one rectangle of a page — a viewport tile.
+/// Draw a page of a password-protected PDF: [`render_pdf_page`] with the
+/// password that opens the file. Without it an encrypted document's pages
+/// cannot be drawn at all. `None` draws an unprotected file.
+Future<TitanRenderedPage> renderPdfPageWithPassword({
+  required List<int> bytes,
+  String? password,
+  required int pageIndex,
+  required double scale,
+}) => RustLib.instance.api.crateApiPdfCanvasRenderPdfPageWithPassword(
+  bytes: bytes,
+  password: password,
+  pageIndex: pageIndex,
+  scale: scale,
+);
+
+/// Draw one rectangle of a page: a viewport tile.
 ///
 /// `left`/`top`/`width`/`height` are pixels at the requested `scale`, with the
 /// origin at the page's top-left. A tile at the right or bottom edge is
@@ -1147,8 +1241,8 @@ Future<TitanRenderedPage> renderPdfPage({
 /// special-casing of the last row and column.
 ///
 /// **This is not yet cheaper to render than a whole page**, only cheaper to
-/// carry. `hayro` cannot render an arbitrary region — its transform takes a
-/// scale but no origin — so Titan draws the page and cuts the rectangle out.
+/// carry. `hayro` cannot render an arbitrary region: its transform takes a
+/// scale but no origin, so Titan draws the page and cuts the rectangle out.
 /// The saving is the bridge payload, which is the dominant cost in practice: a
 /// 512×512 tile is a megabyte where the page behind it at 8× is over a hundred.
 /// The `MAX_PIXELS` ceiling still applies to the whole page, so very deep zoom
@@ -1190,6 +1284,31 @@ Future<List<Uint8List>> pdfPagesToImages({
 }) => RustLib.instance.api.crateApiPdfCanvasPdfPagesToImages(
   bytes: bytes,
   scale: scale,
+);
+
+/// Draw one page as a JPEG at `quality` (1–100). Scale as for
+/// [`render_pdf_page_png`].
+Future<Uint8List> renderPdfPageJpeg({
+  required List<int> bytes,
+  required int pageIndex,
+  required double scale,
+  required int quality,
+}) => RustLib.instance.api.crateApiPdfCanvasRenderPdfPageJpeg(
+  bytes: bytes,
+  pageIndex: pageIndex,
+  scale: scale,
+  quality: quality,
+);
+
+/// Export every page of a PDF as a JPEG at `quality` (1–100).
+Future<List<Uint8List>> pdfPagesToJpeg({
+  required List<int> bytes,
+  required double scale,
+  required int quality,
+}) => RustLib.instance.api.crateApiPdfCanvasPdfPagesToJpeg(
+  bytes: bytes,
+  scale: scale,
+  quality: quality,
 );
 
 /// How a mark is drawn.
@@ -1488,7 +1607,7 @@ class TitanPdfCanvasElement {
   final int? replyTo;
 
   /// How this mark is drawn, whoever made it. `null` for anything that is not
-  /// a mark — and, for a mark that came with the file, `null` also means
+  /// a mark: and, for a mark that came with the file, `null` also means
   /// `setPdfCanvasAnnotationStyle` would refuse it, because Titan cannot draw
   /// that kind again.
   final TitanPdfAnnotationStyle? annotationStyle;
@@ -1539,7 +1658,7 @@ class TitanPdfCanvasElement {
   ///
   /// PDF *intersects* nested clips and this is only the innermost shape, so
   /// drawing exactly this can show content an enclosing clip would have
-  /// removed. `clipBounds` is the true intersection of every clip in force —
+  /// removed. `clipBounds` is the true intersection of every clip in force:
   /// exact for the ordinary rectangular case, and a correct culling box
   /// always.
   final List<TitanPdfCanvasPoint> clipPoints;
@@ -1826,7 +1945,7 @@ enum TitanPdfCanvasPageMode { original, editableBlank }
 
 /// How a vector path is painted.
 ///
-/// `fill` and `stroke` are `null` when the path is *not* filled or stroked —
+/// `fill` and `stroke` are `null` when the path is *not* filled or stroked:
 /// the operator that ended the path decides that, not the colours in force, so
 /// a null here means "not painted this way" rather than "colour unknown".
 class TitanPdfCanvasPathPaint {
@@ -1944,6 +2063,102 @@ class TitanPdfDocumentEditOutcome {
           textPatch == other.textPatch &&
           canUndo == other.canUndo &&
           canRedo == other.canRedo;
+}
+
+/// A family text can be set in: see [`pdf_canvas_fonts`].
+class TitanPdfFontChoice {
+  /// The name to pass as [`TitanPdfTextFormat::font_family`].
+  final String family;
+  final TitanPdfFontSource source;
+
+  /// Whether the family has a real bold or italic face here. Where it does
+  /// not, asking for one still works: the weight or the slant is drawn on.
+  final bool hasBold;
+  final bool hasItalic;
+
+  /// For a library family, its kind: "Sans Serif", "Serif", "Display",
+  /// "Handwriting" or "Monospace".
+  final String? category;
+
+  /// A library family none of whose faces has been fetched yet.
+  final bool needsDownload;
+
+  const TitanPdfFontChoice({
+    required this.family,
+    required this.source,
+    required this.hasBold,
+    required this.hasItalic,
+    this.category,
+    required this.needsDownload,
+  });
+
+  @override
+  int get hashCode =>
+      family.hashCode ^
+      source.hashCode ^
+      hasBold.hashCode ^
+      hasItalic.hashCode ^
+      category.hashCode ^
+      needsDownload.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is TitanPdfFontChoice &&
+          runtimeType == other.runtimeType &&
+          family == other.family &&
+          source == other.source &&
+          hasBold == other.hasBold &&
+          hasItalic == other.hasItalic &&
+          category == other.category &&
+          needsDownload == other.needsDownload;
+}
+
+/// A font program a document embeds, to show text in.
+class TitanPdfFontProgram {
+  /// A TrueType program: what a browser's `FontFace` or Flutter's
+  /// `FontLoader` loads.
+  final Uint8List bytes;
+  final String? family;
+  final int weight;
+  final bool italic;
+
+  const TitanPdfFontProgram({
+    required this.bytes,
+    this.family,
+    required this.weight,
+    required this.italic,
+  });
+
+  @override
+  int get hashCode =>
+      bytes.hashCode ^ family.hashCode ^ weight.hashCode ^ italic.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is TitanPdfFontProgram &&
+          runtimeType == other.runtimeType &&
+          bytes == other.bytes &&
+          family == other.family &&
+          weight == other.weight &&
+          italic == other.italic;
+}
+
+/// Where a face text can be set in comes from.
+enum TitanPdfFontSource {
+  /// One of the document's own fonts: text set in it matches the page.
+  document,
+
+  /// A standard PDF face, which every reader supplies.
+  standard,
+
+  /// A font registered with the document by [`register_pdf_font`].
+  registered,
+
+  /// A family of the open font library: fetched the first time text is set
+  /// in it. See [`pdf_fonts_wanted`].
+  library_,
 }
 
 class TitanPdfFormField {
@@ -2248,6 +2463,59 @@ class TitanPdfLayerMembership {
           pageIndex == other.pageIndex &&
           layerIds == other.layerIds &&
           contentIds == other.contentIds;
+}
+
+/// A face of the open font library: where its file is, and what to hand it
+/// over as once fetched ([`install_library_font`]).
+class TitanPdfLibraryFace {
+  /// The face's name to the engine: family, colon, weight, and `i` for an
+  /// italic.
+  final String id;
+  final String family;
+  final int weight;
+  final bool italic;
+
+  /// Where to fetch the file.
+  final String url;
+
+  /// The file's SHA-256, lowercase hex: the engine refuses any other file.
+  final String sha256;
+
+  /// The file's size, to say how much a fetch costs.
+  final int bytes;
+
+  const TitanPdfLibraryFace({
+    required this.id,
+    required this.family,
+    required this.weight,
+    required this.italic,
+    required this.url,
+    required this.sha256,
+    required this.bytes,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      family.hashCode ^
+      weight.hashCode ^
+      italic.hashCode ^
+      url.hashCode ^
+      sha256.hashCode ^
+      bytes.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is TitanPdfLibraryFace &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          family == other.family &&
+          weight == other.weight &&
+          italic == other.italic &&
+          url == other.url &&
+          sha256 == other.sha256 &&
+          bytes == other.bytes;
 }
 
 /// Exactly one field is set. A struct keeps the generated Dart surface simple
@@ -2779,7 +3047,19 @@ enum TitanPdfTextAlignment { left, center, right, justify }
 class TitanPdfTextBlock {
   final int id;
   final int pageIndex;
+
+  /// The box the block covers on the page.
   final TitanPdfCanvasBounds bounds;
+
+  /// Clockwise degrees the block's lines run at: 0 for level text, 270 for
+  /// text running up the page.
+  final double rotationDegrees;
+
+  /// The block's box in its own frame, placed so that turning it by
+  /// `rotation_degrees` about its centre sets it on the page: what an editor
+  /// draws, turned. Lines' boxes and baselines are in this frame. The same
+  /// as `bounds` for level text.
+  final TitanPdfCanvasBounds frame;
 
   /// The block's text, with soft line breaks read as spaces and explicit
   /// ones as `\n`.
@@ -2805,6 +3085,15 @@ class TitanPdfTextBlock {
   final bool serif;
   final bool monospace;
 
+  /// That font's name across the document, family and weight (1–1000).
+  final String? fontKey;
+  final String? fontFamily;
+  final int fontWeight;
+
+  /// How every stretch of the text is drawn, in order, covering all of it:
+  /// each word in its own face, weight, slant, spacing and lines.
+  final List<TitanPdfTextSpan> spans;
+
   /// Why this block cannot be rewritten, when it cannot.
   final String? refusal;
 
@@ -2812,6 +3101,8 @@ class TitanPdfTextBlock {
     required this.id,
     required this.pageIndex,
     required this.bounds,
+    required this.rotationDegrees,
+    required this.frame,
     required this.text,
     required this.elementIds,
     required this.lines,
@@ -2826,6 +3117,10 @@ class TitanPdfTextBlock {
     required this.italic,
     required this.serif,
     required this.monospace,
+    this.fontKey,
+    this.fontFamily,
+    required this.fontWeight,
+    required this.spans,
     this.refusal,
   });
 
@@ -2834,6 +3129,8 @@ class TitanPdfTextBlock {
       id.hashCode ^
       pageIndex.hashCode ^
       bounds.hashCode ^
+      rotationDegrees.hashCode ^
+      frame.hashCode ^
       text.hashCode ^
       elementIds.hashCode ^
       lines.hashCode ^
@@ -2848,6 +3145,10 @@ class TitanPdfTextBlock {
       italic.hashCode ^
       serif.hashCode ^
       monospace.hashCode ^
+      fontKey.hashCode ^
+      fontFamily.hashCode ^
+      fontWeight.hashCode ^
+      spans.hashCode ^
       refusal.hashCode;
 
   @override
@@ -2858,6 +3159,8 @@ class TitanPdfTextBlock {
           id == other.id &&
           pageIndex == other.pageIndex &&
           bounds == other.bounds &&
+          rotationDegrees == other.rotationDegrees &&
+          frame == other.frame &&
           text == other.text &&
           elementIds == other.elementIds &&
           lines == other.lines &&
@@ -2872,6 +3175,10 @@ class TitanPdfTextBlock {
           italic == other.italic &&
           serif == other.serif &&
           monospace == other.monospace &&
+          fontKey == other.fontKey &&
+          fontFamily == other.fontFamily &&
+          fontWeight == other.fontWeight &&
+          spans == other.spans &&
           refusal == other.refusal;
 }
 
@@ -2904,6 +3211,253 @@ class TitanPdfTextBlockLine {
           baseline == other.baseline &&
           elementIds == other.elementIds &&
           text == other.text;
+}
+
+/// Formatting asked for over a stretch of a block's new text. A property left
+/// `None` stays as the text around it has it.
+///
+/// This is everything an editor can change about how a stretch of text is
+/// drawn. A caller switching one thing on fills in that one field and leaves
+/// the rest `None`; the text keeps the face, size, colour and spacing it has.
+class TitanPdfTextFormat {
+  /// In UTF-16 code units of the new text.
+  final int start;
+  final int end;
+  final bool? bold;
+  final bool? italic;
+  final bool? underline;
+  final bool? strikethrough;
+
+  /// A family from [`pdf_canvas_fonts`]. One nothing answers to is ignored,
+  /// so text is never moved into a face that does not exist.
+  final String? fontFamily;
+
+  /// Points.
+  final double? fontSize;
+  final TitanPdfCanvasColor? color;
+
+  /// Extra space after each letter, in points: tracking. Negative sets the
+  /// letters tighter than the face draws them.
+  final double? letterSpacing;
+
+  /// How much wider than its face draws it the text is set: 1 as designed,
+  /// below 1 condensed, above 1 extended.
+  final double? horizontalScale;
+
+  /// How far above the line the text sits, in points; negative is below. A
+  /// superscript or a subscript is this together with a smaller size.
+  final double? rise;
+
+  /// 0 is invisible, 1 solid.
+  final double? opacity;
+
+  /// The width, in points, of the outline stroked round the glyphs; 0 takes
+  /// it away.
+  final double? outlineWidth;
+
+  /// What that outline is stroked in; the text's own colour when unset.
+  final TitanPdfCanvasColor? outlineColor;
+
+  const TitanPdfTextFormat({
+    required this.start,
+    required this.end,
+    this.bold,
+    this.italic,
+    this.underline,
+    this.strikethrough,
+    this.fontFamily,
+    this.fontSize,
+    this.color,
+    this.letterSpacing,
+    this.horizontalScale,
+    this.rise,
+    this.opacity,
+    this.outlineWidth,
+    this.outlineColor,
+  });
+
+  @override
+  int get hashCode =>
+      start.hashCode ^
+      end.hashCode ^
+      bold.hashCode ^
+      italic.hashCode ^
+      underline.hashCode ^
+      strikethrough.hashCode ^
+      fontFamily.hashCode ^
+      fontSize.hashCode ^
+      color.hashCode ^
+      letterSpacing.hashCode ^
+      horizontalScale.hashCode ^
+      rise.hashCode ^
+      opacity.hashCode ^
+      outlineWidth.hashCode ^
+      outlineColor.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is TitanPdfTextFormat &&
+          runtimeType == other.runtimeType &&
+          start == other.start &&
+          end == other.end &&
+          bold == other.bold &&
+          italic == other.italic &&
+          underline == other.underline &&
+          strikethrough == other.strikethrough &&
+          fontFamily == other.fontFamily &&
+          fontSize == other.fontSize &&
+          color == other.color &&
+          letterSpacing == other.letterSpacing &&
+          horizontalScale == other.horizontalScale &&
+          rise == other.rise &&
+          opacity == other.opacity &&
+          outlineWidth == other.outlineWidth &&
+          outlineColor == other.outlineColor;
+}
+
+/// How a block as a whole is set: what an editor's paragraph controls change.
+/// A property left `None` stays as the block already has it.
+class TitanPdfTextLayout {
+  final TitanPdfTextAlignment? alignment;
+
+  /// Baseline to baseline, in points. Left unset, the block's own pitch
+  /// follows the size of its largest text.
+  final double? lineHeight;
+
+  /// How far the first line starts right of the others, in points; negative
+  /// hangs it left, the way a list item's marker hangs.
+  final double? firstLineIndent;
+
+  const TitanPdfTextLayout({
+    this.alignment,
+    this.lineHeight,
+    this.firstLineIndent,
+  });
+
+  @override
+  int get hashCode =>
+      alignment.hashCode ^ lineHeight.hashCode ^ firstLineIndent.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is TitanPdfTextLayout &&
+          runtimeType == other.runtimeType &&
+          alignment == other.alignment &&
+          lineHeight == other.lineHeight &&
+          firstLineIndent == other.firstLineIndent;
+}
+
+/// How a stretch of a block's text is drawn.
+class TitanPdfTextSpan {
+  /// Where the stretch starts and ends in the block's text, in UTF-16 code
+  /// units.
+  final int start;
+  final int end;
+
+  /// The document font that draws it, for [`pdf_document_font_program`];
+  /// `None` for a standard face or one the device supplied.
+  final String? fontKey;
+  final String? fontFamily;
+
+  /// 1 to 1000.
+  final int fontWeight;
+  final bool italic;
+  final bool serif;
+  final bool monospace;
+  final double fontSize;
+  final TitanPdfCanvasColor? color;
+
+  /// Extra space after each letter and each word, in points.
+  final double letterSpacing;
+  final double wordSpacing;
+
+  /// How much wider than its face draws it the text is set.
+  final double horizontalScale;
+
+  /// How far above the line the text sits, in points; negative is below.
+  final double rise;
+  final bool underline;
+  final bool strikethrough;
+
+  /// The glyphs are filled; outlined-only text is not.
+  final bool filled;
+  final TitanPdfCanvasColor? outlineColor;
+  final double outlineWidth;
+  final double opacity;
+
+  const TitanPdfTextSpan({
+    required this.start,
+    required this.end,
+    this.fontKey,
+    this.fontFamily,
+    required this.fontWeight,
+    required this.italic,
+    required this.serif,
+    required this.monospace,
+    required this.fontSize,
+    this.color,
+    required this.letterSpacing,
+    required this.wordSpacing,
+    required this.horizontalScale,
+    required this.rise,
+    required this.underline,
+    required this.strikethrough,
+    required this.filled,
+    this.outlineColor,
+    required this.outlineWidth,
+    required this.opacity,
+  });
+
+  @override
+  int get hashCode =>
+      start.hashCode ^
+      end.hashCode ^
+      fontKey.hashCode ^
+      fontFamily.hashCode ^
+      fontWeight.hashCode ^
+      italic.hashCode ^
+      serif.hashCode ^
+      monospace.hashCode ^
+      fontSize.hashCode ^
+      color.hashCode ^
+      letterSpacing.hashCode ^
+      wordSpacing.hashCode ^
+      horizontalScale.hashCode ^
+      rise.hashCode ^
+      underline.hashCode ^
+      strikethrough.hashCode ^
+      filled.hashCode ^
+      outlineColor.hashCode ^
+      outlineWidth.hashCode ^
+      opacity.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is TitanPdfTextSpan &&
+          runtimeType == other.runtimeType &&
+          start == other.start &&
+          end == other.end &&
+          fontKey == other.fontKey &&
+          fontFamily == other.fontFamily &&
+          fontWeight == other.fontWeight &&
+          italic == other.italic &&
+          serif == other.serif &&
+          monospace == other.monospace &&
+          fontSize == other.fontSize &&
+          color == other.color &&
+          letterSpacing == other.letterSpacing &&
+          wordSpacing == other.wordSpacing &&
+          horizontalScale == other.horizontalScale &&
+          rise == other.rise &&
+          underline == other.underline &&
+          strikethrough == other.strikethrough &&
+          filled == other.filled &&
+          outlineColor == other.outlineColor &&
+          outlineWidth == other.outlineWidth &&
+          opacity == other.opacity;
 }
 
 class TitanPdfTextWatermarkOptions {

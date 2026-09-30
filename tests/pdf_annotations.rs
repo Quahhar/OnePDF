@@ -8,7 +8,7 @@
 //!
 //! That last one is why so much of this file renders. A test that reads back
 //! Titan's own model proves the model; only an independent reader proves the
-//! *file*, and `hayro` is the independent reader — it implements the
+//! *file*, and `hayro` is the independent reader: it implements the
 //! appearance-stream mapping from the specification and shares no code with the
 //! writer.
 
@@ -194,7 +194,7 @@ fn marking_a_page_up_leaves_its_drawing_program_alone() {
 #[test]
 fn a_page_titan_will_not_redraw_can_still_be_marked_up() {
     // `/PieceInfo` is another application's working data, keyed to this page's
-    // content. Replacing the content is refused because of it — but a mark is
+    // content. Replacing the content is refused because of it, but a mark is
     // not the content, so it must go on anyway.
     let source = fixture("titan-pieceinfo.pdf");
     let mut document = Document::open(&source, FormatId::Pdf).expect("open");
@@ -206,6 +206,7 @@ fn a_page_titan_will_not_redraw_can_still_be_marked_up() {
             None,
             12.0,
             0.0,
+            None,
         )
         .expect_err("drawing on a /PieceInfo page is refused");
     assert!(
@@ -388,7 +389,7 @@ fn every_kind_of_mark_survives_a_save() {
 #[test]
 fn a_mark_lands_upright_on_a_turned_page() {
     // A page turned by /Rotate is drawn rotated, so an appearance stream that
-    // ignores the turn comes out sideways — and a mark meant for one corner of
+    // ignores the turn comes out sideways, and a mark meant for one corner of
     // the screen lands in a different corner of the paper.
     let mut document = Document::open(&fixture("titan-sample.pdf"), FormatId::Pdf).expect("open");
     document.rotate_pdf_canvas_page(0, 90).expect("turn");
@@ -478,7 +479,7 @@ fn a_selection_of_several_lines_is_one_mark_with_a_quad_each() {
 fn a_note_holds_its_comment_in_any_script() {
     let mut document = Document::open(&fixture("titan-sample.pdf"), FormatId::Pdf).expect("open");
     // A comment is a string in the annotation, not glyphs on the page, so it
-    // needs no font and no registration — which is the whole reason a note is
+    // needs no font and no registration, which is the whole reason a note is
     // the right way to comment in a script the document's fonts cannot draw.
     document
         .add_pdf_canvas_note(
@@ -503,7 +504,7 @@ fn a_note_holds_its_comment_in_any_script() {
     // Titan's own reader is tolerant, so a round-trip through it proves
     // nothing about the file. A PDF text string is either PDFDocEncoding or
     // UTF-16BE behind a byte order mark, and every *other* reader decides
-    // between them on that mark — written as raw UTF-8 this comes back as
+    // between them on that mark: written as raw UTF-8 this comes back as
     // mojibake everywhere else.
     assert!(
         saved.windows(5).any(|window| window == b"<FEFF"),
@@ -572,7 +573,7 @@ fn the_style_a_caller_hands_in_is_checked() {
 fn the_bridge_style_carries_every_field_across() {
     // The struct that crosses to Flutter and the one the writer uses are
     // separate types on purpose. A field added to one and forgotten in the
-    // other is silent — the mark is simply drawn with the wrong thing.
+    // other is silent: the mark is simply drawn with the wrong thing.
     let bridged = TitanPdfAnnotationStyle {
         color: TitanPdfCanvasColor {
             red: 0.1,
@@ -621,7 +622,7 @@ fn close(left: f64, right: f64) -> bool {
 #[test]
 fn the_rectangle_and_the_quads_say_where_the_mark_is() {
     // The picture is what most readers draw, so a wrong `/Rect` or `/QuadPoints`
-    // is invisible to a render check — and the readers that *do* rebuild the
+    // is invisible to a render check, and the readers that *do* rebuild the
     // appearance from the properties, which is every one of them when the user
     // changes the highlight colour, would then draw the mark somewhere else.
     // These are asserted as coordinates, worked out here rather than taken from
@@ -654,7 +655,7 @@ fn the_rectangle_and_the_quads_say_where_the_mark_is() {
             && close(rect[3], top),
         "/Rect is {rect:?}, expected [{left} {bottom} {right} {top}]"
     );
-    // Upper-left, upper-right, lower-left, lower-right — the spec's order, not
+    // Upper-left, upper-right, lower-left, lower-right: the spec's order, not
     // the order a path is drawn in.
     let quads = numbers(&parsed, &dict, "QuadPoints");
     let expected = [left, top, right, top, left, bottom, right, bottom];
@@ -1005,7 +1006,7 @@ fn an_invalid_url_is_refused_before_it_changes_the_canvas() {
 #[test]
 fn a_mark_written_straight_into_the_array_can_still_be_removed() {
     // The fixture's last annotation is a direct dictionary in `/Annots` rather
-    // than a reference, so there is no object number to replace — the array
+    // than a reference, so there is no object number to replace: the array
     // itself is what has to be rewritten.
     let mut document =
         Document::open(&fixture("titan-annotated.pdf"), FormatId::Pdf).expect("open");
@@ -1163,7 +1164,7 @@ fn a_mark_on_a_protected_document_is_encrypted_like_everything_else() {
             .any(|window| window == b"a protected comment"),
         "the comment was written into a protected file in the clear"
     );
-    // And an outside renderer, decrypting for itself, must find the picture —
+    // And an outside renderer, decrypting for itself, must find the picture,
     // which is what proves the appearance stream was encrypted correctly rather
     // than merely written.
     let drawn = render_page(&saved, 0, 1.0).expect("a protected file with a mark still draws");
@@ -1293,6 +1294,7 @@ fn text_on_a_new_page_gets_the_font_it_was_written_with() {
             None,
             18.0,
             0.0,
+            None,
         )
         .expect("type on the new page");
     let saved = document.encode().expect("save");
@@ -1373,7 +1375,7 @@ fn a_mark_brought_to_the_front_is_written_in_front() {
 #[test]
 fn a_mark_does_not_disturb_the_text_the_editor_holds() {
     // Every edit returns a patch the UI splices into its copy of the text. A
-    // mark changes no text at all, so the patch has to be the empty one — a
+    // mark changes no text at all, so the patch has to be the empty one: a
     // `null` here would make the UI re-read the whole document on every
     // highlight, which on a long file is megabytes per gesture.
     let mut document = Document::open(&fixture("titan-sample.pdf"), FormatId::Pdf).expect("open");
@@ -1405,7 +1407,7 @@ fn a_mark_does_not_disturb_the_text_the_editor_holds() {
 #[test]
 fn a_page_with_no_object_of_its_own_cannot_be_marked_up() {
     // A page written *directly* into `/Kids` has no object number, so an
-    // incremental update has nothing to replace — not its drawing program and
+    // incremental update has nothing to replace, not its drawing program and
     // not its `/Annots`. Refused as the mark is made, not at the save.
     let mut document = Document::open(&fixture("titan-pagetree.pdf"), FormatId::Pdf).expect("open");
     // Page 1 of the fixture is the direct leaf.
@@ -1691,7 +1693,7 @@ fn removing_a_mark_takes_its_replies_with_it() {
         1,
         "the reply did not come back attached to the mark it answers"
     );
-    // Deleting the mark takes the answer with it — an answer to a comment that
+    // Deleting the mark takes the answer with it: an answer to a comment that
     // is gone is worse than no comment at all.
     document
         .delete_pdf_canvas_element(parent)

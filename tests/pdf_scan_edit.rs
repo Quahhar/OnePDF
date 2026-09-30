@@ -2,7 +2,7 @@
 //!
 //! A scanned page is a picture. Recognition finds its words; rewriting them has
 //! to cover the pixels they were read from, in the paper they were printed on,
-//! and set the new words over the cover in the ink they were printed in —
+//! and set the new words over the cover in the ink they were printed in:
 //! otherwise the old words show through the new ones, or a white patch sits on
 //! a cream page.
 
@@ -84,8 +84,8 @@ fn scanned_page() -> Vec<u8> {
     picture_page(200.0, 100.0, width, height, &pixels)
 }
 
-/// A scan of real type: a page drawing `content` — the standard sans as `/F1`,
-/// its bold as `/F2`, Courier as `/F3`, the sans leaning as `/F4` — rendered at
+/// A scan of real type: a page drawing `content`: the standard sans as `/F1`,
+/// its bold as `/F2`, Courier as `/F3`, the sans leaning as `/F4`: rendered at
 /// [`SCALE`], its black type
 /// turned into navy ink on cream paper, and the picture made a page of its own.
 struct Scan {
@@ -287,7 +287,7 @@ fn near(actual: [u8; 3], expected: [u8; 3], tolerance: u8) -> bool {
         .all(|(a, e)| a.abs_diff(e) <= tolerance)
 }
 
-/// How many pixels of `area` — `[left, top, right, bottom]` — differ between
+/// How many pixels of `area`, `[left, top, right, bottom]`, differ between
 /// two renders.
 fn changed_pixels(before: &RenderedPage, after: &RenderedPage, area: [usize; 4]) -> usize {
     let [left, top, right, bottom] = area;
@@ -307,12 +307,63 @@ fn recognised_words_on_a_scan_are_a_block_that_can_be_edited() {
     assert!(block.refusal.is_none(), "{:?}", block.refusal);
     // 20 points of ink for "Invoice total": a capital and ascenders over the
     // baseline, no descenders. The type is the ink over the share of an em
-    // those letters cover — about three quarters in any sans face — so well
+    // those letters cover, about three quarters in any sans face, so well
     // over the 20 points the box measures.
     assert!(
         (20.0 / 0.80..=20.0 / 0.68).contains(&block.font_size),
         "type size {}",
         block.font_size
+    );
+}
+
+/// [`recognised`], with every word read at `degrees`.
+fn recognised_at(degrees: f64) -> PdfOcrPageResult {
+    let mut result = recognised();
+    for line in result
+        .blocks
+        .iter_mut()
+        .flat_map(|block| block.lines.iter_mut())
+    {
+        line.rotation_degrees = Some(degrees);
+        for word in &mut line.words {
+            word.rotation_degrees = Some(degrees);
+        }
+    }
+    result
+}
+
+#[test]
+fn words_recognition_reads_a_little_tilted_are_edited_in_their_line() {
+    // A recogniser's angle for a short word is an estimate from its ink: on
+    // the user's certificate "Director" came back at 1.5° and "President" at
+    // 0.6°, on a page printed level, and both were refused as rotated text.
+    for degrees in [0.6, 1.5, 358.5] {
+        let mut document = recognise(&scanned_page(), recognised_at(degrees));
+        let blocks = document.pdf_text_blocks(0).expect("blocks");
+        assert_eq!(blocks.len(), 1, "at {degrees}°: {blocks:#?}");
+        assert_eq!(blocks[0].text, "Invoice total");
+        assert!(
+            blocks[0].refusal.is_none(),
+            "at {degrees}°: {:?}",
+            blocks[0].refusal
+        );
+        document
+            .replace_pdf_text_block(blocks[0].element_ids.clone(), "Invoice paid".to_string())
+            .unwrap_or_else(|error| panic!("at {degrees}°: {error}"));
+        let texts: Vec<String> = document
+            .pdf_text_blocks(0)
+            .expect("blocks")
+            .into_iter()
+            .map(|block| block.text)
+            .collect();
+        assert!(texts.contains(&"Invoice paid".to_string()), "{texts:?}");
+    }
+    // Words that really do run uphill are not read as a line across the page.
+    let steep = recognise(&scanned_page(), recognised_at(20.0));
+    let blocks = steep.pdf_text_blocks(0).expect("blocks");
+    assert!(
+        blocks.iter().all(|block| block.refusal.is_some()),
+        "{blocks:#?}"
     );
 }
 
@@ -484,7 +535,7 @@ fn a_scanned_word_retyped_at_its_end_is_cut_where_its_letters_part() {
         [left, top, left + (right - left) / 2, bottom],
     );
     assert_eq!(changed, 0, "{changed} of the kept letters' pixels changed");
-    // The top of the "d" — above anything an "n" reaches — is covered.
+    // The top of the "d", above anything an "n" reaches, is covered.
     let ascender = [
         right - (2.0 * SCALE) as usize,
         top,
@@ -552,6 +603,58 @@ fn a_retyped_line_that_stands_alone_grows_along_its_row_before_it_wraps() {
         "the right edge moved from {right} to {}",
         rewritten.bounds.right()
     );
+}
+
+#[test]
+fn recognised_words_carry_their_ink_and_are_sized_off_it_when_read_a_little_tipped() {
+    // What the words are told to be: the size and the ink an editor shows them
+    // in while they are retyped. A recogniser reports almost every word a
+    // fraction of a degree off level; that is no reason to stop reading the
+    // word's size off its ink, or to show navy words in black.
+    let scan = scan_of(
+        300.0,
+        100.0,
+        "BT /F1 20 Tf 1 0 0 1 30 40 Tm (Amount due) Tj ET",
+    );
+    let boxes = scan.words(38.0, 66.0, 3.0);
+    let read = |degrees: f64| {
+        let mut result = scan.recognition(&[(&["Amount", "due"], &boxes)]);
+        for line in &mut result.blocks[0].lines {
+            line.rotation_degrees = Some(degrees);
+            for word in &mut line.words {
+                word.rotation_degrees = Some(degrees);
+            }
+        }
+        recognise(&scan.pdf, result)
+            .pdf_text_blocks(0)
+            .expect("blocks")
+            .remove(0)
+    };
+    let level = read(0.0);
+    let tipped = read(359.7);
+    assert!(
+        (tipped.font_size / level.font_size - 1.0).abs() < 0.03,
+        "read level the words are {:.2}pt, read tipped {:.2}pt",
+        level.font_size,
+        tipped.font_size
+    );
+    for block in [&level, &tipped] {
+        let color = block.color.expect("the words' colour");
+        let byte = |channel: f64| (channel * 255.0).round() as u8;
+        assert!(
+            near(
+                [byte(color.red), byte(color.green), byte(color.blue)],
+                INK,
+                24
+            ),
+            "printed in {INK:?}, reported as {color:?}"
+        );
+        assert!(
+            block.spans.iter().all(|span| span.color == block.color),
+            "{:#?}",
+            block.spans
+        );
+    }
 }
 
 #[test]
@@ -647,7 +750,7 @@ fn a_space_deleted_after_kept_words_stays_deleted() {
 fn a_cover_keeps_off_letters_recognition_did_not_read() {
     // A time set tight whose seconds recognition missed: "20:41" is read,
     // ":51" is not. Retyping the time must leave every pixel of the colon and
-    // the seconds as they were — a cover's margin may not take a sliver of them.
+    // the seconds as they were: a cover's margin may not take a sliver of them.
     let content = |text: &str| format!("BT /F1 12 Tf -2.4 Tc 1 0 0 1 30 40 Tm ({text}) Tj ET");
     let full = scan_of(200.0, 100.0, &content("20:41:51"));
     let read = scan_of(200.0, 100.0, &content("20:41"));
@@ -804,6 +907,45 @@ fn an_underline_under_scanned_words_runs_under_what_is_typed_after_them() {
 }
 
 #[test]
+fn a_rule_under_scanned_words_goes_on_under_new_ones_as_thick_and_unbroken() {
+    // The certificate's name sits on a rule set well below it and as long as
+    // its letters. Retyped with words added, the rule went on under them
+    // thinner, measured only as far as the rows searched for it reach, and
+    // after a gap: drawn from the new words, it left the space before them
+    // bare. Its letters stand well apart, which is what puts the new words,
+    // and so the gap, well past where the rule ends.
+    let scan = scan_of(
+        300.0,
+        100.0,
+        "BT /F1 20 Tf 4 Tc 1 0 0 1 40 40 Tm (Paid) Tj ET\n40 30.6 50 2.4 re f",
+    );
+    let boxes = scan.words(38.0, 62.0, 8.0);
+    assert_eq!(boxes.len(), 1, "one word of ink: {boxes:?}");
+    let rule_rows = |page: &RenderedPage, x: f64| -> Vec<usize> {
+        ((64.0 * SCALE) as usize..(72.0 * SCALE) as usize)
+            .filter(|&y| near(pixel(page, (x * SCALE) as usize, y), INK, 60))
+            .collect()
+    };
+    let mut document = recognise(&scan.pdf, scan.recognition(&[(&["Paid"], &boxes)]));
+    let block = document.pdf_text_blocks(0).unwrap().remove(0);
+    document
+        .replace_pdf_text_block(block.element_ids.clone(), "Paid in full".to_string())
+        .expect("retype on the scan");
+    let after = render_page(&document.encode().expect("save"), 0, SCALE as f32).expect("render");
+    let printed = rule_rows(&after, 60.0);
+    assert!(!printed.is_empty(), "precondition: the scan's rule is kept");
+    for x in (135..=390).map(|column| f64::from(column) / SCALE) {
+        let drawn = rule_rows(&after, x);
+        assert!(
+            drawn.len() + 1 >= printed.len() && drawn.len() <= printed.len() + 1,
+            "the rule at {x}pt runs {} pixels thick, the scan's {}",
+            drawn.len(),
+            printed.len()
+        );
+    }
+}
+
+#[test]
 fn the_family_a_scan_was_printed_in_is_read_off_its_pixels() {
     // The same words printed in the serif and in the monospace face come back
     // in those families, not in the sans every other retype is set in.
@@ -872,4 +1014,206 @@ fn a_line_struck_through_scanned_words_runs_through_what_is_typed_after_them() {
         assert!(struck(x), "no line through the new words at {x}pt");
     }
     assert!(!struck(200.0), "a line runs past the words");
+}
+
+/// The middle length of the runs of ink met crossing the rows `top` to
+/// `bottom` of a render, in pixels: across type, the thickness of its strokes.
+fn middle_stroke(page: &RenderedPage, top: usize, bottom: usize) -> usize {
+    let luma =
+        |c: [u8; 3]| 0.299 * f64::from(c[0]) + 0.587 * f64::from(c[1]) + 0.114 * f64::from(c[2]);
+    let width = page.width as usize;
+    let mut runs = Vec::new();
+    for y in top..bottom {
+        let mut run = 0;
+        for x in 0..=width {
+            if x < width && luma(PAPER) - luma(pixel(page, x, y)) > 60.0 {
+                run += 1;
+            } else if run > 0 {
+                runs.push(run);
+                run = 0;
+            }
+        }
+    }
+    runs.sort_unstable();
+    runs[runs.len() / 2]
+}
+
+#[test]
+fn type_printed_heavier_than_a_face_is_retyped_as_heavy() {
+    // The sans printed with a half-point stroke round its letters: heavier
+    // than its regular, lighter than its bold. The retype's strokes are as
+    // thick as the scan's, not a weight either side of them.
+    let scan = scan_of(
+        300.0,
+        100.0,
+        "BT /F1 20 Tf 2 Tr 0.5 w 0 0 0 RG 1 0 0 1 30 40 Tm (Amount due) Tj ET",
+    );
+    let boxes = scan.words(38.0, 66.0, 3.0);
+    assert_eq!(boxes.len(), 2, "two words of ink: {boxes:?}");
+    let mut document = recognise(&scan.pdf, scan.recognition(&[(&["Amount", "due"], &boxes)]));
+    let block = document.pdf_text_blocks(0).unwrap().remove(0);
+    document
+        .replace_pdf_text_block(block.element_ids.clone(), "Balance due".to_string())
+        .expect("retype on the scan");
+
+    let before = render_page(&scan.pdf, 0, SCALE as f32).expect("render the scan");
+    let after = render_page(&document.encode().expect("save"), 0, SCALE as f32).expect("render");
+    let top = boxes.iter().map(|b| b[1]).min().unwrap();
+    let bottom = boxes.iter().map(|b| b[3]).max().unwrap();
+    let printed = middle_stroke(&before, top, bottom);
+    let retyped = middle_stroke(&after, top, bottom);
+    let ratio = retyped as f64 / printed as f64;
+    assert!(
+        (0.85..=1.18).contains(&ratio),
+        "strokes {printed}px thick printed, {retyped}px retyped"
+    );
+}
+
+/// The texts of the blocks on page 1.
+fn block_texts(document: &Document) -> Vec<String> {
+    document
+        .pdf_text_blocks(0)
+        .expect("blocks")
+        .into_iter()
+        .map(|block| block.text)
+        .collect()
+}
+
+#[test]
+fn a_scan_saved_with_its_recognised_words_reopens_with_them_editable() {
+    // A save writes the recognised words into the file as text nothing paints,
+    // over the scan, so any reader can search and copy them. Opened again they
+    // were only that: a layer no paragraph was made of, on a page that no
+    // longer offered recognition because it had text. The scan could not be
+    // edited any more.
+    let scan = scan_of(
+        300.0,
+        100.0,
+        "BT /F1 20 Tf 1 0 0 1 30 40 Tm (Invoice total) Tj ET",
+    );
+    let boxes = scan.words(38.0, 66.0, 3.0);
+    assert_eq!(boxes.len(), 2, "two words of ink: {boxes:?}");
+    let mut document = recognise(
+        &scan.pdf,
+        scan.recognition(&[(&["Invoice", "total"], &boxes)]),
+    );
+    let recognised_size = document.pdf_text_blocks(0).expect("blocks")[0].font_size;
+    document
+        .persist_pdf_ocr_layer(vec![0])
+        .expect("write the words into the file");
+    let saved = document.encode().expect("save");
+
+    let mut reopened = Document::open(&saved, FormatId::Pdf).expect("reopen");
+    let blocks = reopened.pdf_text_blocks(0).expect("blocks");
+    let block = blocks
+        .iter()
+        .find(|block| block.text == "Invoice total")
+        .unwrap_or_else(|| panic!("the recognised words are a paragraph again: {blocks:#?}"))
+        .clone();
+    assert!(block.refusal.is_none(), "{:?}", block.refusal);
+    // Printed at 20 points, and read as that before the save.
+    assert!(
+        (block.font_size / recognised_size - 1.0).abs() < 0.03
+            && (block.font_size - 20.0).abs() < 1.0,
+        "set at the size they were printed: {} (read as {recognised_size} before the save)",
+        block.font_size
+    );
+
+    reopened
+        .replace_pdf_text_block(block.element_ids.clone(), "Invoice paid".to_string())
+        .expect("retype the scan's words after a reopen");
+    assert_eq!(
+        block_texts(&reopened),
+        ["Invoice paid"],
+        "straight after the edit"
+    );
+
+    // Saved and opened again: the words read as typed, once, and the old word
+    // is gone from the file's text as well as from the page.
+    let again = reopened.encode().expect("save again");
+    let third = Document::open(&again, FormatId::Pdf).expect("open the second save");
+    assert_eq!(
+        block_texts(&third),
+        ["Invoice paid"],
+        "after the second save"
+    );
+    let text = third.pdf_canvas_pages().expect("pages")[0]
+        .text()
+        .to_string();
+    assert!(
+        !text.contains("total"),
+        "the replaced word is still in the file: {text:?}"
+    );
+
+    // Where "total" was printed is paper now: covered, not left showing.
+    let after = render_page(&again, 0, SCALE as f32).expect("render");
+    let total = boxes[1];
+    let mid_y = (total[1] + total[3]) / 2;
+    let inked = (total[0]..total[2])
+        .filter(|&x| {
+            let [r, g, b] = pixel(&after, x, mid_y);
+            let luma = 0.299 * f64::from(r) + 0.587 * f64::from(g) + 0.114 * f64::from(b);
+            let paper = 0.299 * f64::from(PAPER[0])
+                + 0.587 * f64::from(PAPER[1])
+                + 0.114 * f64::from(PAPER[2]);
+            paper - luma > 60.0
+        })
+        .count();
+    // "paid" is set where "total" was, so some ink is expected; the old word
+    // left showing under it would be a great deal more.
+    assert!(
+        inked * 2 < total[2] - total[0],
+        "{inked} of {} columns inked where the old word was",
+        total[2] - total[0]
+    );
+}
+
+#[test]
+fn a_searchable_scan_from_elsewhere_opens_with_its_words_editable() {
+    // Scanner apps and OCR tools write the same shape as a save here does: a
+    // picture of the page, and over it the words as text nothing paints. Any
+    // such file is a scan whose words have been read, whoever read them.
+    let scan = scan_of(
+        300.0,
+        100.0,
+        "BT /F1 20 Tf 1 0 0 1 30 40 Tm (Invoice total) Tj ET",
+    );
+    // The scan's picture with an invisible line of Helvetica laid over its
+    // words: render mode 3, as those tools write it.
+    let layered = pdf_of(&[
+        b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),
+        b"<< /Type /Pages /Count 1 /Kids [3 0 R] /MediaBox [0 0 300 100] >>".to_vec(),
+        b"<< /Type /Page /Parent 2 0 R /Contents 4 0 R \
+          /Resources << /XObject << /Im1 5 0 R >> /Font << /OCR 6 0 R >> >> >>"
+            .to_vec(),
+        stream(
+            "",
+            b"q\n300 0 0 100 0 0 cm\n/Im1 Do\nQ\n\
+              BT 3 Tr /OCR 20 Tf 1 0 0 1 30 40 Tm (Invoice total) Tj ET",
+        ),
+        stream(
+            &format!(
+                "/Type /XObject /Subtype /Image /Width {} /Height {} \
+                 /ColorSpace /DeviceRGB /BitsPerComponent 8",
+                scan.columns, scan.rows
+            ),
+            &scan.rgb,
+        ),
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"
+            .to_vec(),
+    ]);
+    let mut document = Document::open(&layered, FormatId::Pdf).expect("open");
+    let blocks = document.pdf_text_blocks(0).expect("blocks");
+    let block = blocks
+        .iter()
+        .find(|block| block.text == "Invoice total")
+        .unwrap_or_else(|| panic!("the searchable scan's words are a paragraph: {blocks:#?}"))
+        .clone();
+    assert!(block.refusal.is_none(), "{:?}", block.refusal);
+    document
+        .replace_pdf_text_block(block.element_ids.clone(), "Invoice paid".to_string())
+        .expect("retype");
+    let saved = document.encode().expect("save");
+    let reopened = Document::open(&saved, FormatId::Pdf).expect("reopen");
+    assert_eq!(block_texts(&reopened), ["Invoice paid"]);
 }

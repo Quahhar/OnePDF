@@ -2,7 +2,7 @@
 //!
 //! # The rule: append, never rewrite
 //!
-//! A PDF is edited by **incremental update** — the original bytes are left
+//! A PDF is edited by **incremental update**: the original bytes are left
 //! exactly as they are and the changes are appended, followed by a new
 //! cross-reference section that points at the new objects and back at the old
 //! table through `/Prev`. Anything Titan does not understand is not merely
@@ -10,8 +10,8 @@
 //! earlier revisions, embedded files, colour profiles. This is also how Acrobat
 //! saves, and it is why a PDF's edit history can be recovered.
 //!
-//! The alternative — parse the document, rebuild it from a model, write it
-//! out — would silently drop everything the model does not represent, which for
+//! The alternative: parse the document, rebuild it from a model, write it
+//! out: would silently drop everything the model does not represent, which for
 //! a PDF is most of the file.
 //!
 //! # The rule: patch the operands, not the page
@@ -28,7 +28,7 @@
 //!
 //! * **No reflow.** A PDF stores glyphs at fixed positions; there are no
 //!   paragraphs to re-wrap. Replacing a word with a longer one does not push
-//!   the rest of the line along — it overlaps it. Editing therefore refuses a
+//!   the rest of the line along: it overlaps it. Editing therefore refuses a
 //!   change that would alter the number of lines, because inserting a line has
 //!   no meaning on a fixed page.
 //! * **No glyphs outside the font.** Almost every font in a PDF is a subset
@@ -37,7 +37,7 @@
 //!   blank box, would be a silent corruption. The edit is refused and the
 //!   character named.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::io::Write;
 
 use flate2::write::ZlibEncoder;
@@ -56,7 +56,7 @@ use super::document::PdfDocument;
 use super::embed::{EmbeddedFont, ShapedGlyph};
 use super::font::{page_fonts, Font};
 use super::fontset::{FontSet, SaveFonts};
-use super::image::{CanvasImage, CanvasImageColorSpace};
+use super::image::{CanvasImage, CanvasImageColorSpace, CanvasImageProfile};
 use super::navigation::{write_navigation, PdfNavigation};
 use super::object::{
     dictionaries_equivalent, write_literal_string, write_object, Dictionary, Object, ObjectId,
@@ -116,7 +116,7 @@ pub(crate) fn edit_canvas_with_password(
     let mut edits = Vec::new();
 
     for (baseline, current) in baseline_pages.iter().zip(current_pages) {
-        // A page with no object of its own cannot be replaced — but only a page
+        // A page with no object of its own cannot be replaced, but only a page
         // that *changed* needs replacing. Demanding an id for every page made
         // one direct page-tree leaf, or one page added but not yet drawn on,
         // refuse every edit anywhere else in the document.
@@ -173,7 +173,7 @@ pub(crate) fn document_edit_refusal(document: &PdfDocument) -> Option<String> {
     // An incremental update appends new objects to the end of the file. In an
     // encrypted document every string and stream is ciphertext, so appending
     // plaintext ones produces a file that *saves without complaint* and then
-    // reopens as gibberish — every reader, Titan included, decrypts what was
+    // reopens as gibberish, every reader, Titan included, decrypts what was
     // never encrypted. Reading such a file works; writing one has to wait for
     // the encryption half.
     None
@@ -206,32 +206,20 @@ fn validate_structural_page_edit(
         .filter_map(|page| page.source_id)
         .any(|id| !current_ids.contains(&id));
     if deletes_page {
-        for key in ["AcroForm", "StructTreeRoot", "Threads", "OpenAction", "AA"] {
-            if catalog.contains(key) {
-                return Err(CoreError::Encode(format!(
-                    "page deletion is refused because the PDF catalogue /{key} may still target that page"
-                )));
-            }
-        }
-        if catalog_names_other_than_destinations(document, catalog) {
-            return Err(CoreError::Encode(
-                "page deletion is refused because the PDF catalogue has a /Names tree other than the named destinations Titan can update"
-                    .to_string(),
-            ));
+        if let Some(reason) = page_delete_refusal(document) {
+            return Err(CoreError::Encode(reason));
         }
         let current_ids: std::collections::HashSet<ObjectId> =
             current.iter().filter_map(|page| page.source_id).collect();
-        for page in pages(document)
+        if pages(document)
             .into_iter()
             .filter(|page| page.id.is_some_and(|id| current_ids.contains(&id)))
+            .any(|page| page_may_target_other_pages(document, &page))
         {
-            for key in ["Annots", "AA"] {
-                if page.dict.contains(key) {
-                    return Err(CoreError::Encode(format!(
-                        "page deletion is refused because a surviving page has /{key} entries that may target the removed page"
-                    )));
-                }
-            }
+            return Err(CoreError::Encode(
+                "page deletion is refused because a surviving page has an action or script that may lead to the removed page"
+                    .to_string(),
+            ));
         }
     }
 
@@ -350,7 +338,7 @@ fn edit_canvas_page_tree(
     // The font subsets and the marks both need object numbers that depend on
     // the whole update, so the page dictionaries are finished in a second pass
     // rather than pushed as they are built. Writing them as they came would
-    // leave a page naming a font resource nothing ever wrote — text that saves
+    // leave a page naming a font resource nothing ever wrote: text that saves
     // without complaint and draws as nothing.
     let mut pending: Vec<PendingTreePage> = Vec::with_capacity(current_pages.len());
     let mut needs_transparency = false;
@@ -484,6 +472,7 @@ fn edit_canvas_page_tree(
     // glyph the update draws with it.
     let (font_ids, font_objects) = unicode.write(&mut next)?;
     objects.extend(font_objects);
+    objects.extend(write_font_declarations(document, unicode, &mut next)?);
     let link_page_ids: Vec<Option<ObjectId>> = page_ids.iter().copied().map(Some).collect();
 
     for page in pending {
@@ -531,8 +520,58 @@ fn edit_canvas_page_tree(
         &mut next,
         &mut objects,
     )?;
+    // Pages that were in the file and are not any more: what pointed at them
+    // from the catalogue goes with them.
+    let kept: std::collections::HashSet<ObjectId> =
+        current_pages.iter().filter_map(|page| page.source_id).collect();
+    let removed: std::collections::HashSet<ObjectId> = baseline_pages
+        .iter()
+        .filter_map(|page| page.source_id)
+        .filter(|id| !kept.contains(id))
+        .collect();
+    if !removed.is_empty() {
+        if let Some(patch) =
+            super::tagged_pages::prune_removed_pages(document, &catalog, &removed, &mut next)?
+        {
+            objects.extend(patch.objects);
+            if let Some(value) = patch.catalog_value {
+                catalog.set("StructTreeRoot", value);
+            }
+        }
+        if catalog
+            .get("OpenAction")
+            .is_some_and(|action| opens_on_removed_page(document, action, &removed))
+        {
+            // It opened on a page that is gone; it opens at the start now.
+            catalog.remove("OpenAction");
+        }
+    }
     objects.push((root_id, Object::Dictionary(catalog)));
     append_objects(document, original, objects)
+}
+
+/// Whether a document's `/OpenAction` shows a page that is being removed.
+fn opens_on_removed_page(
+    document: &PdfDocument,
+    action: &Object,
+    removed: &std::collections::HashSet<ObjectId>,
+) -> bool {
+    let on_removed = |destination: &Object| {
+        document
+            .resolve(destination)
+            .as_array()
+            .and_then(|items| items.first())
+            .and_then(Object::as_reference)
+            .is_some_and(|page| removed.contains(&page))
+    };
+    match document.resolve(action) {
+        Object::Array(_) => on_removed(action),
+        Object::Dictionary(dict) => {
+            dict.get("S").and_then(Object::as_name) == Some("GoTo")
+                && dict.get("D").is_some_and(on_removed)
+        }
+        _ => false,
+    }
 }
 
 /// A page of a restructured tree, waiting on object numbers the whole update
@@ -634,6 +673,7 @@ fn new_canvas_page(
         .collect();
     let fallback_resource = "TitanCanvas";
     let mut fallback_fonts = Vec::new();
+    let mut document_fonts = Vec::new();
     let written = write_canvas_additions(
         document,
         &synthetic,
@@ -642,6 +682,7 @@ fn new_canvas_page(
         &additions,
         fallback_resource,
         &mut fallback_fonts,
+        &mut document_fonts,
         unicode,
     )?;
     let mut new_marks: Vec<&PdfCanvasElement> = canvas_page
@@ -679,6 +720,12 @@ fn new_canvas_page(
     for (name, face) in &written.standard_fonts {
         install_standard_font(document, &mut page_dict, &Dictionary::new(), name, *face);
     }
+    install_document_fonts(
+        document,
+        &mut page_dict,
+        &Dictionary::new(),
+        &document_fonts,
+    );
     Ok(NewCanvasPage {
         dict: page_dict,
         content: written.bytes,
@@ -707,7 +754,7 @@ fn edit_canvas_page(
 ) -> Result<Option<PageEdit>> {
     // Only a change that rewrites the page's *drawing program* needs this. A
     // turn writes `/Rotate` into the page dictionary and touches nothing else,
-    // so it is allowed on a page whose content cannot be replaced — which is
+    // so it is allowed on a page whose content cannot be replaced, which is
     // the common case, since a scanned page that came out sideways is exactly
     // the one carrying the dependent data that blocks a rewrite.
     let turned_only =
@@ -715,7 +762,7 @@ fn edit_canvas_page(
     let annotations = plan_annotation_edit(document, page, baseline, current, unicode)?;
     // Marking a page up is not redrawing it, so a change that is only marks
     // skips the content rewrite entirely. That is what lets a highlight go on a
-    // page whose drawing program Titan refuses to replace — and it is why a
+    // page whose drawing program Titan refuses to replace, and it is why a
     // comment on a scanned page costs a few hundred bytes rather than a second
     // copy of the scan.
     if annotations.is_some() && baseline.file_local_eq_ignoring_annotations(current) {
@@ -838,11 +885,63 @@ fn edit_canvas_page(
                     }
                     reached >= before.bounds.right() - 0.01
                 };
-                if !covered && after.is_none_or(|after| visual_element_changed(before, after)) {
-                    return Err(CoreError::Encode(
+                let refused = || {
+                    CoreError::Encode(
                         "editing OCR text cannot faithfully erase the original letters inside the scanned page image; convert the page to a new editable document before saving"
                             .to_string(),
-                    ));
+                    )
+                };
+                // A word of the searchable layer the file already carries,
+                // read back from it: what is done to it is done to the file's
+                // text as well. Taken out of the page, it is taken out of the
+                // file; changed (moved into a rewritten paragraph, recoloured)
+                // it is taken out and written again as it now is.
+                let in_file = before.source_operation.is_some();
+                match after {
+                    None => {
+                        if !covered {
+                            return Err(refused());
+                        }
+                        if in_file {
+                            plan_source_element_mutation(
+                                before,
+                                None,
+                                &operation_counts,
+                                &streams,
+                                &text_items,
+                                &fonts_by_stream,
+                                &mut mutations,
+                            )?;
+                        }
+                    }
+                    Some(after) if in_file => {
+                        if layer_word_changed(before, after) {
+                            plan_source_element_mutation(
+                                before,
+                                None,
+                                &operation_counts,
+                                &streams,
+                                &text_items,
+                                &fonts_by_stream,
+                                &mut mutations,
+                            )?;
+                            additions.push(after);
+                            detached.insert(after.id);
+                        }
+                    }
+                    // Recognised since the file was opened and marked as the
+                    // layer it is to carry: written where it is.
+                    Some(after)
+                        if after.decoration_kind == Some(PdfDocumentDecorationKind::OcrLayer) =>
+                    {
+                        additions.push(after);
+                        detached.insert(after.id);
+                    }
+                    Some(after) => {
+                        if visual_element_changed(before, after) {
+                            return Err(refused());
+                        }
+                    }
                 }
             }
             // Already planned: an annotation lives in `/Annots`, not in the
@@ -907,7 +1006,7 @@ fn edit_canvas_page(
     let mut page_dict = page.dict.clone();
     let mut new_images = Vec::new();
     let mut new_graphics_states = Vec::new();
-    // Turning a page is only a `/Rotate` in its dictionary — nothing is
+    // Turning a page is only a `/Rotate` in its dictionary: nothing is
     // redrawn and no geometry moves, which is why it works on pages a resize is
     // refused on. It is written before the resize check so a turn alone still
     // produces an edit: without this the canvas records the turn, the writer
@@ -935,6 +1034,7 @@ fn edit_canvas_page(
     if !additions.is_empty() {
         let (underlays, overlays): (Vec<&PdfCanvasElement>, Vec<&PdfCanvasElement>) =
             additions.into_iter().partition(|element| element.underlay);
+        let mut document_fonts = Vec::new();
         let mut underlay = write_canvas_additions(
             document,
             &output_page,
@@ -943,6 +1043,7 @@ fn edit_canvas_page(
             &underlays,
             &fallback_resource,
             &mut fallback_fonts,
+            &mut document_fonts,
             unicode,
         )?;
         let mut overlay = write_canvas_additions(
@@ -953,6 +1054,7 @@ fn edit_canvas_page(
             &overlays,
             &fallback_resource,
             &mut fallback_fonts,
+            &mut document_fonts,
             unicode,
         )?;
         if underlay.needs_standard_font || overlay.needs_standard_font {
@@ -970,6 +1072,7 @@ fn edit_canvas_page(
         {
             install_standard_font(document, &mut page_dict, &page.resources, name, *face);
         }
+        install_document_fonts(document, &mut page_dict, &page.resources, &document_fonts);
         let mut combined = underlay.bytes;
         if !combined.is_empty() && !combined.ends_with(b"\n") {
             combined.push(b'\n');
@@ -1043,6 +1146,7 @@ fn rebuild_editable_blank_page(
                     || element.origin == PdfCanvasElementOrigin::User)
         })
         .collect();
+    let mut document_fonts = Vec::new();
     let written = write_canvas_additions(
         document,
         &output_page,
@@ -1051,6 +1155,7 @@ fn rebuild_editable_blank_page(
         &objects,
         &fallback_resource,
         &mut fallback_fonts,
+        &mut document_fonts,
         unicode,
     )?;
     let mut page_dict = page.dict.clone();
@@ -1065,6 +1170,7 @@ fn rebuild_editable_blank_page(
     for (name, face) in &written.standard_fonts {
         install_standard_font(document, &mut page_dict, &page.resources, name, *face);
     }
+    install_document_fonts(document, &mut page_dict, &page.resources, &document_fonts);
     if (!written.images.is_empty() || !written.graphics_states.is_empty())
         && dictionary_value_missing(document, &page_dict, "Resources")
     {
@@ -1108,15 +1214,15 @@ pub(crate) fn page_content_refusal(page: &Page) -> Option<String> {
     // not, and the difference is what the entry *is*:
     //
     // `/LastModified` records when the content changed, so a rewrite should
-    // update it — see `refresh_last_modified`. `/Thumb` is an optional cached
+    // update it: see `refresh_last_modified`. `/Thumb` is an optional cached
     // rendering of the content, so a rewrite should drop it and let the viewer
-    // make its own — see `drop_stale_thumbnail`. Refusing the user's edit to
+    // make its own: see `drop_stale_thumbnail`. Refusing the user's edit to
     // protect either would be protecting bookkeeping at the expense of the
     // document.
     //
     // `/PieceInfo` is not a cache. It is another application's private working
-    // data keyed to this content — the editable original a design tool keeps
-    // beside the flattened page — and Titan can neither update nor regenerate
+    // data keyed to this content: the editable original a design tool keeps
+    // beside the flattened page, and Titan can neither update nor regenerate
     // it. Dropping it silently could destroy work that exists nowhere else.
     if page.dict.contains("PieceInfo") {
         return Some(format!(
@@ -1130,7 +1236,7 @@ pub(crate) fn page_content_refusal(page: &Page) -> Option<String> {
 /// Why nothing about this page can be written at all, if nothing can.
 ///
 /// A page written *directly* into `/Kids` has no object of its own, so an
-/// incremental update has nothing to replace — not its drawing program and not
+/// incremental update has nothing to replace, not its drawing program and not
 /// its `/Annots`. Every other refusal is about one kind of change; this one is
 /// about the page.
 pub(crate) fn page_dictionary_refusal(page: &Page) -> Option<String> {
@@ -1167,43 +1273,134 @@ pub(crate) fn page_restructure_refusal(document: &PdfDocument) -> Option<String>
 /// Why no page of this document can be deleted, if none can.
 ///
 /// The catalogue half of the deletion rule, which depends on the file and not
-/// on which page is going. The other half — a *surviving* page that may point
-/// at the one being removed — depends on the choice, so the canvas keeps a flag
+/// on which page is going. The other half: a *surviving* page that may point
+/// at the one being removed: depends on the choice, so the canvas keeps a flag
 /// per page and applies it at the point of deletion.
+///
+/// A tagged file's structure tree and an `/OpenAction` into the page are put
+/// right when the deletion is saved (`tagged_pages`, `opens_on_removed_page`),
+/// and document-level `/AA` actions run scripts rather than name pages, so none
+/// of them refuses. What is left is what points at pages in a way a deletion
+/// cannot repair yet: a form's field tree, whose widgets sit on pages; article
+/// threads, whose beads do; and name trees that hold pages themselves.
 pub(crate) fn page_delete_refusal(document: &PdfDocument) -> Option<String> {
     let catalog = document.catalog()?;
-    for key in ["AcroForm", "StructTreeRoot", "Threads", "OpenAction", "AA"] {
+    for key in ["AcroForm", "Threads"] {
         if catalog.contains(key) {
             return Some(format!(
                 "page deletion is refused because the PDF catalogue /{key} may still target that page"
             ));
         }
     }
-    if catalog_names_other_than_destinations(document, catalog) {
-        return Some(
-            "page deletion is refused because the PDF catalogue has a /Names tree other than the named destinations Titan can update"
-                .to_string(),
-        );
+    if let Some(key) = catalog_names_holding_pages(document, catalog) {
+        return Some(format!(
+            "page deletion is refused because the PDF catalogue's /Names /{key} tree holds pages"
+        ));
     }
     None
 }
 
-fn catalog_names_other_than_destinations(document: &PdfDocument, catalog: &Dictionary) -> bool {
-    let Some(names) = catalog.get("Names") else {
-        return false;
-    };
-    document
-        .resolve(names)
-        .as_dict()
-        .is_none_or(|names| names.iter().any(|(key, _)| key != "Dests"))
+/// A catalogue name tree whose values are pages (page templates), if there is
+/// one. Every other tree, scripts, embedded files, destinations the navigation
+/// model updates, names no page.
+fn catalog_names_holding_pages(document: &PdfDocument, catalog: &Dictionary) -> Option<String> {
+    let names = document.resolve(catalog.get("Names")?).as_dict()?;
+    names
+        .iter()
+        .map(|(key, _)| key)
+        .find(|key| matches!(*key, "Pages" | "Templates"))
+        .map(str::to_string)
 }
 
-/// Whether this page carries entries that may address another page.
+/// Whether this page carries something that may lead to another page, and
+/// that a deletion cannot put right.
 ///
 /// A page like this surviving a deletion is what blocks the deletion, so the
 /// canvas stores it per page at open time.
-pub(crate) fn page_may_target_other_pages(page: &Page) -> bool {
-    page.dict.contains("Annots") || page.dict.contains("AA")
+///
+/// Links the canvas reads, a URI, a `GoTo`, a `/Dest`, are its own business:
+/// it renumbers them when pages move, and refuses to delete a page one still
+/// leads to. What is left is what it does not read: an action on the page
+/// itself, an action chain, a script, a jump to an article thread. A highlight
+/// or a note leads nowhere; any annotation at all used to block every deletion.
+pub(crate) fn page_may_target_other_pages(document: &PdfDocument, page: &Page) -> bool {
+    let triggers_reach = |dict: &Dictionary| {
+        document
+            .resolve_in(dict, "AA")
+            .and_then(Object::as_dict)
+            .is_some_and(|triggers| {
+                triggers
+                    .iter()
+                    .any(|(_, action)| action_may_reach_pages(document, action, 0))
+            })
+    };
+    if triggers_reach(&page.dict) {
+        return true;
+    }
+    let Some(annotations) = document.resolve_in(&page.dict, "Annots").and_then(Object::as_array)
+    else {
+        return false;
+    };
+    annotations.iter().any(|annotation| {
+        let Some(dict) = document.resolve(annotation).as_dict() else {
+            return false;
+        };
+        let link = dict.get("Subtype").and_then(Object::as_name) == Some("Link");
+        let action_unread = dict.get("A").is_some_and(|action| {
+            let read_by_canvas = link
+                && document.resolve(action).as_dict().is_some_and(|action| {
+                    matches!(action.get("S").and_then(Object::as_name), Some("URI" | "GoTo"))
+                        && !action.contains("Next")
+                });
+            !read_by_canvas && action_may_reach_pages(document, action, 0)
+        });
+        let destination_unread = !link
+            && dict
+                .get("Dest")
+                .is_some_and(|destination| destination_is_page(document, destination));
+        action_unread || destination_unread || triggers_reach(dict)
+    })
+}
+
+/// Whether an action, or one it chains to, can take the reader to a page of
+/// this document by itself. A named destination is the navigation model's to
+/// answer for.
+fn action_may_reach_pages(document: &PdfDocument, action: &Object, depth: usize) -> bool {
+    if depth > 32 {
+        return true;
+    }
+    let Some(dict) = document.resolve(action).as_dict() else {
+        return false;
+    };
+    let here = match dict.get("S").and_then(Object::as_name) {
+        Some("GoTo") => dict
+            .get("D")
+            .is_some_and(|destination| destination_is_page(document, destination)),
+        // A script can go anywhere; a thread's beads sit on pages.
+        Some("JavaScript" | "Thread") => true,
+        _ => false,
+    };
+    here || match dict.get("Next").map(|next| document.resolve(next)) {
+        Some(Object::Array(next)) => next
+            .iter()
+            .any(|action| action_may_reach_pages(document, action, depth + 1)),
+        Some(next) => action_may_reach_pages(document, next, depth + 1),
+        None => false,
+    }
+}
+
+/// An explicit destination: a page of this document, named by reference.
+fn destination_is_page(document: &PdfDocument, destination: &Object) -> bool {
+    match document.resolve(destination) {
+        Object::Array(items) => items.first().is_some_and(|first| first.as_reference().is_some()),
+        Object::Dictionary(dict) => dict
+            .get("D")
+            .map(|inner| document.resolve(inner))
+            .and_then(Object::as_array)
+            .and_then(|items| items.first())
+            .is_some_and(|first| first.as_reference().is_some()),
+        _ => false,
+    }
 }
 
 /// Bring a page dictionary in line with content that is about to be replaced.
@@ -1223,7 +1420,7 @@ pub(crate) fn update_page_for_new_content(page_dict: &mut Dictionary) {
 /// cache of a rendering the viewer can make for itself, and every viewer either
 /// regenerates it or shows nothing. Keeping a stale one would show the reader a
 /// preview of a page that no longer exists, which is worse than having none.
-/// `/PieceInfo` is deliberately *not* treated this way — that is another
+/// `/PieceInfo` is deliberately *not* treated this way: that is another
 /// application's private working data, not a cache, and dropping it can destroy
 /// the editable original someone else depends on.
 ///
@@ -1322,6 +1519,18 @@ struct CanvasOperationMutation {
     discard_path: bool,
 }
 
+impl CanvasOperationMutation {
+    /// Planning opens an entry for every object that came from the file,
+    /// changed or not, so most entries ask for nothing.
+    fn changes_nothing(&self) -> bool {
+        self.strings.is_empty()
+            && self.string_adjustments.is_empty()
+            && self.display_transform.is_none()
+            && self.preserve_advance.is_none()
+            && !self.discard
+    }
+}
+
 /// One content stream an edit may address: the page's own, or a form's.
 struct StreamSource {
     content: Vec<u8>,
@@ -1331,7 +1540,7 @@ struct StreamSource {
 /// Every stream this page's edits could touch, parsed once.
 ///
 /// An element's operation index means nothing without the stream it indexes,
-/// and the two are easy to mix up because both are just numbers — so they are
+/// and the two are easy to mix up because both are just numbers, so they are
 /// carried together from here on.
 fn edit_streams(
     document: &PdfDocument,
@@ -1374,7 +1583,7 @@ fn edit_streams(
 /// The fonts each edited stream can name.
 ///
 /// The page's own under `None`; a form's own `/Resources` under its id, falling
-/// back to the page's when the form declares none — the same inheritance the
+/// back to the page's when the form declares none: the same inheritance the
 /// interpreter applies when it draws the form.
 fn stream_fonts(
     document: &PdfDocument,
@@ -1411,7 +1620,7 @@ type MutationKey = (Option<ObjectId>, usize);
 
 /// Take the mutations aimed at Form XObject streams out of the page's set.
 ///
-/// A form's stream can be rewritten only when the form is drawn exactly once —
+/// A form's stream can be rewritten only when the form is drawn exactly once:
 /// extraction already decided that, and gave a source only to text it holds.
 /// What arrives here is checked again for the *kind* of change: a text string
 /// can be patched in place, but a transform cannot, because the matrix that
@@ -1433,6 +1642,13 @@ fn split_off_form_mutations(
             continue;
         };
         let mutation = mutations.remove(&key).expect("key came from the map");
+        // A form nothing on this page changed is not rewritten. Rewriting it
+        // anyway made every page that draws a form count as changed, and a
+        // form drawn from several pages was then written once for each of
+        // them: a save that failed on an update to a different page.
+        if mutation.changes_nothing() {
+            continue;
+        }
         if mutation.display_transform.is_some() {
             return Err(CoreError::Encode(
                 "that object is drawn inside a form, whose placement depends on the form's matrix and the operation that invokes it; edit its text, or move the form itself"
@@ -1456,7 +1672,7 @@ fn split_off_form_mutations(
 ///
 /// `page_space` is present for the page's own stream, where a transform has to
 /// be converted from display space into the operation's local space. A form's
-/// stream never carries one — see [`split_off_form_mutations`].
+/// stream never carries one: see [`split_off_form_mutations`].
 fn rewrite_stream(
     content: &[u8],
     operations: &[super::content::Operation],
@@ -1485,7 +1701,7 @@ fn rewrite_stream(
             // A string patch must be landing on an operation that shows text.
             // The indices that address it are just numbers, and a number that
             // belongs to another stream can resolve here to a real operation of
-            // some other kind — at which point the patch would rewrite bytes
+            // some other kind: at which point the patch would rewrite bytes
             // that have nothing to do with the edit. Refusing costs a save;
             // patching the wrong operation costs the document.
             if !mutation.strings.is_empty()
@@ -1507,7 +1723,7 @@ fn rewrite_stream(
                     })?;
                     // The compensating number rides along with the string it
                     // belongs to, so it lands inside the array between this
-                    // string and the next one — the only place from which it
+                    // string and the next one: the only place from which it
                     // can hold the following strings still.
                     if let Some(adjustment) = mutation.string_adjustments.get(&string_index) {
                         replacement
@@ -1550,7 +1766,7 @@ fn rewrite_stream(
 /// Rewrite each edited Form XObject's stream, keeping its dictionary.
 ///
 /// The replacement is written uncompressed, so any filter the original carried
-/// has to come off with it — a `/Filter` left behind would tell a reader to
+/// has to come off with it: a `/Filter` left behind would tell a reader to
 /// inflate bytes that are already plain text.
 fn rewrite_form_streams(
     document: &PdfDocument,
@@ -1588,7 +1804,7 @@ fn rewrite_form_streams(
 ///
 /// A `TJ` array places each string by the accumulated advance of everything
 /// before it, so a number appended after the *operation* cannot reach a string
-/// inside it — which is why editing one string of a kerned line used to be
+/// inside it, which is why editing one string of a kerned line used to be
 /// refused outright. Putting the number directly after the edited string does
 /// reach them, and is what a kerned line is made of anyway.
 fn compensate_inside_array(operation: Option<&super::content::Operation>) -> bool {
@@ -1649,7 +1865,7 @@ fn plan_source_element_mutation(
     fonts_by_stream: &HashMap<Option<ObjectId>, HashMap<String, Font>>,
     mutations: &mut HashMap<MutationKey, CanvasOperationMutation>,
 ) -> Result<()> {
-    // The operations of the stream that drew this object — a form's own, or the
+    // The operations of the stream that drew this object: a form's own, or the
     // page's. Its index means nothing against any other stream.
     let operations: &[super::content::Operation] = streams
         .get(&before.source_stream)
@@ -1861,12 +2077,29 @@ fn text_advance_adjustment(item: &TextItem) -> Result<f64> {
     Ok(-item.text_advance / item.adjustment_scale * 1000.0)
 }
 
+/// Whether a recognised word the file carries as its searchable layer has
+/// changed in anything that layer writes: its text and separators, where it
+/// is and how large, its colour, and the paragraph it belongs to.
+fn layer_word_changed(before: &PdfCanvasElement, after: &PdfCanvasElement) -> bool {
+    before.text != after.text
+        || before.text_prefix != after.text_prefix
+        || before.text_suffix != after.text_suffix
+        || before.bounds != after.bounds
+        || before.rotation_degrees != after.rotation_degrees
+        || before.font_size != after.font_size
+        || before.color != after.color
+        || before.decoration_kind != after.decoration_kind
+        || before.block_index != after.block_index
+        || before.line_index != after.line_index
+        || before.word_index != after.word_index
+}
+
 fn visual_element_changed(before: &PdfCanvasElement, after: &PdfCanvasElement) -> bool {
     before.kind != after.kind
         || before.bounds != after.bounds
         || before.rotation_degrees != after.rotation_degrees
-        // Nothing reaches this today: the objects it guards — OCR words,
-        // annotations, and source objects with no operation of their own —
+        // Nothing reaches this today: the objects it guards: OCR words,
+        // annotations, and source objects with no operation of their own,
         // never carry corners, and `set_element_quad` only accepts images and
         // forms. It is here because the predicate decides whether to *refuse*,
         // and a refusal predicate that is merely usually complete is the kind
@@ -1918,8 +2151,8 @@ fn operation_ctms(operations: &[super::content::Operation]) -> Vec<Matrix> {
 /// The affine map in display space taking one quad onto another.
 ///
 /// Three corners fix an affine map completely; the fourth is implied. Both
-/// quads are parallelograms by the time they reach here — the canvas refuses
-/// anything else, since a `cm` cannot express perspective — so the implied
+/// quads are parallelograms by the time they reach here: the canvas refuses
+/// anything else, since a `cm` cannot express perspective, so the implied
 /// corner is the one the map produces.
 fn quad_transform(before: &[PdfCanvasPoint], after: &[PdfCanvasPoint]) -> Result<Matrix> {
     let (Some([from0, from1, _, from3]), Some([to0, to1, _, to3])) =
@@ -2178,8 +2411,8 @@ fn embedded_text_scale(
         return 100.0;
     }
     // A percentage, as `Tz` takes it and as `fit_text_scale` returns it. This
-    // was a fraction, so text in an embedded font was written at `1 Tz` — one
-    // hundredth of its width, a hairline — and read back perfectly while
+    // was a fraction, so text in an embedded font was written at `1 Tz`: one
+    // hundredth of its width, a hairline, and read back perfectly while
     // drawing as nothing.
     (box_width / natural * 100.0).clamp(1.0, 10_000.0)
 }
@@ -2204,6 +2437,7 @@ fn write_canvas_additions(
     additions: &[&PdfCanvasElement],
     fallback_resource: &str,
     fallback_fonts: &mut Vec<(String, String)>,
+    document_fonts: &mut Vec<DocumentFontUse>,
     unicode: &SaveFonts<'_>,
 ) -> Result<CanvasAdditions> {
     let mut out = Vec::new();
@@ -2239,14 +2473,31 @@ fn write_canvas_additions(
                 let fallback = requested
                     .and_then(|name| name.strip_prefix('+'))
                     .and_then(|key| unicode.set().by_key(key));
-                let existing = if standard.is_some() || fallback.is_some() {
+                // `=` names one of the document's own fonts, by the key the
+                // whole document knows it by: the font a paragraph was drawn
+                // in, wherever the file declared it.
+                let document_font = requested
+                    .and_then(|name| name.strip_prefix('='))
+                    .map(|key| document_font_use(document, &page.resources, document_fonts, key))
+                    .transpose()?;
+                let existing = if standard.is_some() || fallback.is_some() || document_font.is_some()
+                {
                     None
                 } else {
                     requested.and_then(|name| fonts.get(name).map(|font| (name, font)))
                 };
                 let font_size = element.font_size.unwrap_or(element.bounds.height).max(0.1);
+                // What of the box the glyphs fill: the rest is the space set
+                // after each letter and each word.
+                let style = &element.text_style;
+                let letters = visible_text.chars().count() as f64;
+                let spaces = visible_text.chars().filter(|c| *c == ' ').count() as f64;
+                let fit_width = (element.bounds.width
+                    - letters * style.letter_spacing
+                    - spaces * style.word_spacing)
+                    .max(0.01);
 
-                let (encoded, resource, horizontal_scale) = if let Some(face) = standard {
+                let (shown, resource, horizontal_scale) = if let Some(face) = standard {
                     let font = Font::standard(face);
                     let map = font.reverse_map();
                     let resource = if face == StandardFace::Helvetica {
@@ -2260,9 +2511,9 @@ fn write_canvas_additions(
                         name
                     };
                     (
-                        encode_string(&font, &map, &emitted_text)?,
+                        shown_string(encode_string(&font, &map, &emitted_text)?),
                         resource,
-                        fit_text_scale(&font, &map, &visible_text, font_size, element.bounds.width)?,
+                        fit_text_scale(&font, &map, &visible_text, font_size, fit_width)?,
                     )
                 } else if let Some(font) = &fallback {
                     fallback_text(
@@ -2274,29 +2525,43 @@ fn write_canvas_additions(
                         &emitted_text,
                         &visible_text,
                         font_size,
-                        element.bounds.width,
+                        fit_width,
+                        style.letter_spacing,
                     )?
+                } else if let Some(use_) = &document_font {
+                    // Every character the font's own program draws, under the
+                    // codes the save declares in the font for those it has not
+                    // used before.
+                    let map = if matches!(use_.value, Object::Reference(_)) {
+                        use_.font.drawing_map()
+                    } else {
+                        use_.font.declared_drawing_map()
+                    };
+                    let undeclared: Vec<(u32, String)> = code_pieces(&map, &emitted_text)?
+                        .into_iter()
+                        .filter(|(code, _)| use_.font.undeclared(*code))
+                        .collect();
+                    unicode.declare(&use_.key, undeclared);
+                    (
+                        shown_string(encode_string(&use_.font, &map, &emitted_text)?),
+                        use_.resource.clone(),
+                        fit_text_scale(&use_.font, &map, &visible_text, font_size, fit_width)?,
+                    )
                 } else if let Some((resource, font)) = existing {
                     let map = font.reverse_map();
                     (
-                        encode_string(font, &map, &emitted_text)?,
+                        shown_string(encode_string(font, &map, &emitted_text)?),
                         resource.to_string(),
-                        fit_text_scale(font, &map, &visible_text, font_size, element.bounds.width)?,
+                        fit_text_scale(font, &map, &visible_text, font_size, fit_width)?,
                     )
                 } else if Font::helvetica_win_ansi().covers(&emitted_text) {
                     needs_standard_font = true;
                     let fallback = Font::helvetica_win_ansi();
                     let map = fallback.reverse_map();
                     (
-                        encode_string(&fallback, &map, &emitted_text)?,
+                        shown_string(encode_string(&fallback, &map, &emitted_text)?),
                         fallback_resource.to_string(),
-                        fit_text_scale(
-                            &fallback,
-                            &map,
-                            &visible_text,
-                            font_size,
-                            element.bounds.width,
-                        )?,
+                        fit_text_scale(&fallback, &map, &visible_text, font_size, fit_width)?,
                     )
                 } else {
                     // Outside WinAnsi, and not in a face the canvas chose: text
@@ -2318,7 +2583,8 @@ fn write_canvas_additions(
                         &emitted_text,
                         &visible_text,
                         font_size,
-                        element.bounds.width,
+                        fit_width,
+                        style.letter_spacing,
                     )?
                 };
                 let state = element_graphics_state(
@@ -2334,7 +2600,7 @@ fn write_canvas_additions(
                     page,
                     element,
                     &resource,
-                    &encoded,
+                    &shown,
                     horizontal_scale,
                     state.as_ref().map(|state| state.name.as_str()),
                 )?);
@@ -2366,7 +2632,7 @@ fn write_canvas_additions(
             // Freehand strokes are written as vector paths, so they stay sharp
             // at any zoom and cost a few hundred bytes rather than a bitmap's
             // worth. The points are held normalized into the object's box, so
-            // the same placement matrix an image uses puts them on the page —
+            // the same placement matrix an image uses puts them on the page,
             // which is what makes a drawing move and resize like everything
             // else. They are mapped here rather than by a `cm`, so the line
             // width stays the width the user asked for instead of being scaled
@@ -2393,7 +2659,7 @@ fn write_canvas_additions(
                     }
                     // A tap is one point, and a path that goes nowhere paints
                     // nothing. Drawing it to itself gives the round cap
-                    // something to put a dot on — which is what the dot on an
+                    // something to put a dot on, which is what the dot on an
                     // "i" in a signature is.
                     if stroke.len() == 1 {
                         let (x, y) = matrix.apply(stroke[0].x, stroke[0].y);
@@ -2402,6 +2668,56 @@ fn write_canvas_additions(
                     drawing.push_str("S\n");
                 }
                 drawing.push_str("Q\n");
+                out.extend_from_slice(drawing.as_bytes());
+            }
+            // A line a block rewrite drew with its words: an underline, a line
+            // through them: is a filled shape in the words' own colour. It is
+            // the only kind of path the canvas makes from points: a copied
+            // path has curves this outline does not hold, and is refused below.
+            PdfCanvasElementKind::VectorPath
+                if element.ink.is_none()
+                    && element.origin == PdfCanvasElementOrigin::User
+                    && element.block_index.is_some()
+                    && element.path_points.len() >= 3 =>
+            {
+                let fill = element
+                    .path_paint
+                    .as_ref()
+                    .and_then(|paint| paint.fill)
+                    .unwrap_or(super::canvas::PdfCanvasColor {
+                        red: 0.0,
+                        green: 0.0,
+                        blue: 0.0,
+                    });
+                let to_page = inverse(display_matrix(page))?;
+                let state = element_graphics_state(
+                    document,
+                    page,
+                    &graphics_states,
+                    element,
+                );
+                if let Some(state) = state.clone() {
+                    graphics_states.push(state);
+                }
+                let mut drawing = format!(
+                    "q\n{} {} {} rg\n",
+                    pdf_number(fill.red),
+                    pdf_number(fill.green),
+                    pdf_number(fill.blue),
+                );
+                if let Some(state) = &state {
+                    drawing.push_str(&format!("{} gs\n", pdf_name_operand(&state.name)));
+                }
+                for (index, point) in element.path_points.iter().enumerate() {
+                    let (x, y) = to_page.apply(point.x, point.y);
+                    drawing.push_str(&format!(
+                        "{} {} {}\n",
+                        pdf_number(x),
+                        pdf_number(y),
+                        if index == 0 { "m" } else { "l" }
+                    ));
+                }
+                drawing.push_str("h\nf\nQ\n");
                 out.extend_from_slice(drawing.as_bytes());
             }
             // An image written inline in the drawing program has no resource to
@@ -2486,9 +2802,13 @@ fn write_canvas_additions(
             }
         }
         // Text a block rewrite set carries its frame, so the block reopens as
-        // the same block with the same width instead of being guessed at again.
-        if element.kind == PdfCanvasElementKind::Text
-            && element.origin == PdfCanvasElementOrigin::User
+        // the same block with the same width instead of being guessed at again;
+        // so do the scan's words a rewrite kept, written into the file's
+        // searchable layer, so they reopen in the paragraph they were kept in.
+        if (element.kind == PdfCanvasElementKind::Text
+            && element.origin == PdfCanvasElementOrigin::User)
+            || (element.kind == PdfCanvasElementKind::OcrText
+                && element.origin == PdfCanvasElementOrigin::Ocr)
         {
             if let Some((tag, frame)) = element
                 .block_index
@@ -2496,9 +2816,16 @@ fn write_canvas_additions(
             {
                 let addition = out.split_off(addition_start);
                 let breaks: Vec<String> = frame.hard_breaks.iter().map(u32::to_string).collect();
+                // A block set at an angle keeps its frame in its own level
+                // frame, and says how far it is turned.
+                let turn = if frame.turn != 0.0 {
+                    format!(" /TitanTurn {}", pdf_number(frame.turn))
+                } else {
+                    String::new()
+                };
                 out.extend_from_slice(
                     format!(
-                        "/TitanTextBlock << /TitanBlock {} /TitanLine {} /TitanWord {} /TitanFrame [{} {} {} {} {}] /TitanAlign /{} /TitanBreaks [{}] >> BDC\n",
+                        "/TitanTextBlock << /TitanBlock {} /TitanLine {} /TitanWord {} /TitanFrame [{} {} {} {} {}] /TitanAlign /{} /TitanBreaks [{}]{} >> BDC\n",
                         tag,
                         element.line_index.unwrap_or(0),
                         // The run's place in the order the text was typed. A
@@ -2512,6 +2839,7 @@ fn write_canvas_additions(
                         pdf_number(frame.first_line_indent),
                         frame.alignment.pdf_name(),
                         breaks.join(" "),
+                        turn,
                     )
                     .as_bytes(),
                 );
@@ -2687,7 +3015,25 @@ fn image_to_canvas(page: &Page, element: &PdfCanvasElement) -> Result<Matrix> {
             y1: 1.0 - crop.top,
         },
     );
-    rect_to_canvas(page, element, source)
+    let placement = rect_to_canvas(page, element, source)?;
+
+    // A phone writes the sensor's own pixels and a tag saying which way up the
+    // camera was held. Re-encoding the pixels to match would throw away JPEG
+    // quality for nothing, so the tag is carried to here and the page draws
+    // the picture through it: the image's own square is turned upright first,
+    // then placed. Without this a photo taken in portrait is drawn on its side.
+    //
+    // Only a picture this engine decoded carries one. An image already in the
+    // document had its orientation settled by whoever wrote it, and turning it
+    // again would be turning it twice.
+    let Some(image) = element.image.as_ref() else {
+        return Ok(placement);
+    };
+    if image.orientation.is_upright() {
+        return Ok(placement);
+    }
+    let [a, b, c, d, e, f] = image.orientation.matrix();
+    Ok(Matrix { a, b, c, d, e, f }.then(placement))
 }
 
 fn image_mask_name(mask: PdfCanvasImageMask) -> &'static str {
@@ -2805,7 +3151,7 @@ fn write_absolute_text(
     page: &Page,
     element: &PdfCanvasElement,
     resource: &str,
-    encoded: &[u8],
+    shown: &[u8],
     horizontal_scale: f64,
     graphics_state: Option<&str>,
 ) -> Result<Vec<u8>> {
@@ -2837,23 +3183,75 @@ fn write_absolute_text(
         green: 0.0,
         blue: 0.0,
     });
-    let mut out = format!(
-        "q\n{} {} {} rg\n0 G\n",
+    // A run drawn heavier than its face is stroked round its fill, in the
+    // fill's colour, with round joins so its corners keep the face's shape.
+    let embolden = if element.invisible || !element.embolden.is_finite() {
+        0.0
+    } else {
+        element.embolden.max(0.0) / page.user_unit
+    };
+    let (red, green, blue) = (
         pdf_number(color.red),
         pdf_number(color.green),
         pdf_number(color.blue),
-    )
+    );
+    // An outline in a colour of its own: outlined type, or type filled one
+    // colour and edged in another. Clipping modes draw as their plain forms;
+    // a run on its own clips nothing after it.
+    let style = &element.text_style;
+    let outline = match style.render_mode % 4 {
+        mode @ (1 | 2) if !element.invisible && embolden <= 0.0 => {
+            style.stroke_color.map(|stroke| (mode, stroke))
+        }
+        _ => None,
+    };
+    let mut out = if embolden > 0.0 {
+        format!(
+            "q\n{red} {green} {blue} rg\n{red} {green} {blue} RG\n{} w\n1 j\n",
+            pdf_number(embolden)
+        )
+    } else if let Some((_, stroke)) = outline {
+        format!(
+            "q\n{red} {green} {blue} rg\n{} {} {} RG\n{} w\n",
+            pdf_number(stroke.red),
+            pdf_number(stroke.green),
+            pdf_number(stroke.blue),
+            pdf_number(style.stroke_width.max(0.0) / page.user_unit),
+        )
+    } else {
+        format!("q\n{red} {green} {blue} rg\n0 G\n")
+    }
     .into_bytes();
     if let Some(graphics_state) = graphics_state {
         out.extend_from_slice(format!("{} gs\n", pdf_name_operand(graphics_state)).as_bytes());
     }
+    // `Tc` and `Tw` are in unscaled text space: `Tz` scales them with the
+    // glyphs, so they are divided by it to add exactly the page's spacing.
+    let scale = (horizontal_scale / 100.0).max(0.0001);
+    let spacing = |points: f64| {
+        if points.is_finite() {
+            points / page.user_unit / scale
+        } else {
+            0.0
+        }
+    };
     out.extend_from_slice(
         format!(
-            "BT\n{} {} Tf\n0 Tc\n0 Tw\n{} Tz\n0 Ts\n{} Tr\n{} {} {} {} {} {} Tm\n",
+            "BT\n{} {} Tf\n{} Tc\n{} Tw\n{} Tz\n0 Ts\n{} Tr\n{} {} {} {} {} {} Tm\n",
             pdf_name_operand(resource),
             pdf_number(pdf_font_size),
+            pdf_number(spacing(style.letter_spacing)),
+            pdf_number(spacing(style.word_spacing)),
             pdf_number(horizontal_scale),
-            if element.invisible { 3 } else { 0 },
+            if element.invisible {
+                3
+            } else if embolden > 0.0 {
+                2
+            } else if let Some((mode, _)) = outline {
+                mode
+            } else {
+                0
+            },
             pdf_number(a),
             pdf_number(b),
             pdf_number(skew * a - b),
@@ -2863,9 +3261,15 @@ fn write_absolute_text(
         )
         .as_bytes(),
     );
-    out.extend_from_slice(encoded);
-    out.extend_from_slice(b" Tj\nET\nQ\n");
+    out.extend_from_slice(shown);
+    out.extend_from_slice(b"\nET\nQ\n");
     Ok(out)
+}
+
+/// A string operand shown as it is: `<…> Tj`.
+fn shown_string(mut operand: Vec<u8>) -> Vec<u8> {
+    operand.extend_from_slice(b" Tj");
+    operand
 }
 
 fn fit_text_scale(
@@ -2896,7 +3300,7 @@ fn fit_text_scale(
                 characters[index]
             )));
         };
-        glyph_width += font.width(code) / 1000.0 * font_size;
+        glyph_width += font.drawing_width(code) / 1000.0 * font_size;
         index += length;
     }
     if glyph_width <= 0.0 {
@@ -3038,8 +3442,8 @@ fn unique_canvas_font_resource(document: &PdfDocument, resources: &Dictionary) -
 ///
 /// # Why this matters more than it looks
 ///
-/// Without it, every appended text object minted a *fresh* resource —
-/// `TitanCanvas`, `TitanCanvas1`, `TitanCanvas2`, … — each carrying its own
+/// Without it, every appended text object minted a *fresh* resource:
+/// `TitanCanvas`, `TitanCanvas1`, `TitanCanvas2`, …, each carrying its own
 /// inline 224-entry `/Widths` array of about a kilobyte, all byte-identical.
 /// The page's `/Resources` is rewritten in full on every incremental save, so
 /// the cost was paid again by every later edit: **that**, not the uncompressed
@@ -3048,7 +3452,7 @@ fn unique_canvas_font_resource(document: &PdfDocument, resources: &Dictionary) -
 ///
 /// Only Titan's own resources are candidates. A document's own `/F1` might
 /// happen to be an identical Helvetica, and reusing it would save a little
-/// more — but it would also mean an edit quietly depending on a resource the
+/// more, but it would also mean an edit quietly depending on a resource the
 /// file owns and may change, to save a kilobyte. Not worth it.
 fn existing_font_resource(
     document: &PdfDocument,
@@ -3076,7 +3480,7 @@ fn existing_font_resource(
 /// time the page draws with it.
 ///
 /// Distinct from the page's own fonts, and from the names its other fallback
-/// faces were given: a page can draw through several at once — an amount in
+/// faces were given: a page can draw through several at once: an amount in
 /// one face, a name in another, a line in a third script.
 fn fallback_font_resource(
     document: &PdfDocument,
@@ -3132,10 +3536,11 @@ fn fallback_text(
     visible_text: &str,
     font_size: f64,
     box_width: f64,
+    letter_spacing: f64,
 ) -> Result<(Vec<u8>, String, f64)> {
     let resource = fallback_font_resource(document, &page.resources, fallback_fonts, &font.key());
-    // Drawn with the face's own shaping rules — joined letters, conjuncts,
-    // ligatures — in the order the page shows them. Shaping works on the text
+    // Drawn with the face's own shaping rules: joined letters, conjuncts,
+    // ligatures: in the order the page shows them. Shaping works on the text
     // as typed and puts it in reading order itself.
     if let Some(run) = super::shape::shape(font, visible_text)
         .filter(|run| run.glyphs.iter().all(|glyph| glyph.glyph.glyph_id != 0))
@@ -3146,20 +3551,115 @@ fn fallback_text(
         let suffix = emitted_text
             .strip_prefix(shown.as_ref())
             .unwrap_or_default();
-        let mut glyphs: Vec<ShapedGlyph> =
-            run.glyphs.into_iter().map(|placed| placed.glyph).collect();
-        glyphs.extend(font.map_text(suffix)?);
         let scale = if natural <= 0.0 || box_width <= 0.0 {
             100.0
         } else {
             (box_width / natural * 100.0).clamp(1.0, 10_000.0)
         };
-        return Ok((unicode.encode(font, &glyphs), resource, scale));
+        let tail = font.map_text(suffix)?;
+        // Letter spacing is added after every glyph a viewer draws, marks
+        // included, in thousandths of the scaled em the placements are in.
+        let tracking = letter_spacing / (scale / 100.0) / font_size.max(0.01) * 1000.0;
+        let shown = placed_show(
+            unicode,
+            font,
+            &run.glyphs,
+            &tail,
+            font_size / page.user_unit,
+            tracking,
+        );
+        return Ok((shown, resource, scale));
     }
     // A face shaping cannot load draws a character at a time.
     let glyphs = font.map_text(emitted_text)?;
     let scale = embedded_text_scale(font, &font.map_text(visible_text)?, font_size, box_width);
-    Ok((unicode.encode(font, &glyphs), resource, scale))
+    Ok((shown_string(unicode.encode(font, &glyphs)), resource, scale))
+}
+
+/// Show shaped glyphs where shaping placed them.
+///
+/// A viewer sets each glyph where the last one's advance left the pen. That is
+/// where most glyphs go; the ones that go elsewhere are what shaping is for. A
+/// mark sits over its base, and over a capital higher than over a small letter:
+/// shown at the pen, the grave of a Yoruba Ọ̀ sat at the height of a small
+/// letter, inside the top of the O, and the letter read as a plain Ọ. A pair
+/// the face kerns sits closer than its advances. So a glyph off the pen is
+/// moved there first: across with an adjustment inside `TJ`, up or down with
+/// a text rise. A run with every glyph on the pen is one plain string, as
+/// before.
+///
+/// Positions are in thousandths of an em from the start of the run, `y`
+/// upwards; `font_size` is the size in text space, which a rise is given in;
+/// `tracking` is the letter spacing a viewer adds after each glyph, in the
+/// same thousandths.
+fn placed_show(
+    unicode: &SaveFonts<'_>,
+    font: &std::sync::Arc<EmbeddedFont>,
+    placed: &[super::shape::PlacedGlyph],
+    tail: &[ShapedGlyph],
+    font_size: f64,
+    tracking: f64,
+) -> Vec<u8> {
+    // Half a thousandth of an em is below anything a viewer can show.
+    const NEAR: f64 = 0.5;
+    let mut pen = 0.0;
+    let on_pen = placed.iter().all(|glyph| {
+        let here = (glyph.x - pen).abs() <= NEAR && glyph.y.abs() <= NEAR;
+        pen = glyph.x + font.advance(glyph.glyph.glyph_id) + tracking;
+        here
+    });
+    if on_pen {
+        let mut glyphs: Vec<ShapedGlyph> = placed.iter().map(|glyph| glyph.glyph.clone()).collect();
+        glyphs.extend(tail.iter().cloned());
+        return shown_string(unicode.encode(font, &glyphs));
+    }
+
+    let mut out: Vec<u8> = Vec::new();
+    let mut array: Vec<u8> = Vec::new();
+    let mut together: Vec<ShapedGlyph> = Vec::new();
+    let mut pen = 0.0;
+    let mut rise = 0.0;
+    let flush_string = |array: &mut Vec<u8>, together: &mut Vec<ShapedGlyph>| {
+        if !together.is_empty() {
+            array.extend_from_slice(&unicode.encode(font, together));
+            together.clear();
+        }
+    };
+    let flush_array = |out: &mut Vec<u8>, array: &mut Vec<u8>| {
+        if !array.is_empty() {
+            out.push(b'[');
+            out.extend_from_slice(array);
+            out.extend_from_slice(b"] TJ\n");
+            array.clear();
+        }
+    };
+    for glyph in placed {
+        if (glyph.y - rise).abs() > NEAR {
+            flush_string(&mut array, &mut together);
+            flush_array(&mut out, &mut array);
+            rise = glyph.y;
+            out.extend_from_slice(
+                format!("{} Ts\n", pdf_number(rise / 1000.0 * font_size)).as_bytes(),
+            );
+        }
+        let across = glyph.x - pen;
+        if across.abs() > NEAR {
+            flush_string(&mut array, &mut together);
+            // Inside `TJ` a number moves the pen left by that many thousandths.
+            array.extend_from_slice(format!(" {} ", pdf_number(-across)).as_bytes());
+        }
+        together.push(glyph.glyph.clone());
+        pen = glyph.x + font.advance(glyph.glyph.glyph_id) + tracking;
+    }
+    flush_string(&mut array, &mut together);
+    flush_array(&mut out, &mut array);
+    if rise.abs() > NEAR {
+        out.extend_from_slice(b"0 Ts\n");
+    }
+    if !tail.is_empty() {
+        out.extend_from_slice(&shown_string(unicode.encode(font, tail)));
+    }
+    out
 }
 
 fn unique_font_resource(document: &PdfDocument, resources: &Dictionary, base: &str) -> String {
@@ -3266,7 +3766,7 @@ fn install_standard_font(
 ///
 /// The whole dictionary is copied rather than rebuilt, so `/Names`, `/Outlines`,
 /// `/AcroForm` and everything else Titan does not model survive into the new
-/// revision — the newest catalog is the one a reader uses, so a key dropped
+/// revision: the newest catalog is the one a reader uses, so a key dropped
 /// here is gone from the document even though the bytes above are untouched.
 fn raise_catalog_version(document: &PdfDocument, version: (u8, u8)) -> Result<(ObjectId, Object)> {
     let catalog_id = document
@@ -3288,6 +3788,142 @@ fn raise_catalog_version(document: &PdfDocument, version: (u8, u8)) -> Result<(O
         Object::Name(format!("{}.{}", version.0, version.1)),
     );
     Ok((catalog_id, Object::Dictionary(catalog)))
+}
+
+/// A font of the document's own that new text on a page is drawn with, and
+/// the name the page's content gives it.
+#[derive(Debug, Clone)]
+struct DocumentFontUse {
+    key: String,
+    resource: String,
+    /// What the page's `/Font` entry holds: a reference to the font's own
+    /// object, or a copy of a dictionary a form wrote straight into its
+    /// resources.
+    value: Object,
+    font: Font,
+}
+
+/// The document font a [`super::text::font_key`] names: what a page's
+/// resources hold to draw with it, and the font itself, loaded for encoding.
+fn document_font(document: &PdfDocument, key: &str) -> Result<(Object, Font)> {
+    let missing = || {
+        CoreError::Encode(format!(
+            "the document font {key} that new text is set in is no longer in the file"
+        ))
+    };
+    let (owner, name) = super::text::parse_font_key(key).ok_or_else(missing)?;
+    match name {
+        None => {
+            let value = Object::Reference(owner);
+            let dict = document.resolve(&value).as_dict().ok_or_else(missing)?;
+            let font = Font::load(document, dict, "");
+            Ok((value, font))
+        }
+        Some(name) => {
+            // The owner is a form, whose resources are its own, or a page,
+            // whose resources may be inherited from the tree above it.
+            let resources = match super::page::pages(document)
+                .into_iter()
+                .find(|page| page.id == Some(owner))
+            {
+                Some(page) => page.resources,
+                None => document
+                    .resolve(&Object::Reference(owner))
+                    .as_dict()
+                    .and_then(|owner| document.resolve_in(owner, "Resources"))
+                    .and_then(Object::as_dict)
+                    .cloned()
+                    .ok_or_else(missing)?,
+            };
+            let dict = document
+                .resolve_in(&resources, "Font")
+                .and_then(Object::as_dict)
+                .and_then(|fonts| fonts.get(name))
+                .and_then(|entry| document.resolve(entry).as_dict())
+                .cloned()
+                .ok_or_else(missing)?;
+            let font = Font::load(document, &dict, name);
+            Ok((Object::Dictionary(dict), font))
+        }
+    }
+}
+
+/// The name a page's content draws a document font by: the name the page
+/// already gives that very font, or a new one.
+fn document_font_use(
+    document: &PdfDocument,
+    resources: &Dictionary,
+    taken: &mut Vec<DocumentFontUse>,
+    key: &str,
+) -> Result<DocumentFontUse> {
+    if let Some(known) = taken.iter().find(|known| known.key == key) {
+        return Ok(known.clone());
+    }
+    let (value, font) = document_font(document, key)?;
+    let fonts = document
+        .resolve_in(resources, "Font")
+        .and_then(Object::as_dict);
+    let existing = match &value {
+        Object::Reference(id) => fonts.and_then(|fonts| {
+            fonts
+                .iter()
+                .find(|(_, entry)| entry.as_reference() == Some(*id))
+                .map(|(name, _)| name.to_string())
+        }),
+        _ => None,
+    };
+    let resource = existing.unwrap_or_else(|| {
+        (0u32..=u32::MAX)
+            .map(|suffix| {
+                if suffix == 0 {
+                    "TitanDoc".to_string()
+                } else {
+                    format!("TitanDoc{suffix}")
+                }
+            })
+            .find(|candidate| {
+                fonts.is_none_or(|fonts| !fonts.contains(candidate))
+                    && taken.iter().all(|known| known.resource != *candidate)
+            })
+            .expect("a page cannot hold every possible resource name")
+    });
+    let use_ = DocumentFontUse {
+        key: key.to_string(),
+        resource,
+        value,
+        font,
+    };
+    taken.push(use_.clone());
+    Ok(use_)
+}
+
+/// Point a page's resources at the document fonts its new text draws with.
+fn install_document_fonts(
+    document: &PdfDocument,
+    page_dict: &mut Dictionary,
+    inherited: &Dictionary,
+    uses: &[DocumentFontUse],
+) {
+    if uses.is_empty() {
+        return;
+    }
+    let mut resources = page_dict
+        .get("Resources")
+        .map(|value| document.resolve(value))
+        .and_then(Object::as_dict)
+        .cloned()
+        .unwrap_or_else(|| inherited.clone());
+    let mut fonts = resources
+        .get("Font")
+        .map(|value| document.resolve(value))
+        .and_then(Object::as_dict)
+        .cloned()
+        .unwrap_or_default();
+    for use_ in uses {
+        fonts.set(&use_.resource, use_.value.clone());
+    }
+    resources.set("Font", Object::Dictionary(fonts));
+    page_dict.set("Resources", Object::Dictionary(resources));
 }
 
 /// Point a page's resource dictionary at an already-written font object.
@@ -3373,7 +4009,7 @@ fn install_image_resources(
     }
     // Seed from the page's *effective* resources, never from an empty
     // dictionary. `/Resources` is inherited from the page tree, so a page that
-    // has none of its own still has fonts and XObjects — and a local dictionary
+    // has none of its own still has fonts and XObjects, and a local dictionary
     // built from nothing would replace the inherited one wholesale, making
     // every glyph on the page vanish while the file still looked valid.
     // Testing `page_dict.contains("Resources")` is not enough either: the key
@@ -3393,40 +4029,78 @@ fn install_image_resources(
         .unwrap_or_default();
 
     for asset in assets {
-        let soft_mask = if let Some(alpha) = &asset.image.alpha {
-            let id = take_object_id(next)?;
-            let stream = image_stream(
-                asset.image.width,
-                asset.image.height,
-                8,
-                CanvasImageColorSpace::Gray,
-                "FlateDecode",
-                alpha.as_ref().to_vec(),
-                None,
-                false,
-            );
-            objects.push((id, Object::Stream(stream)));
-            Some(id)
-        } else {
-            None
-        };
-        let id = take_object_id(next)?;
-        let stream = image_stream(
-            asset.image.width,
-            asset.image.height,
-            asset.image.bits_per_component,
-            asset.image.color_space,
-            asset.image.filter.pdf_name(),
-            asset.image.data.as_ref().to_vec(),
-            soft_mask,
-            asset.image.invert_components,
-        );
-        objects.push((id, Object::Stream(stream)));
+        let id = canvas_image_objects(&asset.image, next, objects)?;
         xobjects.set(&asset.name, Object::Reference(id));
     }
     resources.set("XObject", Object::Dictionary(xobjects));
     page_dict.set("Resources", Object::Dictionary(resources));
     Ok(())
+}
+
+/// Write a decoded picture as an image XObject, with its alpha as a soft mask
+/// and its colour profile as its own stream, and say which object it is.
+///
+/// Shared by every writer that puts a picture on a page: an edit to an
+/// existing document, and a page composed from nothing, so a picture is
+/// embedded one way wherever it comes from.
+pub(crate) fn canvas_image_objects(
+    image: &CanvasImage,
+    next: &mut u32,
+    objects: &mut Vec<(ObjectId, Object)>,
+) -> Result<ObjectId> {
+    let soft_mask = if let Some(alpha) = &image.alpha {
+        let id = take_object_id(next)?;
+        let stream = image_stream(
+            image.width,
+            image.height,
+            8,
+            CanvasImageColorSpace::Gray,
+            "FlateDecode",
+            alpha.as_ref().to_vec(),
+            None,
+            false,
+            None,
+            None,
+        );
+        objects.push((id, Object::Stream(stream)));
+        Some(id)
+    } else {
+        None
+    };
+    // The picture's own profile goes down as its own stream, which the
+    // image then names as its colour space.
+    let profile_id = match &image.profile {
+        Some(CanvasImageProfile::Icc(profile)) => {
+            let id = take_object_id(next)?;
+            let mut dict = Dictionary::new();
+            dict.set("N", Object::Integer(image.color_space.channels() as i64));
+            dict.set("Length", Object::Integer(profile.len() as i64));
+            objects.push((
+                id,
+                Object::Stream(Stream {
+                    dict,
+                    raw: profile.as_ref().to_vec(),
+                }),
+            ));
+            Some(id)
+        }
+        _ => None,
+    };
+    let id = take_object_id(next)?;
+    let stream = image_stream(
+        image.width,
+        image.height,
+        image.bits_per_component,
+        image.color_space,
+        image.filter.pdf_name(),
+        image.data.as_ref().to_vec(),
+        soft_mask,
+        image.invert_components,
+        image.profile.as_ref(),
+        profile_id,
+    );
+    objects.push((id, Object::Stream(stream)));
+    Ok(id)
 }
 
 fn install_graphics_state_resources(
@@ -3462,6 +4136,56 @@ fn install_graphics_state_resources(
     page_dict.set("Resources", Object::Dictionary(resources));
 }
 
+/// The `/ColorSpace` an image is drawn through.
+///
+/// A picture that says what its colours mean is written saying it: its own
+/// profile as `/ICCBased`, or the calibration it describes as `/CalRGB` or
+/// `/CalGray`. Only a picture that says nothing is left as device colour.
+fn image_color_space(
+    color_space: CanvasImageColorSpace,
+    profile: Option<&CanvasImageProfile>,
+    profile_id: Option<ObjectId>,
+) -> Object {
+    let reals =
+        |values: &[f64]| Object::Array(values.iter().map(|value| Object::Real(*value)).collect());
+    match profile {
+        Some(CanvasImageProfile::Icc(_)) => match profile_id {
+            Some(id) => Object::Array(vec![
+                Object::Name("ICCBased".to_string()),
+                Object::Reference(id),
+            ]),
+            // Without a stream to point at there is no ICC space to name.
+            None => Object::Name(color_space.pdf_name().to_string()),
+        },
+        Some(CanvasImageProfile::Calibrated {
+            gamma,
+            white,
+            matrix,
+        }) => {
+            let mut dict = Dictionary::new();
+            dict.set("WhitePoint", reals(white));
+            match matrix {
+                Some(matrix) if color_space != CanvasImageColorSpace::Gray => {
+                    dict.set("Gamma", reals(gamma));
+                    dict.set("Matrix", reals(matrix));
+                    Object::Array(vec![
+                        Object::Name("CalRGB".to_string()),
+                        Object::Dictionary(dict),
+                    ])
+                }
+                _ => {
+                    dict.set("Gamma", Object::Real(gamma[0]));
+                    Object::Array(vec![
+                        Object::Name("CalGray".to_string()),
+                        Object::Dictionary(dict),
+                    ])
+                }
+            }
+        }
+        None => Object::Name(color_space.pdf_name().to_string()),
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn image_stream(
     width: u32,
@@ -3472,6 +4196,8 @@ fn image_stream(
     raw: Vec<u8>,
     soft_mask: Option<ObjectId>,
     invert_components: bool,
+    profile: Option<&CanvasImageProfile>,
+    profile_id: Option<ObjectId>,
 ) -> Stream {
     let mut dict = Dictionary::new();
     dict.set("Type", Object::Name("XObject".to_string()));
@@ -3481,7 +4207,7 @@ fn image_stream(
     dict.set("BitsPerComponent", Object::Integer(bits as i64));
     dict.set(
         "ColorSpace",
-        Object::Name(color_space.pdf_name().to_string()),
+        image_color_space(color_space, profile, profile_id),
     );
     dict.set("Filter", Object::Name(filter.to_string()));
     if let Some(soft_mask) = soft_mask {
@@ -3595,7 +4321,7 @@ pub fn edit_text_with_password(original: &[u8], updated: &str, password: &str) -
     let new_lines: Vec<&str> = updated.split('\n').collect();
     if old_lines.len() != new_lines.len() {
         return Err(CoreError::Encode(format!(
-            "a PDF page has no paragraphs to re-wrap, so a line cannot be added or removed — \
+            "a PDF page has no paragraphs to re-wrap, so a line cannot be added or removed; \
              the text has {} lines and the document has {}",
             new_lines.len(),
             old_lines.len()
@@ -3650,7 +4376,7 @@ struct PageEdit {
     ///
     /// A change that touches only the page's annotations leaves the drawing
     /// program exactly as it was, and copying a scanned page's megabyte of
-    /// content stream to record a highlight would be a waste twice over — of
+    /// content stream to record a highlight would be a waste twice over: of
     /// the file's size, and of the permission to rewrite that content, which
     /// the page may not have granted.
     content: Option<Vec<u8>>,
@@ -3675,7 +4401,7 @@ struct PageEdit {
 /// A page's `/Annots` after the marks the user made and removed.
 struct AnnotationEdit {
     /// The array as it will be written, minus the entries for marks being
-    /// added — those need object numbers only the save can hand out.
+    /// added: those need object numbers only the save can hand out.
     entries: Vec<Object>,
     /// Existing annotation objects whose dictionaries changed.
     rewritten: Vec<(ObjectId, Object)>,
@@ -3686,7 +4412,7 @@ struct AnnotationEdit {
     /// object numbers are known. New pages receive those numbers during a
     /// structural save, which is too late for annotation planning.
     retargeted_links: Vec<RetargetedLink>,
-    /// Marks that came with the file and are being **drawn again** — what a
+    /// Marks that came with the file and are being **drawn again**: what a
     /// restyle costs. Each replaces the entry it already occupies, keeping the
     /// keys Titan does not model.
     regenerated: Vec<(Dictionary, PlannedAnnotation)>,
@@ -3822,7 +4548,7 @@ fn plan_annotation_edit(
         position_of_source.insert(index, entries.len());
         match (rewrite.get(&index), entry.as_reference()) {
             // An indirect annotation keeps its object number, so anything else
-            // pointing at it — a reply, a form field, an outline — still finds
+            // pointing at it, a reply, a form field, an outline, still finds
             // it. Only the object's contents are appended anew.
             (Some(_), Some(_)) | (None, _) => entries.push(entry.clone()),
             (Some(dict), None) => entries.push(Object::Dictionary(dict.clone())),
@@ -4002,8 +4728,8 @@ fn rewritten_annotation(
 /// `/Rect` says where the annotation *is*, but several kinds also record where
 /// their parts are, in the same user space: the pieces a highlight covers, a
 /// line's two ends, a polygon's corners, a drawing's strokes. Moving the
-/// rectangle and leaving those behind splits the annotation in two — the box in
-/// the new place and the marks in the old one — and the readers that draw from
+/// rectangle and leaving those behind splits the annotation in two: the box in
+/// the new place and the marks in the old one, and the readers that draw from
 /// the properties rather than the appearance show the second.
 fn transform_annotation_geometry(
     document: &PdfDocument,
@@ -4165,7 +4891,7 @@ fn edit_page(
             .map_err(|e| CoreError::Encode(format!("edited text is not valid UTF-16: {e}")))?;
 
         // Runs the change overlaps. A pure insertion at a boundary overlaps
-        // none, so it attaches to the run ending there — which is also the only
+        // none, so it attaches to the run ending there, which is also the only
         // sensible reading when the cursor sits in a reconstructed space, since
         // that space exists on the page but in no run.
         let mut affected: Vec<_> = line
@@ -4201,7 +4927,7 @@ fn edit_page(
 
             // A run with no source was drawn from inside a Form XObject. Its
             // indices address the *form's* stream, so patching them as page
-            // offsets would rewrite an unrelated stretch of the file — and the
+            // offsets would rewrite an unrelated stretch of the file, and the
             // form may be drawn on several pages, where editing one use would
             // silently change the others too.
             let Some((operation_index, string_index)) = segment.item.source else {
@@ -4320,6 +5046,192 @@ fn encode_string(font: &Font, map: &HashMap<String, u32>, text: &str) -> Result<
     Ok(out)
 }
 
+/// [`mapped_codes`], with the text each code was chosen for.
+fn code_pieces(map: &HashMap<String, u32>, text: &str) -> Result<Vec<(u32, String)>> {
+    let characters: Vec<char> = text.chars().collect();
+    let mut out = Vec::new();
+    let mut index = 0usize;
+    while index < characters.len() {
+        let found = (1..=4.min(characters.len() - index))
+            .rev()
+            .find_map(|length| {
+                let candidate: String = characters[index..index + length].iter().collect();
+                map.get(&candidate).map(|code| (*code, candidate, length))
+            });
+        let Some((code, piece, length)) = found else {
+            return Err(CoreError::Encode(format!(
+                "the font used for that text has no glyph for {:?}",
+                characters[index]
+            )));
+        };
+        out.push((code, piece));
+        index += length;
+    }
+    Ok(out)
+}
+
+/// A document font with codes new text drew through it declared: their
+/// widths, from the font's own program, and, for a composite font, the text
+/// each stands for, so the new text reads back.
+///
+/// The font dictionary comes back with its changes; a descendant font or a
+/// `/ToUnicode` stream that has to change is written as `objects`: a
+/// descendant that is an object of its own under its own number, so every
+/// page and form drawing with the font sees the same declarations. Nothing
+/// the font declared before changes, so text already drawn with it draws the
+/// same.
+fn declare_font_codes(
+    document: &PdfDocument,
+    font_dict: &Dictionary,
+    codes: &BTreeMap<u32, String>,
+    next: &mut u32,
+    objects: &mut Vec<(ObjectId, Object)>,
+) -> Result<Dictionary> {
+    use super::font::ProgramMapping;
+
+    let font = Font::load(document, font_dict, "");
+    let Some(program) = font.program.as_ref() else {
+        return Ok(font_dict.clone());
+    };
+    let new: Vec<(u32, &String)> = codes
+        .iter()
+        .filter(|(code, _)| font.undeclared(**code))
+        .map(|(code, text)| (*code, text))
+        .collect();
+    if new.is_empty() {
+        return Ok(font_dict.clone());
+    }
+    let mut out = font_dict.clone();
+    match program.mapping {
+        ProgramMapping::Identity => {
+            let descendants = document
+                .resolve_in(font_dict, "DescendantFonts")
+                .and_then(Object::as_array)
+                .ok_or_else(|| {
+                    CoreError::Encode("a composite font has no descendant font".to_string())
+                })?;
+            let first = descendants.first().ok_or_else(|| {
+                CoreError::Encode("a composite font has no descendant font".to_string())
+            })?;
+            let mut descendant = document.resolve(first).as_dict().cloned().ok_or_else(|| {
+                CoreError::Encode("a composite font's descendant is not a font".to_string())
+            })?;
+            let mut widths: Vec<Object> = document
+                .resolve_in(&descendant, "W")
+                .and_then(Object::as_array)
+                .map(<[Object]>::to_vec)
+                .unwrap_or_default();
+            for (code, _) in &new {
+                if font
+                    .declared_widths()
+                    .get(code)
+                    .is_none_or(|width| *width <= 0.0)
+                {
+                    widths.push(Object::Integer(*code as i64));
+                    widths.push(Object::Array(vec![Object::Real(
+                        (font.drawing_width(*code) * 1000.0).round() / 1000.0,
+                    )]));
+                }
+            }
+            descendant.set("W", Object::Array(widths));
+            match first.as_reference() {
+                Some(id) => objects.push((id, Object::Dictionary(descendant))),
+                None => out.set(
+                    "DescendantFonts",
+                    Object::Array(vec![Object::Dictionary(descendant)]),
+                ),
+            }
+
+            let mut text: BTreeMap<u32, String> = font
+                .declared_text()
+                .iter()
+                .map(|(code, text)| (*code, text.clone()))
+                .collect();
+            for (code, piece) in &new {
+                text.entry(*code).or_insert_with(|| (*piece).clone());
+            }
+            let cmap = super::embed::two_byte_to_unicode_cmap(&text);
+            let id = take_object_id(next)?;
+            let mut stream_dict = Dictionary::new();
+            stream_dict.set("Length", Object::Integer(cmap.len() as i64));
+            objects.push((
+                id,
+                Object::Stream(Stream {
+                    dict: stream_dict,
+                    raw: cmap,
+                }),
+            ));
+            out.set("ToUnicode", Object::Reference(id));
+        }
+        ProgramMapping::Simple => {
+            let first_char = document
+                .resolve_in(font_dict, "FirstChar")
+                .and_then(Object::as_i64)
+                .unwrap_or(0)
+                .clamp(0, 255) as u32;
+            let mut widths: BTreeMap<u32, f64> = document
+                .resolve_in(font_dict, "Widths")
+                .and_then(Object::as_array)
+                .map(|values| {
+                    values
+                        .iter()
+                        .enumerate()
+                        .filter_map(|(offset, value)| {
+                            document
+                                .resolve(value)
+                                .as_f64()
+                                .map(|width| (first_char + offset as u32, width))
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            for (code, _) in &new {
+                widths.insert(*code, (font.drawing_width(*code) * 1000.0).round() / 1000.0);
+            }
+            let (Some(low), Some(high)) = (
+                widths.keys().next().copied(),
+                widths.keys().next_back().copied(),
+            ) else {
+                return Ok(out);
+            };
+            out.set("FirstChar", Object::Integer(low as i64));
+            out.set("LastChar", Object::Integer(high as i64));
+            out.set(
+                "Widths",
+                Object::Array(
+                    (low..=high)
+                        .map(|code| Object::Real(widths.get(&code).copied().unwrap_or(0.0)))
+                        .collect(),
+                ),
+            );
+        }
+    }
+    Ok(out)
+}
+
+/// Every document font this save drew new codes through, declared in place:
+/// each written again under its own object number.
+fn write_font_declarations(
+    document: &PdfDocument,
+    unicode: &SaveFonts<'_>,
+    next: &mut u32,
+) -> Result<Vec<(ObjectId, Object)>> {
+    let mut objects = Vec::new();
+    for (key, codes) in unicode.undeclared() {
+        let Some((id, None)) = super::text::parse_font_key(&key) else {
+            // A font written straight into a form's resources is copied onto
+            // each page that draws with it, and declared there.
+            continue;
+        };
+        let Some(dict) = document.resolve(&Object::Reference(id)).as_dict().cloned() else {
+            continue;
+        };
+        let declared = declare_font_codes(document, &dict, &codes, next, &mut objects)?;
+        objects.push((id, Object::Dictionary(declared)));
+    }
+    Ok(objects)
+}
+
 fn mapped_codes(map: &HashMap<String, u32>, text: &str) -> Result<Vec<u32>> {
     let mut codes = Vec::new();
     let characters: Vec<char> = text.chars().collect();
@@ -4343,7 +5255,7 @@ fn mapped_codes(map: &HashMap<String, u32>, text: &str) -> Result<Vec<u32>> {
             }
             None => {
                 return Err(CoreError::Encode(format!(
-                    "the font used for that text has no glyph for {:?} — PDF fonts are usually \
+                    "the font used for that text has no glyph for {:?}. PDF fonts are usually \
                      subsets containing only the characters the document already used, so this \
                      character cannot be drawn there",
                     characters[index]
@@ -4405,11 +5317,14 @@ fn append_update(
     let page_ids: Vec<Option<ObjectId>> = pages(document).into_iter().map(|page| page.id).collect();
 
     // Each face's subset is written once for the whole update, however many
-    // pages drew through it — writing it per page would multiply a CJK face by
+    // pages drew through it: writing it per page would multiply a CJK face by
     // the page count. Every page and mark was planned before this, so the
     // subsets hold every glyph the update draws.
     let (font_ids, font_objects) = unicode.write(&mut next)?;
     objects.extend(font_objects);
+    // The document's own fonts, with the characters new text drew through
+    // them declared.
+    objects.extend(write_font_declarations(document, unicode, &mut next)?);
 
     // A soft mask is a PDF 1.4 feature. Emitting one into a file that declares
     // an older version leaves a reader entitled to ignore it and paint the
@@ -4484,7 +5399,7 @@ fn append_update(
         }
         // Replacement streams for the forms this page's edits changed. These
         // *replace* an existing object rather than adding one, which is safe
-        // only because each was drawn exactly once — the count that decided
+        // only because each was drawn exactly once: the count that decided
         // that was taken across the whole document.
         for (form_id, object) in edit.forms {
             objects.push((form_id, object));
@@ -4564,7 +5479,7 @@ fn write_annotations(
 
     // Object numbers first, for every mark being written, so a reply can name
     // the mark it answers even when that mark is being written in the same
-    // save — and even when it comes later in the array.
+    // save, and even when it comes later in the array.
     let mut ids: HashMap<u32, ObjectId> = HashMap::new();
     let mut pending: Vec<(Option<usize>, ObjectId, ObjectId, PlannedAnnotation)> = Vec::new();
     for planned in annotations.added.drain(..) {
@@ -4620,8 +5535,8 @@ fn write_annotations(
             }),
         ));
 
-        // A mark drawn again keeps everything about it Titan does not model —
-        // its replies, its popup, whoever it was addressed to — and takes only
+        // A mark drawn again keeps everything about it Titan does not model:
+        // its replies, its popup, whoever it was addressed to, and takes only
         // the keys the new picture describes.
         let mut dict = match regenerated_originals.remove(&planned.element_id) {
             Some(mut original) => {
@@ -4728,8 +5643,8 @@ fn write_link_target(
 /// A mark written straight into `/Annots` as a dictionary has no object number
 /// for anything to reference, so replying to one **hoists** it into an object
 /// of its own. That is a change to the array Titan is already rewriting, and
-/// the alternative — refusing to reply to a mark because of how its author
-/// happened to serialise it — is a limit the user would have no way to
+/// the alternative: refusing to reply to a mark because of how its author
+/// happened to serialise it: is a limit the user would have no way to
 /// understand.
 fn reply_target(
     parent: u32,
@@ -4760,17 +5675,73 @@ fn reply_target(
 
 /// Append arbitrary new or replacement indirect objects, followed by a cross
 /// reference section matching the source file's newest style.
+/// The bytes an append produced, and the span each object occupies in them.
+pub(crate) type AppendedObjects = (Vec<u8>, Vec<(ObjectId, core::ops::Range<usize>)>);
+
 pub(crate) fn append_objects(
     document: &PdfDocument,
     original: &[u8],
     objects: Vec<(ObjectId, Object)>,
 ) -> Result<Vec<u8>> {
+    append_objects_located(document, original, objects).map(|(bytes, _)| bytes)
+}
+
+/// [`append_objects`], and where each object landed in the bytes it returns.
+///
+/// # Why anything needs to know
+///
+/// A cryptographic signature has to be written into the file twice: once as a
+/// placeholder of a known size, and again: over exactly the same bytes, so no
+/// offset moves, once the digest of the finished file is known. Finding the
+/// placeholder by searching for it would work until a document happened to
+/// contain the same bytes somewhere else, and "until" is not a property a
+/// signature may have. So the writer reports where it put things instead.
+///
+/// The span reported for an object starts at its `N G obj` header and ends
+/// just before the next thing written, which is everything a caller needs to
+/// patch inside one object and nothing outside it.
+pub(crate) fn append_objects_located(
+    document: &PdfDocument,
+    original: &[u8],
+    objects: Vec<(ObjectId, Object)>,
+) -> Result<AppendedObjects> {
+    append_objects_full(document, original, objects, &[])
+}
+
+/// [`append_objects`], with entries added to the trailer of the new revision.
+///
+/// # Why a trailer needs adding to at all
+///
+/// Almost everything an edit writes is an object, and an object can be
+/// replaced under its own number without the trailer changing. Two things are
+/// not objects: `/Root` and `/Info`. A document with no `/Info` at all, which
+/// is most of them: cannot be given a title by appending an object, because
+/// nothing would point at it. That is what this is for.
+///
+/// Keys given here override the ones carried forward from the old trailer.
+pub(crate) fn append_objects_with_trailer(
+    document: &PdfDocument,
+    original: &[u8],
+    objects: Vec<(ObjectId, Object)>,
+    trailer_extra: &[(String, Object)],
+) -> Result<Vec<u8>> {
+    append_objects_full(document, original, objects, trailer_extra).map(|(bytes, _)| bytes)
+}
+
+fn append_objects_full(
+    document: &PdfDocument,
+    original: &[u8],
+    objects: Vec<(ObjectId, Object)>,
+    trailer_extra: &[(String, Object)],
+) -> Result<AppendedObjects> {
     let mut out = original.to_vec();
     // A new object must start on its own line, and some files end without one.
     if !out.ends_with(b"\n") {
         out.push(b'\n');
     }
     let mut written: Vec<(ObjectId, usize)> = Vec::with_capacity(objects.len());
+    let mut spans: Vec<(ObjectId, core::ops::Range<usize>)> =
+        Vec::with_capacity(written.capacity());
     for (id, mut object) in objects {
         // Compress *before* encrypting, which is the order the format
         // specifies: `/Filter` describes what to undo after decryption, so a
@@ -4786,8 +5757,10 @@ pub(crate) fn append_objects(
         if let Some(decryptor) = document.decryptor() {
             decryptor.encrypt_one(id, &mut object);
         }
-        written.push((id, out.len()));
+        let start = out.len();
+        written.push((id, start));
         write_indirect(&mut out, id, &object);
+        spans.push((id, start..out.len()));
     }
 
     written.sort_by_key(|(id, _)| *id);
@@ -4814,19 +5787,19 @@ pub(crate) fn append_objects(
         .max(next);
 
     if document.xref_is_stream {
-        write_xref_stream(document, &mut out, &written, size, next)?;
+        write_xref_stream(document, &mut out, &written, size, next, trailer_extra)?;
     } else {
-        write_xref_table(document, &mut out, &written, size)?;
+        write_xref_table(document, &mut out, &written, size, trailer_extra)?;
     }
 
-    Ok(out)
+    Ok((out, spans))
 }
 
 /// Deflate a stream this edit is appending.
 ///
 /// # Why this is not a micro-optimisation
 ///
-/// A content-stream edit cannot be made *inside* a stream — the whole drawing
+/// A content-stream edit cannot be made *inside* a stream: the whole drawing
 /// program has to be written again as a new object. So every save appends a
 /// full copy of the page's content, and if that copy is plaintext while the
 /// original was `FlateDecode`d, a single edit inflates the page several times
@@ -4834,8 +5807,8 @@ pub(crate) fn append_objects(
 /// existed: 25 short text additions took a 2,948-byte fixture to **387,997
 /// bytes**, and one edit's appended revision compressed 57% smaller.
 ///
-/// Growth is still quadratic in the number of saves — that is inherent to
-/// incremental update, and `optimize_pdf` is the answer to it — but the
+/// Growth is still quadratic in the number of saves: that is inherent to
+/// incremental update, and `optimize_pdf` is the answer to it, but the
 /// constant this removes is the one a user pays on every keystroke.
 ///
 /// # What is deliberately left alone
@@ -4848,7 +5821,7 @@ pub(crate) fn append_objects(
 ///   any case.
 /// * **`/Type /Metadata`.** The spec asks for it to stay readable by tools that
 ///   do not implement the document's filters at all.
-/// * **Anything deflate does not actually shrink** — already-compressed image
+/// * **Anything deflate does not actually shrink**: already-compressed image
 ///   data is the common case, and growing it to claim a compression is worse
 ///   than leaving it.
 fn deflate_appended_stream(object: &mut Object) {
@@ -4916,6 +5889,7 @@ fn write_xref_table(
     out: &mut Vec<u8>,
     written: &[(ObjectId, usize)],
     size: u32,
+    trailer_extra: &[(String, Object)],
 ) -> Result<()> {
     let xref_offset = out.len();
     if xref_offset as u64 > MAX_CLASSIC_XREF_OFFSET
@@ -4938,7 +5912,7 @@ fn write_xref_table(
     }
 
     out.extend_from_slice(b"trailer\n");
-    let trailer = update_trailer(document, size, out);
+    let trailer = update_trailer(document, size, out, trailer_extra);
     write_object(&Object::Dictionary(trailer), out);
     out.extend_from_slice(format!("\nstartxref\n{xref_offset}\n%%EOF\n").as_bytes());
     Ok(())
@@ -4951,6 +5925,7 @@ fn write_xref_stream(
     written: &[(ObjectId, usize)],
     size: u32,
     stream_number: u32,
+    trailer_extra: &[(String, Object)],
 ) -> Result<()> {
     let xref_offset = out.len();
     let stream_id = (stream_number, 0);
@@ -4962,7 +5937,7 @@ fn write_xref_stream(
     entries.sort_by_key(|(id, _)| *id);
 
     // Pick the offset width from the file it actually describes. Four bytes is
-    // the usual choice and stops addressing at 4 GiB — writing a larger offset
+    // the usual choice and stops addressing at 4 GiB: writing a larger offset
     // through `as u32` would truncate it silently and point the entry at the
     // wrong place, which is worse than a big file.
     let widest_offset = entries
@@ -4991,7 +5966,12 @@ fn write_xref_stream(
         }
     }
 
-    let mut dict = update_trailer(document, size.max(stream_number.saturating_add(1)), out);
+    let mut dict = update_trailer(
+        document,
+        size.max(stream_number.saturating_add(1)),
+        out,
+        trailer_extra,
+    );
     dict.set("Type", Object::Name("XRef".to_string()));
     dict.set(
         "W",
@@ -5014,7 +5994,12 @@ fn write_xref_stream(
 /// `seed` is the file written so far. It only feeds the new `/ID` value, so
 /// that two saves of different content cannot claim to be the same revision
 /// while the same edit applied twice still produces the same bytes.
-fn update_trailer(document: &PdfDocument, size: u32, seed: &[u8]) -> Dictionary {
+fn update_trailer(
+    document: &PdfDocument,
+    size: u32,
+    seed: &[u8],
+    extra: &[(String, Object)],
+) -> Dictionary {
     let mut dict = Dictionary::new();
     // Every key of the newest trailer is repeated, not just the ones Titan
     // models: a reader takes the newest section's trailer whole and does not
@@ -5024,14 +6009,30 @@ fn update_trailer(document: &PdfDocument, size: u32, seed: &[u8]) -> Dictionary 
         if matches!(key, "Prev" | "Size" | "XRefStm") {
             continue;
         }
+        // A file whose newest section is a cross-reference *stream* reads its
+        // trailer from that stream's dictionary, which also says how that
+        // stream's own bytes are packed: its filter, predictor, widths, length.
+        // Carried into the update's section, those described bytes this writer
+        // did not pack that way, so every reader rejected the update and fell
+        // back to the revision before it: a W-9 filled in and saved opened
+        // blank. They describe a stream, never the document, so none is kept.
+        if matches!(
+            key,
+            "Type" | "Length" | "Filter" | "DecodeParms" | "F" | "FFilter" | "FDecodeParms" | "DL" | "W" | "Index"
+        ) {
+            continue;
+        }
         dict.set(key, value.clone());
+    }
+    for (key, value) in extra {
+        dict.set(key.clone(), value.clone());
     }
 
     // `/ID` is a pair: the first element identifies the *file* and must never
     // change once assigned, so a reader can still recognise this as the same
     // document; the second identifies this *revision*. Copying both unchanged
     // claims nothing was written. One is only invented where the file already
-    // has an `/ID` to update — a file without one is left without one rather
+    // has an `/ID` to update: a file without one is left without one rather
     // than gaining structure it never had.
     if let Some(original) = document.trailer.get("ID").and_then(Object::as_array) {
         let permanent = original

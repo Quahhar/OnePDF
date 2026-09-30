@@ -2,13 +2,13 @@
 //!
 //! The one thing Titan's own PDF stack does not do. Reading, editing and
 //! writing a PDF means understanding its *structure*; drawing one means
-//! implementing the whole imaging model — path filling and stroking, clipping,
+//! implementing the whole imaging model: path filling and stroking, clipping,
 //! blend modes, shadings, tiling patterns, transparency groups, soft masks, and
 //! every font format a PDF may embed. That is a renderer, not a feature, and
 //! writing one badly produces pages that look almost right, which is worse than
 //! having none.
 //!
-//! So this wraps [`hayro`] — pure Rust, Apache-2.0/MIT. Pure Rust matters here:
+//! So this wraps [`hayro`]: pure Rust, Apache-2.0/MIT. Pure Rust matters here:
 //! the alternative, binding Google's PDFium, is a C++ blob of roughly ten
 //! megabytes *per architecture*, which on a three-ABI Android build is most of
 //! an app's budget spent on one feature.
@@ -16,7 +16,7 @@
 //! It was chosen by measurement, not reputation. Every fixture in the tree
 //! renders, including the deliberately damaged one, the encrypted one, the one
 //! whose `/Resources` are inherited, and the one whose inline image contains
-//! its own `EI` marker — the last two being exactly where the other candidate
+//! its own `EI` marker: the last two being exactly where the other candidate
 //! failed. See `AGENTS.md` §4b.
 //!
 //! # This does not replace anything
@@ -60,20 +60,20 @@ pub struct PdfRenderRegion {
     pub height: u32,
 }
 
-/// Draw one rectangle of a page — a viewport tile.
+/// Draw one rectangle of a page: a viewport tile.
 ///
 /// # Why this renders the whole page first
 ///
 /// `hayro::render` builds its transform as `scale × page.initial_transform()`
 /// and `RenderSettings` carries no origin, so the only region its public API
 /// can produce is the page's top-left. Getting an arbitrary tile out of it
-/// needs a `Device`, and hayro's own `Renderer` is private to that crate —
+/// needs a `Device`, and hayro's own `Renderer` is private to that crate ,
 /// implementing one means reproducing ~1100 lines of rasterisation.
 ///
 /// So this draws the page and takes the rectangle out of it. **That bounds
 /// what it is good for**: the render costs the same as a whole page, and the
 /// `MAX_PIXELS` ceiling still applies to the *page*, not the tile. What it does
-/// save is the bridge payload, which is the larger cost in practice — a 512×512
+/// save is the bridge payload, which is the larger cost in practice: a 512×512
 /// tile is a megabyte where the page behind it at 8× is over a hundred.
 ///
 /// The fix upstream is small: add `x_offset`/`y_offset` to
@@ -232,8 +232,8 @@ pub fn page_count_with_password(bytes: &[u8], password: &str) -> Result<u32> {
 /// Encode a rendered page as a PNG.
 ///
 /// Kept here rather than in the caller because "give me the page as a file" is
-/// the shape most of this is used in — an export, a thumbnail cache, a share
-/// sheet — and every caller writing its own encoder is how they drift.
+/// the shape most of this is used in: an export, a thumbnail cache, a share
+/// sheet, and every caller writing its own encoder is how they drift.
 pub fn to_png(page: &RenderedPage) -> Result<Vec<u8>> {
     use std::io::Write;
 
@@ -277,4 +277,23 @@ pub fn to_png(page: &RenderedPage) -> Result<Vec<u8>> {
     png.extend(chunk(b"IDAT", &compressed));
     png.extend(chunk(b"IEND", b""));
     Ok(png)
+}
+
+/// Encode a rendered page as a JPEG at `quality` (1–100).
+///
+/// A JPEG has no transparency, so anything the page left see-through is laid
+/// on white paper first: the colour a printed page would show there.
+pub fn to_jpeg(page: &RenderedPage, quality: u8) -> Result<Vec<u8>> {
+    let mut rgb = Vec::with_capacity(page.width as usize * page.height as usize * 3);
+    for pixel in page.pixels.chunks_exact(4) {
+        let alpha = pixel[3] as u32;
+        for channel in &pixel[..3] {
+            rgb.push(((*channel as u32 * alpha + 255 * (255 - alpha)) / 255) as u8);
+        }
+    }
+    let mut out = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, quality.clamp(1, 100))
+        .encode(&rgb, page.width, page.height, image::ExtendedColorType::Rgb8)
+        .map_err(|error| CoreError::Encode(format!("cannot encode the page as a JPEG: {error}")))?;
+    Ok(out)
 }

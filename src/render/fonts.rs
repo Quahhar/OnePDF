@@ -34,7 +34,7 @@ impl FontFamily {
 
 /// Owns the font database and shaping caches.
 ///
-/// Construction is expensive — scanning system fonts touches the filesystem —
+/// Construction is expensive: scanning system fonts touches the filesystem ,
 /// so build one per app, not per layout.
 pub struct FontStack {
     system: FontSystem,
@@ -61,13 +61,13 @@ impl FontStack {
     ///
     /// `SHIP.md` task 17. The language is not cosmetic to a shaper. Han
     /// unification gives Chinese, Japanese and Korean the *same codepoints* for
-    /// characters their readers draw differently — 直, 骨, 今 among hundreds —
+    /// characters their readers draw differently: 直, 骨, 今 among hundreds ,
     /// so a stack told `en-US` picks whichever CJK face sorts first and shows a
     /// Japanese document in Chinese letterforms. It is the writing-system
     /// equivalent of rendering English in blackletter: readable, and visibly
     /// not the language it claims to be.
     ///
-    /// Takes a BCP-47 tag — `ja`, `zh-Hans`, `ko`, `ar` — which is exactly what
+    /// Takes a BCP-47 tag, `ja`, `zh-Hans`, `ko`, `ar`, which is exactly what
     /// [`crate::core::locale::Locale::tag`] holds.
     pub fn empty_for_language(language: &str) -> Self {
         Self {
@@ -92,7 +92,7 @@ impl FontStack {
         self.system.locale()
     }
 
-    /// Add a font from memory — an embedded face from a DOCX/PPTX package, or
+    /// Add a font from memory: an embedded face from a DOCX/PPTX package, or
     /// a bundled fallback shipped with the app.
     pub fn load_font_data(&mut self, data: Vec<u8>) {
         self.system.db_mut().load_font_data(data);
@@ -107,7 +107,7 @@ impl FontStack {
         self.system.db().len()
     }
 
-    /// Distinct family names available, sorted — for a font picker.
+    /// Distinct family names available, sorted, for a font picker.
     pub fn families(&self) -> Vec<String> {
         let mut names: Vec<String> = self
             .system
@@ -127,6 +127,46 @@ impl FontStack {
             .db()
             .faces()
             .any(|face| face.families.iter().any(|(name, _)| name == family))
+    }
+
+    /// The program of the face a laid-out run was drawn with, and its index in
+    /// a collection, by the PostScript name its `FontRef` carries: what a PDF
+    /// writer embeds so the glyph numbers layout chose draw the same glyphs.
+    pub fn face_program(&self, post_script_name: &str) -> Option<(Vec<u8>, u32)> {
+        let database = self.system.db();
+        let face = database
+            .faces()
+            .find(|face| face.post_script_name == post_script_name)?;
+        database.with_face_data(face.id, |data, index| (data.to_vec(), index))
+    }
+
+    /// The family a loaded face belongs to, by its PostScript name.
+    pub fn family_of_face(&self, post_script_name: &str) -> Option<String> {
+        self.system
+            .db()
+            .faces()
+            .find(|face| face.post_script_name == post_script_name)
+            .and_then(|face| face.families.first().map(|(name, _)| name.clone()))
+    }
+
+    /// Name the faces the generic families resolve to, so text asking for
+    /// "a serif" or "a monospace" finds the face that was loaded for it.
+    pub fn set_generic_families(
+        &mut self,
+        sans_serif: Option<&str>,
+        serif: Option<&str>,
+        monospace: Option<&str>,
+    ) {
+        let database = self.system.db_mut();
+        if let Some(name) = sans_serif {
+            database.set_sans_serif_family(name);
+        }
+        if let Some(name) = serif {
+            database.set_serif_family(name);
+        }
+        if let Some(name) = monospace {
+            database.set_monospace_family(name);
+        }
     }
 
     pub(crate) fn system_mut(&mut self) -> &mut FontSystem {
