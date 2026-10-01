@@ -9,7 +9,7 @@
  * in full view, and "back" is always in the same place.
  */
 
-import { useEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
 import type { TitanPdfRedactionRegion } from "../engine/generated/api";
 import {
@@ -18,9 +18,12 @@ import {
   familyTools,
   panelDescription,
   panelLabel,
+  searchCatalog,
   sections,
   toolDescription,
+  toolIcon,
   toolLabel,
+  type CatalogEntry,
   type PanelName,
   type Target,
 } from "./catalog";
@@ -32,12 +35,28 @@ import type { PanelProps } from "./panelKit";
 import { isWorded, pickImage, stampLabels, wordedFields, type PlacementContent } from "./placement";
 import { specOf, type Tool, type ToolGroup } from "./tools";
 
-/** "← All tools", at the top of every page but the first. */
+/**
+ * "← All tools", at the top of every page but the first. It stays at the top
+ * of the panel however far the page below it is scrolled, so the way back is
+ * always in the same place.
+ */
 export function BackLink({ onClick, children = "All tools" }: { onClick: () => void; children?: ReactNode }) {
   return (
-    <button type="button" className="back-link" onClick={onClick}>
-      <Icon name="back" size={16} />
-      {children}
+    <div className="side-bar">
+      <button type="button" className="back-link" onClick={onClick}>
+        <Icon name="back" size={16} />
+        {children}
+      </button>
+    </div>
+  );
+}
+
+/** One tool or page in a grid: its picture over its name. */
+function ToolTile({ entry, onOpen }: { entry: CatalogEntry; onOpen: (target: Target) => void }) {
+  return (
+    <button type="button" className="tool-tile" title={entry.description} onClick={() => onOpen(entry.target)}>
+      <Icon name={entry.icon} size={20} />
+      <span className="tool-tile-label">{entry.label}</span>
     </button>
   );
 }
@@ -54,6 +73,9 @@ interface ToolsHomeProps {
 
 /** The first page: every tool, grouped by what a person is trying to do. */
 export function ToolsHome({ scannedPages, recognitionBlocked, busy, onRecognize, onOpen }: ToolsHomeProps) {
+  // Narrows the list in place; Ctrl+K is still the way to reach anything from anywhere.
+  const [query, setQuery] = useState("");
+  const matches = query.trim() === "" ? null : searchCatalog(query);
   return (
     <div className="side-page">
       <header className="side-head">
@@ -80,23 +102,54 @@ export function ToolsHome({ scannedPages, recognitionBlocked, busy, onRecognize,
           {recognitionBlocked && <span className="field-error">{recognitionBlocked}</span>}
         </div>
       )}
-      {sections.map((section) => {
-        const entries = catalog.filter((entry) => entry.section === section);
-        if (entries.length === 0) return null;
-        return (
-          <section key={section} className="tool-section" aria-label={section}>
-            <h6 className="eyebrow">{section}</h6>
-            <div className="chips">
-              {entries.map((entry) => (
-                <button key={entry.id} type="button" className="chip" title={entry.description} onClick={() => onOpen(entry.target)}>
-                  {entry.label}
-                </button>
+      <label className="tool-search">
+        <Icon name="search" size={16} />
+        <input
+          type="search"
+          value={query}
+          placeholder="Find a tool"
+          aria-label="Find a tool"
+          onChange={(event) => setQuery(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && matches && matches[0]) {
+              event.preventDefault();
+              onOpen(matches[0].target);
+            } else if (event.key === "Escape" && query !== "") {
+              event.preventDefault();
+              setQuery("");
+            }
+          }}
+        />
+      </label>
+      {matches ? (
+        <section className="tool-section" aria-label="Matching tools">
+          {matches.length === 0 ? (
+            <p className="side-note">Nothing matches “{query.trim()}”.</p>
+          ) : (
+            <div className="tool-grid">
+              {matches.map((entry) => (
+                <ToolTile key={entry.id} entry={entry} onOpen={onOpen} />
               ))}
             </div>
-          </section>
-        );
-      })}
-      <p className="side-note">
+          )}
+        </section>
+      ) : (
+        sections.map((section) => {
+          const entries = catalog.filter((entry) => entry.section === section);
+          if (entries.length === 0) return null;
+          return (
+            <section key={section} className="tool-section" aria-label={section}>
+              <h6 className="eyebrow">{section}</h6>
+              <div className="tool-grid">
+                {entries.map((entry) => (
+                  <ToolTile key={entry.id} entry={entry} onOpen={onOpen} />
+                ))}
+              </div>
+            </section>
+          );
+        })
+      )}
+      <p className="side-note side-foot">
         <kbd className="tag">{modifierKey} K</kbd> finds any tool by name.
       </p>
     </div>
@@ -213,27 +266,34 @@ export function FamilyPage(props: FamilyProps) {
         <p className="side-lede">{toolDescription(tool)}</p>
       </header>
 
-      <div className="options" role="group" aria-label={`${familyLabel(group)} tools`}>
+      <div className="tool-grid tool-grid-pick" role="group" aria-label={`${familyLabel(group)} tools`}>
         {familyTools(group).map((entry) => (
           <button
             key={entry}
             type="button"
-            className={tool === entry ? "option option-on" : "option"}
+            className="tool-tile"
+            title={toolDescription(entry)}
             aria-pressed={tool === entry}
             onClick={() => onTool(entry)}
           >
-            <span className="option-label">{toolLabel(entry)}</span>
+            <Icon name={toolIcon(entry)} size={20} />
+            <span className="tool-tile-label">{toolLabel(entry)}</span>
           </button>
         ))}
       </div>
 
+      <p className="hint">
+        <Icon name="pointer" size={16} />
+        <span>{toolHint(tool)}</span>
+      </p>
+
       <Content {...props} />
 
       {takesColour(tool) && (
-        <div className="styles control" role="group" aria-label="How marks are drawn">
-          <span className="control-label" aria-hidden="true">
+        <section className="side-section styles" role="group" aria-label="How marks are drawn">
+          <h5 className="side-heading" aria-hidden="true">
             Colour
-          </span>
+          </h5>
           <div className="swatches">
             {(palette.includes(markColor) ? palette : [markColor, ...palette]).map((color) => (
               <button
@@ -285,12 +345,10 @@ export function FamilyPage(props: FamilyProps) {
               <output>{strokeWidth} pt</output>
             </label>
           )}
-        </div>
+        </section>
       )}
 
       {group === "protect" && <Redactions {...props} />}
-
-      <p className="hint">{toolHint(tool)}</p>
     </div>
   );
 }
@@ -307,10 +365,11 @@ function Content({ tool, content, onContent, waiting, onPlace, onCancelWaiting }
 
   if (tool === "image") {
     return (
-      <div className="control">
-        <span className="control-label">Picture</span>
+      <section className="side-section">
+        <h5 className="side-heading">Picture</h5>
         {content.image ? (
           <div className="picked">
+            <Icon name="image" size={16} />
             <span className="picked-name">{content.image.name}</span>
             <button type="button" className="link" onClick={() => onContent({ image: null })}>
               Clear
@@ -326,9 +385,10 @@ function Content({ tool, content, onContent, waiting, onPlace, onCancelWaiting }
             void pickImage().then((picked) => picked && onContent({ image: picked }));
           }}
         >
+          <Icon name="upload" size={16} />
           {content.image ? "Choose another picture" : "Choose picture"}
         </button>
-      </div>
+      </section>
     );
   }
   if (!isWorded(tool)) return null;
@@ -346,7 +406,7 @@ function Content({ tool, content, onContent, waiting, onPlace, onCancelWaiting }
     }
   };
   return (
-    <div className={isWaiting ? "control waiting" : "control"}>
+    <section className={isWaiting ? "side-section control waiting" : "side-section control"}>
       <label className="field-block">
         <span className="control-label">{about.label}</span>
         {about.multiline ? (
@@ -371,7 +431,7 @@ function Content({ tool, content, onContent, waiting, onPlace, onCancelWaiting }
         )}
       </label>
       {tool === "stamp" && (
-        <div className="chips">
+        <div className="chips" role="group" aria-label="Common stamps">
           {stampLabels.map((label) => (
             <button
               key={label}
@@ -396,7 +456,7 @@ function Content({ tool, content, onContent, waiting, onPlace, onCancelWaiting }
           </button>
         </div>
       )}
-    </div>
+    </section>
   );
 }
 
@@ -405,8 +465,8 @@ function Redactions({ redactions, onRemoveRedaction, onApplyRedactions, applying
   const rewrite = useRef<HTMLInputElement>(null);
   const pages = [...new Set(redactions.map((region) => region.pageIndex + 1))].sort((a, b) => a - b);
   return (
-    <div className="control">
-      <span className="control-label">Marked for removal</span>
+    <section className="side-section">
+      <h5 className="side-heading">Marked for removal</h5>
       {redactions.length === 0 ? (
         <p className="side-note">Nothing yet. Marks show black on the page; nothing is removed until you apply them.</p>
       ) : (
@@ -421,7 +481,7 @@ function Redactions({ redactions, onRemoveRedaction, onApplyRedactions, applying
                   </span>
                 </span>
                 <button type="button" className="icon-button" aria-label={`Unmark region ${index + 1}`} onClick={() => onRemoveRedaction(index)}>
-                  ✕
+                  <Icon name="close" size={16} />
                 </button>
               </li>
             ))}
@@ -447,9 +507,10 @@ function Redactions({ redactions, onRemoveRedaction, onApplyRedactions, applying
         </>
       )}
       <button type="button" className="link" onClick={() => onOpen({ kind: "panel", name: "protect" })}>
+        <Icon name="lock" size={14} />
         Lock the file with a password instead
       </button>
-    </div>
+    </section>
   );
 }
 

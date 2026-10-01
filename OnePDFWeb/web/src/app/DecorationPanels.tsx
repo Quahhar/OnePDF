@@ -7,8 +7,9 @@
 import { useState } from "react";
 
 import type { TitanPdfPageTextPosition } from "../engine/generated/api";
+import { Icon } from "./icons";
 import { colorOf } from "./palette";
-import { Choice, DoneCard, pickFiles, useGuard, useRun, type PanelProps } from "./panelKit";
+import { Choice, DoneCard, pickFiles, Section, useGuard, useRun, type PanelProps } from "./panelKit";
 
 const every = (pageCount: number) => Array.from({ length: pageCount }, (_, index) => index);
 
@@ -90,47 +91,99 @@ export function WatermarkPanel({ engine, documentId, pageCount, onEdited, onErro
   const ready = kind === "words" ? words.trim() !== "" : picture !== null;
   return (
     <>
-      <div className="options" role="group" aria-label="Watermark of">
-        <Choice label="Words" detail="CONFIDENTIAL, DRAFT, your name" chosen={kind === "words"} onChoose={() => setKind("words")} />
-        <Choice label="Picture" detail="A logo, a PNG or JPEG" chosen={kind === "picture"} onChoose={() => setKind("picture")} />
-      </div>
-      {kind === "words" ? (
-        <label className="field-block">
-          <span className="control-label">Words</span>
-          <input className="field" value={words} placeholder="CONFIDENTIAL" onChange={(event) => setWords(event.target.value)} />
-        </label>
-      ) : (
-        <button type="button" className="btn btn-secondary btn-block" onClick={choosePicture}>
-          {picture ? `Picture: ${picture.name}` : "Choose a picture…"}
+      <Section title="Watermark of">
+        <div className="options options-tiles" role="group" aria-label="Watermark of">
+          <Choice
+            label="Words"
+            detail="CONFIDENTIAL, DRAFT, your name"
+            icon={<Icon name="text" size={20} />}
+            chosen={kind === "words"}
+            onChoose={() => setKind("words")}
+          />
+          <Choice
+            label="Picture"
+            detail="A logo, a PNG or JPEG"
+            icon={<Icon name="image" size={20} />}
+            chosen={kind === "picture"}
+            onChoose={() => setKind("picture")}
+          />
+        </div>
+        {kind === "words" ? (
+          <label className="field-block">
+            <span className="control-label">Words</span>
+            <input className="field" value={words} placeholder="CONFIDENTIAL" onChange={(event) => setWords(event.target.value)} />
+          </label>
+        ) : (
+          <button type="button" className="btn btn-secondary btn-block" onClick={choosePicture}>
+            <Icon name="upload" size={16} />
+            {picture ? `Picture: ${picture.name}` : "Choose a picture…"}
+          </button>
+        )}
+      </Section>
+      <Section title="Strength">
+        <div className="options" role="group" aria-label="How strong">
+          {(Object.keys(strengths) as Strength[]).map((key) => (
+            <Choice key={key} label={strengths[key].label} detail={strengths[key].detail} chosen={strength === key} onChoose={() => setStrength(key)} />
+          ))}
+        </div>
+      </Section>
+      <Section title="Direction">
+        <div className="options options-tiles" role="group" aria-label="Which way">
+          {(Object.keys(angles) as Angle[]).map((key) => (
+            <Choice
+              key={key}
+              label={angles[key].label}
+              detail={angles[key].detail}
+              icon={<AngleGlyph degrees={angles[key].degrees} />}
+              chosen={angle === key}
+              onChoose={() => setAngle(key)}
+            />
+          ))}
+        </div>
+      </Section>
+      <div className="side-actions">
+        <button type="button" className="btn btn-primary" disabled={!ready} onClick={apply}>
+          <Icon name="droplet" size={16} />
+          Put it on {pageCount === 1 ? "the page" : `all ${pageCount} pages`}
         </button>
-      )}
-      <div className="options" role="group" aria-label="How strong">
-        {(Object.keys(strengths) as Strength[]).map((key) => (
-          <Choice key={key} label={strengths[key].label} detail={strengths[key].detail} chosen={strength === key} onChoose={() => setStrength(key)} />
-        ))}
       </div>
-      <div className="options" role="group" aria-label="Which way">
-        {(Object.keys(angles) as Angle[]).map((key) => (
-          <Choice key={key} label={angles[key].label} detail={angles[key].detail} chosen={angle === key} onChoose={() => setAngle(key)} />
-        ))}
-      </div>
-      <button type="button" className="btn btn-primary btn-block" disabled={!ready} onClick={apply}>
-        Put it on {pageCount === 1 ? "the page" : `all ${pageCount} pages`}
-      </button>
     </>
+  );
+}
+
+/** A page with a line of words across it at the angle the watermark takes. */
+function AngleGlyph({ degrees }: { degrees: number }) {
+  return (
+    <svg width="22" height="26" viewBox="0 0 22 26" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+      <rect x="2" y="1.5" width="18" height="23" rx="2.5" />
+      <line x1="6" y1="13" x2="16" y2="13" strokeWidth="2.6" transform={`rotate(${-degrees} 11 13)`} />
+    </svg>
   );
 }
 
 // ---------------------------------------------------------------------------
 
+/** Where the numbers go, in the order they sit on a page: the top row, then the bottom. */
 const positions: { position: TitanPdfPageTextPosition; label: string }[] = [
-  { position: "bottomCenter", label: "Bottom, centre" },
-  { position: "bottomRight", label: "Bottom, right" },
-  { position: "bottomLeft", label: "Bottom, left" },
+  { position: "topLeft", label: "Top, left" },
   { position: "topCenter", label: "Top, centre" },
   { position: "topRight", label: "Top, right" },
-  { position: "topLeft", label: "Top, left" },
+  { position: "bottomLeft", label: "Bottom, left" },
+  { position: "bottomCenter", label: "Bottom, centre" },
+  { position: "bottomRight", label: "Bottom, right" },
 ];
+
+/** A page with a mark where its number will go. */
+function PositionGlyph({ position }: { position: TitanPdfPageTextPosition }) {
+  const x = position.endsWith("Left") ? 6 : position.endsWith("Right") ? 12 : 9;
+  const y = position.startsWith("top") ? 5 : 21;
+  return (
+    <svg width="22" height="26" viewBox="0 0 22 26" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+      <rect x="2" y="1.5" width="18" height="23" rx="2.5" />
+      <line x1={x} y1={y} x2={x + 4} y2={y} strokeWidth="2.6" />
+    </svg>
+  );
+}
 
 const styles = {
   plain: { label: "1", prefix: "", suffix: "" },
@@ -199,38 +252,50 @@ export function PageNumbersPanel({ engine, documentId, pageCount, onEdited, onEr
 
   return (
     <>
-      <div className="options" role="group" aria-label="Where">
-        {positions.map((entry) => (
-          <Choice key={entry.position} label={entry.label} chosen={position === entry.position} onChoose={() => setPosition(entry.position)} />
-        ))}
-      </div>
-      <div className="options" role="group" aria-label="How they read">
-        {(Object.keys(styles) as Style[]).map((key) => (
-          <Choice key={key} label={styles[key].label} chosen={style === key} onChoose={() => setStyle(key)} />
-        ))}
-      </div>
-      <label className="field-block">
-        <span className="control-label">Start at</span>
-        <input className="field" inputMode="numeric" value={start} aria-invalid={!startValid} onChange={(event) => setStart(event.target.value)} />
-        {!startValid && <span className="field-error">A whole number, such as 1.</span>}
-      </label>
-      <button type="button" className="btn btn-primary btn-block" disabled={!startValid} onClick={number}>
-        Number {pageCount === 1 ? "the page" : `all ${pageCount} pages`}
-      </button>
+      <Section title="Page numbers">
+        <span className="control-label">Where</span>
+        <div className="options options-tiles options-3" role="group" aria-label="Where">
+          {positions.map((entry) => (
+            <Choice
+              key={entry.position}
+              label={entry.label}
+              icon={<PositionGlyph position={entry.position} />}
+              chosen={position === entry.position}
+              onChoose={() => setPosition(entry.position)}
+            />
+          ))}
+        </div>
+        <span className="control-label">How they read</span>
+        <div className="options options-tiles options-3" role="group" aria-label="How they read">
+          {(Object.keys(styles) as Style[]).map((key) => (
+            <Choice key={key} label={styles[key].label} chosen={style === key} onChoose={() => setStyle(key)} />
+          ))}
+        </div>
+        <label className="field-block">
+          <span className="control-label">Start at</span>
+          <input className="field" inputMode="numeric" value={start} aria-invalid={!startValid} onChange={(event) => setStart(event.target.value)} />
+          {!startValid && <span className="field-error">A whole number, such as 1.</span>}
+        </label>
+        <button type="button" className="btn btn-primary btn-block" disabled={!startValid} onClick={number}>
+          <Icon name="hash" size={16} />
+          Number {pageCount === 1 ? "the page" : `all ${pageCount} pages`}
+        </button>
+      </Section>
 
-      <h6 className="eyebrow">Header and footer</h6>
-      <p className="side-note">Centred on every page. {"{page}"} and {"{pages}"} become the page number and the count.</p>
-      <label className="field-block">
-        <span className="control-label">Header</span>
-        <input className="field" value={header} placeholder="Company name" onChange={(event) => setHeader(event.target.value)} />
-      </label>
-      <label className="field-block">
-        <span className="control-label">Footer</span>
-        <input className="field" value={footer} placeholder="Page {page} of {pages}" onChange={(event) => setFooter(event.target.value)} />
-      </label>
-      <button type="button" className="btn btn-secondary btn-block" disabled={header.trim() === "" && footer.trim() === ""} onClick={addText}>
-        Add the header and footer
-      </button>
+      <Section title="Header and footer">
+        <p className="side-note">Centred on every page. {"{page}"} and {"{pages}"} become the page number and the count.</p>
+        <label className="field-block">
+          <span className="control-label">Header</span>
+          <input className="field" value={header} placeholder="Company name" onChange={(event) => setHeader(event.target.value)} />
+        </label>
+        <label className="field-block">
+          <span className="control-label">Footer</span>
+          <input className="field" value={footer} placeholder="Page {page} of {pages}" onChange={(event) => setFooter(event.target.value)} />
+        </label>
+        <button type="button" className="btn btn-secondary btn-block" disabled={header.trim() === "" && footer.trim() === ""} onClick={addText}>
+          Add the header and footer
+        </button>
+      </Section>
     </>
   );
 }

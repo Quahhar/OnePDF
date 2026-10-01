@@ -946,15 +946,15 @@ export function RichEditor({ block, scale, paper, caret, fonts, faces, disabled,
     >
       <header className="side-head">
         <h4 className="side-title">Text</h4>
-        <p className="side-lede" title={summary}>
+        <p className="side-lede text-excerpt" title={summary}>
           {summary.length <= 90 ? summary : `${summary.slice(0, 87)}…`}
         </p>
       </header>
 
-      <div className="control">
-        <span className="control-label" aria-hidden="true">
-          Font
-        </span>
+      <section className="side-section" aria-label="Type">
+        <h5 className="side-heading" aria-hidden="true">
+          Type
+        </h5>
         <select
           className="field format-font"
           aria-label="Font"
@@ -1004,45 +1004,47 @@ export function RichEditor({ block, scale, paper, caret, fonts, faces, disabled,
             ))}
           {onAddFont && <option value={"\u0000add"}>Add a font…</option>}
         </select>
-      </div>
 
-      <div className="control">
-        <span className="control-label" aria-hidden="true">
-          Size
-        </span>
-        <div className="control-row">
-          <button type="button" className="square" title="Smaller" aria-label="Smaller" disabled={disabled} onClick={() => setSize(look.size / SIZE_STEP)}>
-            &minus;
-          </button>
-          <select
-            className="field format-size"
-            aria-label="Font size"
-            title="Font size"
-            disabled={disabled}
-            value={SIZES.some((size) => Math.abs(size - look.size) < 0.05) ? String(Math.round(look.size)) : ""}
-            onChange={(event) => {
-              setSize(Number(event.target.value));
-              backToText();
-            }}
-          >
-            {!SIZES.some((size) => Math.abs(size - look.size) < 0.05) && <option value="">{points(look.size)} pt</option>}
-            {SIZES.map((size) => (
-              <option key={size} value={size}>
-                {size} pt
-              </option>
-            ))}
-          </select>
-          <button type="button" className="square" title="Bigger" aria-label="Bigger" disabled={disabled} onClick={() => setSize(look.size * SIZE_STEP)}>
-            +
-          </button>
+        <div className="type-row">
+          <div className="size-group" role="group" aria-label="Size">
+            <button type="button" className="size-step" title="Smaller" aria-label="Smaller" disabled={disabled} onClick={() => setSize(look.size / SIZE_STEP)}>
+              <Minus />
+            </button>
+            <select
+              className="format-size"
+              aria-label="Font size"
+              title="Font size"
+              disabled={disabled}
+              value={SIZES.some((size) => Math.abs(size - look.size) < 0.05) ? String(Math.round(look.size)) : ""}
+              onChange={(event) => {
+                setSize(Number(event.target.value));
+                backToText();
+              }}
+            >
+              {!SIZES.some((size) => Math.abs(size - look.size) < 0.05) && <option value="">{points(look.size)} pt</option>}
+              {SIZES.map((size) => (
+                <option key={size} value={size}>
+                  {size} pt
+                </option>
+              ))}
+            </select>
+            <button type="button" className="size-step" title="Bigger" aria-label="Bigger" disabled={disabled} onClick={() => setSize(look.size * SIZE_STEP)}>
+              <Plus />
+            </button>
+          </div>
+          <label className="format-color" title="Text colour">
+            <span className="format-color-swatch" style={{ background: look.color ? rgbHex(look.color) : "#000000" }} aria-hidden="true" />
+            <input
+              type="color"
+              aria-label="Text colour"
+              disabled={disabled}
+              value={look.color ? rgbHex(look.color) : "#000000"}
+              onChange={(event) => style({ color: event.target.value })}
+            />
+          </label>
         </div>
-      </div>
 
-      <div className="control">
-        <span className="control-label" aria-hidden="true">
-          Style
-        </span>
-        <div className="segmented" role="group" aria-label="Style">
+        <div className="segmented segmented-wide" role="group" aria-label="Style">
           {TOGGLES.map((item) => (
             <button
               key={item.key}
@@ -1058,147 +1060,146 @@ export function RichEditor({ block, scale, paper, caret, fonts, faces, disabled,
             </button>
           ))}
         </div>
-      </div>
+      </section>
 
-      <div className="control-split">
-        <div className="control">
-          <span className="control-label" aria-hidden="true">
-            Colour
-          </span>
-          <label className="format-color" title="Text colour">
-            <span className="format-color-swatch" style={{ background: look.color ? rgbHex(look.color) : "#000000" }} aria-hidden="true" />
-            <input
-              type="color"
-              aria-label="Text colour"
+      <section className="side-section" aria-label="Paragraph">
+        <h5 className="side-heading" aria-hidden="true">
+          Paragraph
+        </h5>
+        <div className="segmented segmented-wide" role="group" aria-label="Alignment">
+          {ALIGNMENTS.map((item) => (
+            <button
+              key={item.value}
+              type="button"
+              className={`format-align format-align-${item.value}`}
+              title={`${item.label} aligned`}
+              aria-label={`${item.label} aligned`}
+              aria-pressed={alignment === item.value}
               disabled={disabled}
-              value={look.color ? rgbHex(look.color) : "#000000"}
-              onChange={(event) => style({ color: event.target.value })}
+              onClick={() => changeLayout({ alignment: item.value })}
+            >
+              <AlignGlyph alignment={item.value} />
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <section className="side-section">
+        <button
+          type="button"
+          className="disclosure"
+          aria-label="More text options"
+          aria-expanded={more}
+          aria-pressed={more}
+          disabled={disabled}
+          onClick={() => setMore(!more)}
+        >
+          <span>Spacing, case and effects</span>
+          <svg className="disclosure-caret" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="m6 9 6 6 6-6" />
+          </svg>
+        </button>
+
+        {more && (
+          <div className="format-more" role="group" aria-label="Spacing, case and effects">
+            <div className="format-row">
+              <span>On the line</span>
+              <span className="format-group">
+                <button type="button" title="Raised" onClick={() => setPlace("super")} aria-pressed={look.rise > 0.08 * look.size}>
+                  x²
+                </button>
+                <button type="button" title="Lowered" onClick={() => setPlace("sub")} aria-pressed={look.rise < -0.08 * look.size}>
+                  x₂
+                </button>
+                <button type="button" onClick={() => setPlace("normal")}>
+                  Normal
+                </button>
+              </span>
+            </div>
+            <Stepper
+              label="Letter spacing"
+              value={`${points(look.letterSpacing)} pt`}
+              onStep={(by) => style({ "letter-spacing": `${(look.letterSpacing + by * 0.2) * scale}px` })}
+              onReset={() => style({ "letter-spacing": "0px" })}
             />
-          </label>
-        </div>
-        <div className="control">
-          <span className="control-label" aria-hidden="true">
-            Alignment
-          </span>
-          <div className="segmented" role="group" aria-label="Alignment">
-            {ALIGNMENTS.map((item) => (
-              <button
-                key={item.value}
-                type="button"
-                className={`format-align format-align-${item.value}`}
-                title={`${item.label} aligned`}
-                aria-label={`${item.label} aligned`}
-                aria-pressed={alignment === item.value}
-                disabled={disabled}
-                onClick={() => changeLayout({ alignment: item.value })}
-              >
-                <AlignGlyph alignment={item.value} />
-              </button>
-            ))}
+            <Stepper
+              label="Width"
+              value={`${Math.round(look.horizontalScale * 100)}%`}
+              onStep={(by) => {
+                const next = Math.min(4, Math.max(0.2, look.horizontalScale + by * 0.05));
+                style({
+                  [CUSTOM.scale]: String(Math.round(next * 1000) / 1000),
+                  display: "inline-block",
+                  transform: `scaleX(${next})`,
+                  "transform-origin": "left center",
+                });
+              }}
+              onReset={() => style({ [CUSTOM.scale]: "1", display: "inline", transform: "none" })}
+            />
+            <Stepper
+              label="Solidity"
+              value={`${Math.round(look.opacity * 100)}%`}
+              onStep={(by) => style({ opacity: String(Math.min(1, Math.max(0.05, look.opacity + by * 0.1))) })}
+              onReset={() => style({ opacity: "1" })}
+            />
+            <Stepper
+              label="Outline"
+              value={look.outlineWidth > 0 ? `${points(look.outlineWidth)} pt` : "None"}
+              onStep={(by) => {
+                const next = Math.min(10, Math.max(0, look.outlineWidth + by * 0.25));
+                const color = look.outlineColor ?? look.color;
+                style({
+                  [CUSTOM.outline]: String(Math.round(next * 100) / 100),
+                  [CUSTOM.outlineColor]: color ? css(color, "black") : "black",
+                  "-webkit-text-stroke": next > 0 ? `${Math.max(0.5, next * scale)}px ${css(color, "black")}` : "0",
+                });
+              }}
+              onReset={() => style({ [CUSTOM.outline]: "0", "-webkit-text-stroke": "0" })}
+            />
+            <div className="format-row">
+              <span>Case</span>
+              <span className="format-group">
+                <button type="button" onClick={() => { transformSelection(editor.current, (text) => text.toUpperCase()); after(); }}>
+                  UPPER
+                </button>
+                <button type="button" onClick={() => { transformSelection(editor.current, (text) => text.toLowerCase()); after(); }}>
+                  lower
+                </button>
+                <button type="button" onClick={() => { transformSelection(editor.current, titleCase); after(); }}>
+                  Title
+                </button>
+              </span>
+            </div>
+            <Stepper
+              label="Line spacing"
+              value={`${(lineHeight / blockSize).toFixed(2)}×`}
+              onStep={(by) => changeLayout({ lineHeight: Math.min(4 * blockSize, Math.max(0.5 * blockSize, lineHeight + by * 0.1 * blockSize)) })}
+              onReset={() => changeLayout({ lineHeight: blockSize * 1.2 })}
+            />
+            <Stepper
+              label="First line"
+              value={`${points(firstLineIndent)} pt`}
+              onStep={(by) => changeLayout({ firstLineIndent: Math.round((firstLineIndent + by * 6) * 10) / 10 })}
+              onReset={() => changeLayout({ firstLineIndent: 0 })}
+            />
           </div>
-        </div>
+        )}
+      </section>
+
+      <div className="key-hints">
+        <p>Select words to change only them.</p>
+        <ul>
+          <li>
+            <kbd>Enter</kbd> starts a new line
+          </li>
+          <li>
+            <kbd>{modifierKey}+Enter</kbd>, Done or clicking away keeps the change
+          </li>
+          <li>
+            <kbd>Esc</kbd> puts the paragraph back as it was
+          </li>
+        </ul>
       </div>
-
-      <button
-        type="button"
-        className="disclosure"
-        aria-label="More text options"
-        aria-expanded={more}
-        aria-pressed={more}
-        disabled={disabled}
-        onClick={() => setMore(!more)}
-      >
-        <span>Spacing, case and effects</span>
-        <span className="disclosure-caret" aria-hidden="true">
-          {more ? "▴" : "▾"}
-        </span>
-      </button>
-
-      {more && (
-        <div className="format-more" role="group" aria-label="Spacing, case and effects">
-          <div className="format-row">
-            <span>On the line</span>
-            <button type="button" onClick={() => setPlace("super")} aria-pressed={look.rise > 0.08 * look.size}>
-              x²
-            </button>
-            <button type="button" onClick={() => setPlace("sub")} aria-pressed={look.rise < -0.08 * look.size}>
-              x₂
-            </button>
-            <button type="button" onClick={() => setPlace("normal")}>
-              Normal
-            </button>
-          </div>
-          <Stepper
-            label="Letter spacing"
-            value={`${points(look.letterSpacing)} pt`}
-            onStep={(by) => style({ "letter-spacing": `${(look.letterSpacing + by * 0.2) * scale}px` })}
-            onReset={() => style({ "letter-spacing": "0px" })}
-          />
-          <Stepper
-            label="Width"
-            value={`${Math.round(look.horizontalScale * 100)}%`}
-            onStep={(by) => {
-              const next = Math.min(4, Math.max(0.2, look.horizontalScale + by * 0.05));
-              style({
-                [CUSTOM.scale]: String(Math.round(next * 1000) / 1000),
-                display: "inline-block",
-                transform: `scaleX(${next})`,
-                "transform-origin": "left center",
-              });
-            }}
-            onReset={() => style({ [CUSTOM.scale]: "1", display: "inline", transform: "none" })}
-          />
-          <Stepper
-            label="Solidity"
-            value={`${Math.round(look.opacity * 100)}%`}
-            onStep={(by) => style({ opacity: String(Math.min(1, Math.max(0.05, look.opacity + by * 0.1))) })}
-            onReset={() => style({ opacity: "1" })}
-          />
-          <Stepper
-            label="Outline"
-            value={look.outlineWidth > 0 ? `${points(look.outlineWidth)} pt` : "None"}
-            onStep={(by) => {
-              const next = Math.min(10, Math.max(0, look.outlineWidth + by * 0.25));
-              const color = look.outlineColor ?? look.color;
-              style({
-                [CUSTOM.outline]: String(Math.round(next * 100) / 100),
-                [CUSTOM.outlineColor]: color ? css(color, "black") : "black",
-                "-webkit-text-stroke": next > 0 ? `${Math.max(0.5, next * scale)}px ${css(color, "black")}` : "0",
-              });
-            }}
-            onReset={() => style({ [CUSTOM.outline]: "0", "-webkit-text-stroke": "0" })}
-          />
-          <div className="format-row">
-            <span>Case</span>
-            <button type="button" onClick={() => { transformSelection(editor.current, (text) => text.toUpperCase()); after(); }}>
-              UPPER
-            </button>
-            <button type="button" onClick={() => { transformSelection(editor.current, (text) => text.toLowerCase()); after(); }}>
-              lower
-            </button>
-            <button type="button" onClick={() => { transformSelection(editor.current, titleCase); after(); }}>
-              Title
-            </button>
-          </div>
-          <Stepper
-            label="Line spacing"
-            value={`${(lineHeight / blockSize).toFixed(2)}×`}
-            onStep={(by) => changeLayout({ lineHeight: Math.min(4 * blockSize, Math.max(0.5 * blockSize, lineHeight + by * 0.1 * blockSize)) })}
-            onReset={() => changeLayout({ lineHeight: blockSize * 1.2 })}
-          />
-          <Stepper
-            label="First line"
-            value={`${points(firstLineIndent)} pt`}
-            onStep={(by) => changeLayout({ firstLineIndent: Math.round((firstLineIndent + by * 6) * 10) / 10 })}
-            onReset={() => changeLayout({ firstLineIndent: 0 })}
-          />
-        </div>
-      )}
-
-      <p className="side-note">
-        Select words to change only them. Enter starts a new line; {modifierKey}+Enter, Done or clicking away keeps the
-        change, and Esc puts the paragraph back as it was.
-      </p>
       <div className="side-actions">
         <button type="button" className="btn btn-primary" disabled={disabled} onClick={commit}>
           {disabled ? "Saving…" : "Done"}
@@ -1281,19 +1282,38 @@ function Stepper({ label, value, onStep, onReset }: { label: string; value: stri
   return (
     <div className="format-row">
       <span>{label}</span>
-      <button type="button" title={`Less ${label.toLowerCase()}`} onClick={() => onStep(-1)}>
-        &minus;
-      </button>
-      <output>{value}</output>
-      <button type="button" title={`More ${label.toLowerCase()}`} onClick={() => onStep(1)}>
-        +
-      </button>
-      <button type="button" title="Back to normal" onClick={onReset}>
-        &#8634;
+      <span className="format-group">
+        <button type="button" title={`Less ${label.toLowerCase()}`} onClick={() => onStep(-1)}>
+          <Minus />
+        </button>
+        <output>{value}</output>
+        <button type="button" title={`More ${label.toLowerCase()}`} onClick={() => onStep(1)}>
+          <Plus />
+        </button>
+      </span>
+      <button type="button" className="format-reset" title="Back to normal" aria-label={`${label}: back to normal`} onClick={onReset}>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+          <path d="M3 3v5h5" />
+        </svg>
       </button>
     </div>
   );
 }
+
+/** The two signs on a stepper, drawn rather than typed so they sit level with each other. */
+const Minus = () => (
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true">
+    <path d="M5 12h14" />
+  </svg>
+);
+
+const Plus = () => (
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true">
+    <path d="M12 5v14" />
+    <path d="M5 12h14" />
+  </svg>
+);
 
 /** A colour the way an `<input type="color">` spells it. */
 function rgbHex(color: TitanPdfCanvasColor): string {

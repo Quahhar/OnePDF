@@ -11,6 +11,7 @@
  * refuse to compile without an entry for each.
  */
 
+import type { IconName } from "./icons";
 import { groups, specOf, tools, toolsIn, type Tool, type ToolGroup } from "./tools";
 
 export type PanelName =
@@ -64,6 +65,8 @@ export interface CatalogEntry {
   description: string;
   /** Other words people type for it. */
   keywords: readonly string[];
+  /** The picture it goes by in the tools list. */
+  icon: IconName;
   target: Target;
 }
 
@@ -74,79 +77,89 @@ export type Section = (typeof sections)[number];
 interface About {
   /** Overrides the tool's own label where the list needs a clearer one. */
   label?: string;
+  icon: IconName;
   description: string;
   keywords: readonly string[];
 }
 
 const toolAbout: Record<Tool, About> = {
   select: {
+    icon: "cursorText",
     label: "Edit text",
     description: "Click a paragraph to retype it, drag it to move it",
     keywords: ["edit", "type", "retype", "change text", "move", "paragraph", "select", "fix typo"],
   },
-  text: { description: "Type new words anywhere on the page", keywords: ["type", "write", "insert text", "new text", "label"] },
-  highlight: { description: "Mark words in colour", keywords: ["marker", "highlighter", "mark"] },
-  underline: { description: "Draw a line under words", keywords: ["mark", "line under"] },
-  strikeOut: { description: "Strike words through", keywords: ["strikethrough", "cross out", "delete words"] },
-  squiggly: { description: "A wavy line under words", keywords: ["wavy", "squiggle", "spelling"] },
-  note: { description: "Pin a comment to a spot on the page", keywords: ["comment", "sticky note", "annotation"] },
-  textBox: { description: "A box of comment text on the page", keywords: ["callout", "free text", "comment", "annotation"] },
-  ink: { description: "Draw with the pointer, or sign by hand", keywords: ["pen", "draw", "signature", "scribble", "handwriting", "pencil"] },
-  rectangle: { description: "A box", keywords: ["square", "box", "shape"] },
-  ellipse: { description: "An oval or a circle", keywords: ["circle", "oval", "shape"] },
-  line: { description: "A straight line", keywords: ["rule", "shape"] },
-  arrow: { description: "An arrow, pointing where you finish", keywords: ["pointer", "shape"] },
-  polygon: { description: "A closed shape you draw round", keywords: ["shape", "outline", "lasso"] },
-  image: { description: "Put a picture on the page", keywords: ["picture", "photo", "png", "jpg", "logo", "signature image"] },
-  link: { description: "Make an area open a web page or another page", keywords: ["url", "hyperlink", "web address"] },
-  stamp: { description: "APPROVED, PAID, DRAFT and the like", keywords: ["approved", "paid", "draft", "confidential", "rubber stamp"] },
-  redact: { description: "Black out and remove what is underneath", keywords: ["black out", "censor", "hide", "remove", "private"] },
+  text: { icon: "textAdd", description: "Type new words anywhere on the page", keywords: ["type", "write", "insert text", "new text", "label"] },
+  highlight: { icon: "highlight", description: "Mark words in colour", keywords: ["marker", "highlighter", "mark"] },
+  underline: { icon: "underline", description: "Draw a line under words", keywords: ["mark", "line under"] },
+  strikeOut: { icon: "strike", description: "Strike words through", keywords: ["strikethrough", "cross out", "delete words"] },
+  squiggly: { icon: "squiggly", description: "A wavy line under words", keywords: ["wavy", "squiggle", "spelling"] },
+  note: { icon: "note", description: "Pin a comment to a spot on the page", keywords: ["comment", "sticky note", "annotation"] },
+  textBox: { icon: "textBox", description: "A box of comment text on the page", keywords: ["callout", "free text", "comment", "annotation"] },
+  ink: { icon: "pen", description: "Draw with the pointer, or sign by hand", keywords: ["pen", "draw", "signature", "scribble", "handwriting", "pencil"] },
+  rectangle: { icon: "square", description: "A box", keywords: ["square", "box", "shape"] },
+  ellipse: { icon: "ellipse", description: "An oval or a circle", keywords: ["circle", "oval", "shape"] },
+  line: { icon: "line", description: "A straight line", keywords: ["rule", "shape"] },
+  arrow: { icon: "arrow", description: "An arrow, pointing where you finish", keywords: ["pointer", "shape"] },
+  polygon: { icon: "polygon", description: "A closed shape you draw round", keywords: ["shape", "outline", "lasso"] },
+  image: { icon: "image", description: "Put a picture on the page", keywords: ["picture", "photo", "png", "jpg", "logo", "signature image"] },
+  link: { icon: "link", description: "Make an area open a web page or another page", keywords: ["url", "hyperlink", "web address"] },
+  stamp: { icon: "stamp", description: "APPROVED, PAID, DRAFT and the like", keywords: ["approved", "paid", "draft", "confidential", "rubber stamp"] },
+  redact: { icon: "redact", description: "Black out and remove what is underneath", keywords: ["black out", "censor", "hide", "remove", "private"] },
 };
 
 const panelAbout: Record<PanelName, About & { label: string; section: Section }> = {
   comments: {
+    icon: "comments",
     label: "All comments",
     section: "Comment",
     description: "Every comment and drawing in this file",
     keywords: ["annotations", "notes", "review", "list"],
   },
   forms: {
+    icon: "form",
     label: "Fill form",
     section: "Fill & sign",
     description: "Type into the form's own fields",
     keywords: ["form fields", "acroform", "checkbox", "fill in", "field"],
   },
   sign: {
+    icon: "signature",
     label: "Sign",
     section: "Fill & sign",
     description: "Sign or certify with a certificate",
     keywords: ["signature", "certificate", "digital", "certify", "p12", "pfx", "verify"],
   },
   pages: {
+    icon: "pages",
     label: "Pages",
     section: "Organize",
     description: "Rotate, add, delete, reorder or copy pages",
     keywords: ["rotate", "reorder", "insert page", "delete page", "duplicate", "flatten", "organise", "organize"],
   },
   compress: {
+    icon: "compress",
     label: "Compress",
     section: "Organize",
     description: "Make this file smaller",
     keywords: ["shrink", "optimise", "optimize", "reduce size", "smaller", "file size"],
   },
   merge: {
+    icon: "merge",
     label: "Merge",
     section: "Organize",
     description: "Add other PDFs to the end of this one",
     keywords: ["combine", "join", "append", "add files"],
   },
   split: {
+    icon: "split",
     label: "Split",
     section: "Organize",
     description: "Save pages as separate files",
     keywords: ["extract", "separate", "pages", "cut"],
   },
   convert: {
+    icon: "convert",
     label: "Convert",
     section: "Organize",
     description: "Save as Word, Excel, PowerPoint, pictures or text",
@@ -176,42 +189,49 @@ const panelAbout: Record<PanelName, About & { label: string; section: Section }>
     ],
   },
   watermark: {
+    icon: "droplet",
     label: "Watermark",
     section: "Insert",
     description: "Put words or a picture across every page",
     keywords: ["confidential", "draft", "logo", "background text", "stamp pages", "copyright"],
   },
   pageNumbers: {
+    icon: "hash",
     label: "Page numbers",
     section: "Insert",
     description: "Number the pages, with headers and footers",
     keywords: ["numbering", "number pages", "footer", "header", "page x of y", "bates"],
   },
   protect: {
+    icon: "lock",
     label: "Password",
     section: "Protect",
     description: "Lock the file with a password",
     keywords: ["encrypt", "lock", "security", "protect", "permissions", "unlock"],
   },
   ocr: {
+    icon: "scan",
     label: "OCR",
     section: "Text & info",
     description: "Recognise the words on scanned pages",
     keywords: ["recognise", "recognize", "scan", "scanned", "read text", "photo of text"],
   },
   find: {
+    icon: "search",
     label: "Find",
     section: "Text & info",
     description: "Search the words on every page",
     keywords: ["search", "look for", "locate"],
   },
   outline: {
+    icon: "bookmark",
     label: "Bookmarks",
     section: "Text & info",
     description: "The file's table of contents",
     keywords: ["outline", "navigation", "contents", "toc", "chapters"],
   },
   properties: {
+    icon: "info",
     label: "Document info",
     section: "Text & info",
     description: "Title, author, subject and keywords",
@@ -231,6 +251,8 @@ const groupSection: Record<ToolGroup, Section> = {
 export const toolLabel = (tool: Tool): string => toolAbout[tool].label ?? specOf(tool).label;
 
 export const toolDescription = (tool: Tool): string => toolAbout[tool].description;
+
+export const toolIcon = (tool: Tool): IconName => toolAbout[tool].icon;
 
 export const panelLabel = (name: PanelName): string => panelAbout[name].label;
 
@@ -254,6 +276,7 @@ export const catalog: CatalogEntry[] = [
       section: groupSection[spec.group],
       description: toolAbout[spec.tool].description,
       keywords: toolAbout[spec.tool].keywords,
+      icon: toolAbout[spec.tool].icon,
       target: { kind: "tool", tool: spec.tool },
     }),
   ),
@@ -264,6 +287,7 @@ export const catalog: CatalogEntry[] = [
       section: panelAbout[name].section,
       description: panelAbout[name].description,
       keywords: panelAbout[name].keywords,
+      icon: panelAbout[name].icon,
       target: { kind: "panel", name },
     }),
   ),

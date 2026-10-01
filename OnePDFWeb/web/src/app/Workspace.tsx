@@ -146,6 +146,12 @@ export function Workspace({
   const [dark, setDark] = useState(readDarkReader);
   // On a narrow window the panel is a sheet that can be put away.
   const [panelShown, setPanelShown] = useState(true);
+  const side = useRef<HTMLElement>(null);
+  // A page of the panel opens at its top, not wherever the last one was scrolled to.
+  const pageKey = page.kind === "family" ? `family:${page.group}` : page.kind === "panel" ? `panel:${page.name}` : page.kind;
+  useEffect(() => {
+    side.current?.scrollTo({ top: 0 });
+  }, [pageKey]);
 
   // What the panel page was opened set up to do, from a tool's page on the site.
   const [preset, setPreset] = useState<Preset | null>(null);
@@ -449,7 +455,7 @@ export function Workspace({
         </button>
       </header>
 
-      <aside className={panelShown ? "side" : "side side-hidden"} aria-label="Tools panel">
+      <aside ref={side} className={panelShown ? "side" : "side side-hidden"} aria-label="Tools panel">
         {page.kind === "tools" && (
           <ToolsHome
             scannedPages={doc.scannedPages}

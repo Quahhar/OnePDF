@@ -275,6 +275,15 @@ the left panel, the way a page builder's side panel works.
   goes back; Escape does too. A tool's page on the site opens its panel
   already set up (`Preset`): Convert with that format chosen, Merge with the
   other files chosen already in its list.
+  Every page is built the same way (redesigned 2026-10-01): "← All tools" in
+  a bar that stays at the top while the page scrolls, the title, then
+  sections divided by a rule, each with a small heading (`Section` in
+  `panelKit.tsx`). Tools are **tiles with an icon** (each catalog entry names
+  its `icon`, so a tool cannot be added without one); the tools list has a
+  "Find a tool" field that narrows it in place. A `Choice` is a row with a
+  radio mark, or a tile in an `options-tiles` group (page-number positions
+  are drawn as little pages). The button a page exists for sits in a bar at
+  the panel's foot (`.side-actions`), and a page opens scrolled to its top.
 - **Convert** makes Word, Excel, PowerPoint, text and Markdown from the open
   document (`exportPdfDocument`, unsaved edits and recognised scans
   included), and JPG or PNG pictures of the pages. Word, Excel and PowerPoint
@@ -333,10 +342,12 @@ first, then the standard ones, then anything added — plus "Add a font…",
 which registers a file from the machine), the **size** (− and + step by a
 ratio, so one tap means the same on 8pt and 72pt, and the menu offers the
 usual sizes), **bold, italic, underline and strikethrough**, the **colour**,
-and the **alignment**. Under **Spacing, case and effects**: superscript and
+and the **alignment**, grouped under Type and Paragraph. Under **Spacing,
+case and effects** (a heading that opens and closes): superscript and
 subscript, letter spacing, width (condensed or extended), solidity, outline,
-UPPER/lower/Title case, line spacing and first-line indent. **Done** and
-**Cancel** stay at the foot of the panel.
+UPPER/lower/Title case, line spacing and first-line indent, each a row with
+its control and a way back to normal. The keys the paragraph answers to are
+listed under them, and **Done** and **Cancel** stay at the foot of the panel.
 
 The browser's own shortcuts still work for the four toggles (Ctrl+B, Ctrl+I,
 Ctrl+U; Alt+Shift+5 for strikethrough). Ctrl+Enter, Done or clicking away

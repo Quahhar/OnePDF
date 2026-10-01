@@ -11,9 +11,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { TitanPdfExportFormat, TitanPdfOptimizeOptions, TitanPdfOptimizeReport, TitanPdfTextBlock } from "../engine/generated/api";
 import type { ConvertFormat } from "./catalog";
 import { findInBlocks, type Found } from "./find";
+import { Icon, type IconName } from "./icons";
 import { sizeOf } from "./library";
 import { parsePageRanges } from "./pageRanges";
-import { Choice, DoneCard, download, pickFiles, saveFiles, stem, useGuard, useRun, type OutFile, type PanelProps } from "./panelKit";
+import { Choice, DoneCard, download, pickFiles, saveFiles, Section, stem, useGuard, useRun, type OutFile, type PanelProps } from "./panelKit";
 
 // ---------------------------------------------------------------------------
 
@@ -114,18 +115,24 @@ export function CompressPanel({ engine, bytes, password, version, documentName, 
 
   return (
     <>
-      <p className="side-note">
-        {size === null ? "Measuring…" : `${sizeOf(size)} now.`} Compressing rewrites the whole file, so undo starts again
-        after it.
-      </p>
-      <div className="options" role="group" aria-label="How small">
-        {(Object.keys(levels) as Level[]).map((key) => (
-          <Choice key={key} label={levels[key].label} detail={levels[key].detail} chosen={level === key} onChoose={() => setLevel(key)} />
-        ))}
+      <div className="stat">
+        <span className="stat-value">{size === null ? "…" : sizeOf(size)}</span>
+        <span className="stat-label">{size === null ? "Measuring…" : "This file now"}</span>
       </div>
-      <button type="button" className="btn btn-primary btn-block" disabled={working || busy} onClick={compress}>
-        {working ? "Compressing…" : "Compress"}
-      </button>
+      <Section title="How small">
+        <div className="options" role="group" aria-label="How small">
+          {(Object.keys(levels) as Level[]).map((key) => (
+            <Choice key={key} label={levels[key].label} detail={levels[key].detail} chosen={level === key} onChoose={() => setLevel(key)} />
+          ))}
+        </div>
+        <p className="side-note">Compressing rewrites the whole file, so undo starts again after it.</p>
+      </Section>
+      <div className="side-actions">
+        <button type="button" className="btn btn-primary" disabled={working || busy} onClick={compress}>
+          <Icon name="compress" size={16} />
+          {working ? "Compressing…" : "Compress"}
+        </button>
+      </div>
     </>
   );
 }
@@ -221,49 +228,55 @@ export function MergePanel({ engine, bytes, password, documentName, pageCount, o
   const total = pageCount + others.reduce((sum, other) => sum + (other.pages ?? 0), 0);
   return (
     <>
-      <p className="side-note">The files you add go after this one, in the order listed.</p>
-      <ol className="list merge-list">
-        <li className="list-item merge-first">
-          <span className="list-row static">
-            <strong>{documentName}</strong>
-            <span>This file · {pageCount} page{pageCount === 1 ? "" : "s"}</span>
-          </span>
-        </li>
-        {others.map((other, index) => (
-          <li key={other.key} className="list-item">
+      <Section title="Files, in order">
+        <p className="side-note">The files you add go after this one, in the order listed.</p>
+        <ol className="list merge-list">
+          <li className="list-item merge-first">
             <span className="list-row static">
-              <strong>{other.name}</strong>
-              <span>{other.pages ?? "?"} page{other.pages === 1 ? "" : "s"}</span>
+              <strong>{documentName}</strong>
+              <span>This file · {pageCount} page{pageCount === 1 ? "" : "s"}</span>
             </span>
-            <button type="button" className="icon-button" aria-label={`Move ${other.name} up`} disabled={index === 0} onClick={() => move(index, -1)}>
-              ↑
-            </button>
-            <button
-              type="button"
-              className="icon-button"
-              aria-label={`Move ${other.name} down`}
-              disabled={index === others.length - 1}
-              onClick={() => move(index, 1)}
-            >
-              ↓
-            </button>
-            <button
-              type="button"
-              className="icon-button"
-              aria-label={`Take ${other.name} out`}
-              onClick={() => setOthers((current) => current.filter((entry) => entry.key !== other.key))}
-            >
-              ✕
-            </button>
           </li>
-        ))}
-      </ol>
-      <button type="button" className="btn btn-secondary btn-block" onClick={add} disabled={working}>
-        Add PDFs…
-      </button>
-      <button type="button" className="btn btn-primary btn-block" disabled={others.length === 0 || working || busy} onClick={merge}>
-        {working ? "Merging…" : others.length === 0 ? "Merge" : `Merge ${others.length + 1} files (${total} pages)`}
-      </button>
+          {others.map((other, index) => (
+            <li key={other.key} className="list-item">
+              <span className="list-row static">
+                <strong>{other.name}</strong>
+                <span>{other.pages ?? "?"} page{other.pages === 1 ? "" : "s"}</span>
+              </span>
+              <button type="button" className="icon-button" aria-label={`Move ${other.name} up`} disabled={index === 0} onClick={() => move(index, -1)}>
+                <Icon name="up" size={16} />
+              </button>
+              <button
+                type="button"
+                className="icon-button"
+                aria-label={`Move ${other.name} down`}
+                disabled={index === others.length - 1}
+                onClick={() => move(index, 1)}
+              >
+                <Icon name="down" size={16} />
+              </button>
+              <button
+                type="button"
+                className="icon-button"
+                aria-label={`Take ${other.name} out`}
+                onClick={() => setOthers((current) => current.filter((entry) => entry.key !== other.key))}
+              >
+                <Icon name="close" size={16} />
+              </button>
+            </li>
+          ))}
+        </ol>
+        <button type="button" className="btn btn-secondary btn-block btn-dashed" onClick={add} disabled={working}>
+          <Icon name="plus" size={16} />
+          Add PDFs…
+        </button>
+      </Section>
+      <div className="side-actions">
+        <button type="button" className="btn btn-primary" disabled={others.length === 0 || working || busy} onClick={merge}>
+          <Icon name="merge" size={16} />
+          {working ? "Merging…" : others.length === 0 ? "Merge" : `Merge ${others.length + 1} files (${total} pages)`}
+        </button>
+      </div>
     </>
   );
 }
@@ -325,44 +338,49 @@ export function SplitPanel({ engine, bytes, documentName, pageCount, onError, bu
 
   return (
     <>
-      <div className="options" role="group" aria-label="How to split">
-        <Choice label="Pick pages" detail="Save the pages you name as one new file" chosen={mode === "pick"} onChoose={() => setMode("pick")} />
-        <Choice
-          label="Every page"
-          detail={`${pageCount} files, one page each`}
-          chosen={mode === "every"}
-          onChoose={() => setMode("every")}
-          disabled={pageCount < 2}
-        />
-      </div>
-      {mode === "pick" && (
-        <label className="field-block">
-          <span className="control-label">Pages</span>
-          <input
-            className="field"
-            value={written}
-            onChange={(event) => setWritten(event.target.value)}
-            placeholder={pageCount > 2 ? `1-2, ${pageCount}` : "1"}
-            aria-invalid={written !== "" && "error" in picked}
-            inputMode="numeric"
+      <Section title="How to split">
+        <div className="options" role="group" aria-label="How to split">
+          <Choice label="Pick pages" detail="Save the pages you name as one new file" chosen={mode === "pick"} onChoose={() => setMode("pick")} />
+          <Choice
+            label="Every page"
+            detail={`${pageCount} files, one page each`}
+            chosen={mode === "every"}
+            onChoose={() => setMode("every")}
+            disabled={pageCount < 2}
           />
-          {written !== "" && "error" in picked && <span className="field-error">{picked.error}</span>}
-        </label>
-      )}
-      <button
-        type="button"
-        className="btn btn-primary btn-block"
-        disabled={working || busy || (mode === "pick" && "error" in picked)}
-        onClick={split}
-      >
-        {working
-          ? "Splitting…"
-          : mode === "every"
-            ? `Split into ${pageCount} files`
-            : "pages" in picked
-              ? `Save ${picked.pages.length} page${picked.pages.length === 1 ? "" : "s"} as a file`
-              : "Save as a file"}
-      </button>
+        </div>
+        {mode === "pick" && (
+          <label className="field-block">
+            <span className="control-label">Pages</span>
+            <input
+              className="field"
+              value={written}
+              onChange={(event) => setWritten(event.target.value)}
+              placeholder={pageCount > 2 ? `1-2, ${pageCount}` : "1"}
+              aria-invalid={written !== "" && "error" in picked}
+              inputMode="numeric"
+            />
+            {written !== "" && "error" in picked && <span className="field-error">{picked.error}</span>}
+          </label>
+        )}
+      </Section>
+      <div className="side-actions">
+        <button
+          type="button"
+          className="btn btn-primary"
+          disabled={working || busy || (mode === "pick" && "error" in picked)}
+          onClick={split}
+        >
+          <Icon name="split" size={16} />
+          {working
+            ? "Splitting…"
+            : mode === "every"
+              ? `Split into ${pageCount} files`
+              : "pages" in picked
+                ? `Save ${picked.pages.length} page${picked.pages.length === 1 ? "" : "s"} as a file`
+                : "Save as a file"}
+        </button>
+      </div>
     </>
   );
 }
@@ -425,6 +443,17 @@ const outputs: Record<
 };
 
 const formats = Object.keys(outputs) as ConvertFormat[];
+
+/** The picture each format goes by in the list. */
+const formatIcons: Record<ConvertFormat, IconName> = {
+  word: "word",
+  excel: "sheet",
+  powerpoint: "slides",
+  jpg: "image",
+  png: "image",
+  text: "text",
+  markdown: "hash",
+};
 
 export function ConvertPanel({ engine, documentId, bytes, documentName, pageIndex, pageCount, onError, busy, preset }: PanelProps) {
   const run = useRun(onError);
@@ -493,28 +522,42 @@ export function ConvertPanel({ engine, documentId, bytes, documentName, pageInde
 
   return (
     <>
-      <div className="options" role="group" aria-label="Convert to">
-        {formats.map((key) => (
-          <Choice key={key} label={outputs[key].label} detail={outputs[key].detail} chosen={format === key} onChoose={() => setFormat(key)} />
-        ))}
-      </div>
-      {output.kind === "picture" && pageCount > 1 && (
-        <div className="options" role="group" aria-label="Which pages">
-          <Choice label="Every page" detail={`${pageCount} pictures, into a folder you choose`} chosen={scope === "all"} onChoose={() => setScope("all")} />
-          <Choice label={`Page ${pageIndex + 1}`} detail="The page on screen" chosen={scope === "page"} onChoose={() => setScope("page")} />
+      <Section title="Convert to">
+        <div className="options" role="group" aria-label="Convert to">
+          {formats.map((key) => (
+            <Choice
+              key={key}
+              label={outputs[key].label}
+              detail={outputs[key].detail}
+              icon={<Icon name={formatIcons[key]} size={18} />}
+              chosen={format === key}
+              onChoose={() => setFormat(key)}
+            />
+          ))}
         </div>
+      </Section>
+      {output.kind === "picture" && pageCount > 1 && (
+        <Section title="Which pages">
+          <div className="options" role="group" aria-label="Which pages">
+            <Choice label="Every page" detail={`${pageCount} pictures, into a folder you choose`} chosen={scope === "all"} onChoose={() => setScope("all")} />
+            <Choice label={`Page ${pageIndex + 1}`} detail="The page on screen" chosen={scope === "page"} onChoose={() => setScope("page")} />
+          </div>
+        </Section>
       )}
-      <button type="button" className="btn btn-primary btn-block" disabled={working || busy} onClick={convert}>
-        {working
-          ? output.kind === "picture"
-            ? "Drawing the pages…"
-            : `Making the ${output.label} file…`
-          : pictures === "all" && pageCount > 1
-            ? `Save ${pageCount} pictures`
-            : pictures
-              ? "Save the picture"
-              : `Convert to ${output.label}`}
-      </button>
+      <div className="side-actions">
+        <button type="button" className="btn btn-primary" disabled={working || busy} onClick={convert}>
+          <Icon name="convert" size={16} />
+          {working
+            ? output.kind === "picture"
+              ? "Drawing the pages…"
+              : `Making the ${output.label} file…`
+            : pictures === "all" && pageCount > 1
+              ? `Save ${pageCount} pictures`
+              : pictures
+                ? "Save the picture"
+                : `Convert to ${output.label}`}
+        </button>
+      </div>
     </>
   );
 }
@@ -524,6 +567,10 @@ export function ConvertPanel({ engine, documentId, bytes, documentName, pageInde
 export function OcrPanel({ scannedPages, recognitionBlocked, onRecognize, busy }: PanelProps) {
   return (
     <>
+      <div className="stat">
+        <span className="stat-value">{scannedPages}</span>
+        <span className="stat-label">scanned page{scannedPages === 1 ? "" : "s"} to recognise</span>
+      </div>
       {scannedPages > 0 ? (
         <p className="side-note">
           {scannedPages} page{scannedPages === 1 ? " of this file is a picture" : "s of this file are pictures"} of text.
@@ -534,14 +581,17 @@ export function OcrPanel({ scannedPages, recognitionBlocked, onRecognize, busy }
         <p className="side-note">No page needs recognition: the words on every page can already be edited.</p>
       )}
       {recognitionBlocked && <p className="callout">{recognitionBlocked}</p>}
-      <button
-        type="button"
-        className="btn btn-primary btn-block"
-        disabled={busy || scannedPages === 0 || recognitionBlocked !== null}
-        onClick={() => void onRecognize()}
-      >
-        Recognise text ({scannedPages} scanned page{scannedPages === 1 ? "" : "s"})
-      </button>
+      <div className="side-actions">
+        <button
+          type="button"
+          className="btn btn-primary"
+          disabled={busy || scannedPages === 0 || recognitionBlocked !== null}
+          onClick={() => void onRecognize()}
+        >
+          <Icon name="scan" size={16} />
+          Recognise text ({scannedPages} scanned page{scannedPages === 1 ? "" : "s"})
+        </button>
+      </div>
     </>
   );
 }
@@ -619,22 +669,25 @@ export function FindPanel({ engine, documentId, pageCount, version, onGoToPage, 
       >
         <label className="field-block">
           <span className="control-label">Find</span>
-          <input
-            ref={input}
-            className="field"
-            type="search"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="Words on any page"
-            aria-describedby="find-summary"
-          />
+          <span className="field-icon">
+            <Icon name="search" size={16} />
+            <input
+              ref={input}
+              className="field"
+              type="search"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Words on any page"
+              aria-describedby="find-summary"
+            />
+          </span>
         </label>
         <label className="check">
           <input type="checkbox" checked={matchCase} onChange={(event) => setMatchCase(event.target.checked)} />
           <span>Match capitals</span>
         </label>
       </form>
-      <p className="side-note" id="find-summary" aria-live="polite">
+      <p className="side-note find-summary" id="find-summary" aria-live="polite">
         {results === null
           ? "Enter goes to the next match."
           : results.length === 0

@@ -178,24 +178,47 @@ export function DoneCard({ title, children, actions }: { title: string; children
   );
 }
 
-/** One of several choices, the way the design lists them: a row, lit when chosen. */
+/**
+ * A titled group of a panel page's controls.
+ *
+ * Every page is built of these, so each reads the same way: what the group is
+ * about, then its controls, with a rule between one group and the next.
+ */
+export function Section({ title, children, className }: { title?: ReactNode; children: ReactNode; className?: string }) {
+  return (
+    <section className={className ? `side-section ${className}` : "side-section"}>
+      {title && <h5 className="side-heading">{title}</h5>}
+      {children}
+    </section>
+  );
+}
+
+/**
+ * One of several choices: a row with a radio mark, lit when chosen. In a
+ * container marked `options-tiles` the same rows lay out as a grid of tiles.
+ */
 export function Choice({
   label,
   detail,
+  icon,
   chosen,
   onChoose,
   disabled = false,
 }: {
   label: string;
   detail?: string;
+  icon?: ReactNode;
   chosen: boolean;
   onChoose: () => void;
   disabled?: boolean;
 }) {
   return (
     <button type="button" className={chosen ? "option option-on" : "option"} aria-pressed={chosen} onClick={onChoose} disabled={disabled}>
-      <span className="option-label">{label}</span>
-      {detail && <span className="option-detail">{detail}</span>}
+      {icon && <span className="option-icon">{icon}</span>}
+      <span className="option-text">
+        <span className="option-label">{label}</span>
+        {detail && <span className="option-detail">{detail}</span>}
+      </span>
     </button>
   );
 }
