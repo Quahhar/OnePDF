@@ -12,6 +12,7 @@ import { PageView, type Placer } from "./PageView";
 import { download } from "./panelKit";
 import { emptyContent, isWorded, wordedFields, type PlacementContent } from "./placement";
 import { BackLink, FamilyPage, PanelPage, ToolsHome } from "./SidePanel";
+import { setTheme, ThemeToggle, useTheme } from "./theme";
 import { specOf, type Tool } from "./tools";
 
 export interface OpenDocument {
@@ -58,6 +59,7 @@ interface Props {
   onInitialTargetUsed: () => void;
   onClose: () => void;
   onSave: () => void;
+  onRename: (name: string) => void;
   onHistory: (direction: "undo" | "redo") => void;
   onRecognize: () => Promise<void>;
   onEdited: () => void;
@@ -70,17 +72,63 @@ interface Props {
   onOpenEntry: (entry: LibraryEntry) => void;
 }
 
-const DARK_READER = "onepdf.darkReader";
-
 /** What the command bar offers before anything is typed. */
 const SUGGESTED = ["tool:select", "tool:highlight", "tool:ink", "panel:compress", "panel:merge", "panel:sign", "panel:find"];
 
-function readDarkReader(): boolean {
-  try {
-    return localStorage.getItem(DARK_READER) === "1";
-  } catch {
-    return false;
+/**
+ * The file's name across the top. A click makes it a field to rename the file
+ * in, with the name before ".pdf" selected; Enter or clicking away keeps what
+ * was typed, Escape the name it had.
+ */
+function DocName({ name, onRename }: { name: string; onRename: (name: string) => void }) {
+  const [editing, setEditing] = useState(false);
+  const field = useRef<HTMLInputElement>(null);
+  const cancelled = useRef(false);
+
+  useEffect(() => {
+    const input = field.current;
+    if (!editing || !input) return;
+    cancelled.current = false;
+    input.focus();
+    input.setSelectionRange(0, input.value.replace(/\.pdf$/i, "").length);
+  }, [editing]);
+
+  if (!editing) {
+    return (
+      <button type="button" className="doc-name" title="Rename" onClick={() => setEditing(true)}>
+        {name}
+      </button>
+    );
   }
+
+  const finish = () => {
+    setEditing(false);
+    const typed = field.current?.value.trim() ?? "";
+    if (cancelled.current || typed === "") return;
+    onRename(/\.pdf$/i.test(typed) ? typed : `${typed}.pdf`);
+  };
+
+  return (
+    <input
+      ref={field}
+      className="doc-name doc-name-field"
+      aria-label="File name"
+      defaultValue={name}
+      spellCheck={false}
+      autoComplete="off"
+      onBlur={finish}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") {
+          event.preventDefault();
+          event.currentTarget.blur();
+        } else if (event.key === "Escape") {
+          event.preventDefault();
+          cancelled.current = true;
+          event.currentTarget.blur();
+        }
+      }}
+    />
+  );
 }
 
 /**
@@ -97,6 +145,7 @@ export function Workspace({
   onInitialTargetUsed,
   onClose,
   onSave,
+  onRename,
   onHistory,
   onRecognize,
   onEdited,
@@ -143,7 +192,7 @@ export function Workspace({
   const [applying, setApplying] = useState(false);
   const [found, setFound] = useState<{ pageIndex: number; bounds: TitanPdfCanvasBounds } | null>(null);
   const [palette, setPalette] = useState(false);
-  const [dark, setDark] = useState(readDarkReader);
+  const theme = useTheme();
   // On a narrow window the panel is a sheet that can be put away.
   const [panelShown, setPanelShown] = useState(true);
   const side = useRef<HTMLElement>(null);
@@ -205,17 +254,6 @@ export function Workspace({
     setLastColor(color);
   };
 
-  const toggleDark = () => {
-    setDark((now) => {
-      try {
-        localStorage.setItem(DARK_READER, now ? "0" : "1");
-      } catch {
-        // Remembered for this visit only.
-      }
-      return !now;
-    });
-  };
-
   const applyRedactions = async (rewrite: boolean) => {
     if (redactions.length === 0) return;
     setApplying(true);
@@ -239,12 +277,11 @@ export function Workspace({
         });
         output = rewritten.bytes;
       }
-      const { regionsApplied, pagesRedacted } = result.report;
+      const { regionsApplied } = result.report;
       setRedactions([]);
       await onReplaceBytes(
         output,
-        `Removed ${regionsApplied} region${regionsApplied === 1 ? "" : "s"} on ${pagesRedacted} page${pagesRedacted === 1 ? "" : "s"}` +
-          (rewrite ? ", and rewrote the file without them." : ". The removed content is still in the file's earlier revision."),
+        `Removed ${regionsApplied} region${regionsApplied === 1 ? "" : "s"}` + (rewrite ? "" : ". Still in the file's history"),
       );
     } catch (error) {
       onError(error instanceof EngineError ? error.message : `Not redacted: ${error instanceof Error ? error.message : String(error)}`);
@@ -320,12 +357,12 @@ export function Workspace({
       { id: "undo", title: "Undo", detail: `${modifierKey}+Z`, group: "Actions", keywords: [], run: () => onHistory("undo") },
       { id: "redo", title: "Redo", detail: `${modifierKey}+Shift+Z`, group: "Actions", keywords: [], run: () => onHistory("redo") },
       {
-        id: "dark",
-        title: dark ? "Light reader" : "Dark reader",
-        detail: "Pages in light text on dark",
+        id: "theme",
+        title: theme === "dark" ? "Light mode" : "Dark mode",
+        detail: "",
         group: "Actions",
-        keywords: ["night", "theme", "invert", "dark mode"],
-        run: toggleDark,
+        keywords: ["night", "theme", "invert", "dark reader"],
+        run: () => setTheme(theme === "dark" ? "light" : "dark"),
       },
       { id: "open", title: "Open another file…", detail: "From this computer", group: "Actions", keywords: ["file", "browse"], run: onOpenFile },
       { id: "close", title: "Close this file", detail: "Back to the file list", group: "Actions", keywords: ["home", "exit"], run: onClose },
@@ -341,9 +378,7 @@ export function Workspace({
         run: () => onOpenEntry(entry),
       }));
     return [...tools, ...actions, ...files];
-    // toggleDark only flips state; it needs no dependency of its own.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dark, doc.libraryId, downloadCopy, library, onClose, onHistory, onOpenEntry, onOpenFile, onSave, openTarget]);
+  }, [doc.libraryId, downloadCopy, library, onClose, onHistory, onOpenEntry, onOpenFile, onSave, openTarget, theme]);
 
   // Before anything is typed: the tools most reached for, then the actions.
   const suggested = useMemo(
@@ -401,8 +436,8 @@ export function Workspace({
         >
           <Icon name="panel" />
         </button>
-        <div className="doc-title" title={doc.name}>
-          <span className="doc-name">{doc.name}</span>
+        <div className="doc-title">
+          <DocName name={doc.name} onRename={onRename} />
           {doc.dirty && (
             <span className="dirty-dot" role="img" aria-label="Unsaved changes" title="Unsaved changes">
               •
@@ -440,16 +475,7 @@ export function Workspace({
             <Icon name="redo" />
           </button>
         </div>
-        <button
-          type="button"
-          className={dark ? "btn btn-icon btn-secondary btn-on dark-toggle" : "btn btn-icon btn-secondary dark-toggle"}
-          aria-label="Dark reader"
-          aria-pressed={dark}
-          title="Dark reader"
-          onClick={toggleDark}
-        >
-          <Icon name="moon" />
-        </button>
+        <ThemeToggle />
         <button type="button" className="btn btn-primary" onClick={onSave} disabled={busy !== null}>
           Save
         </button>
@@ -496,7 +522,7 @@ export function Workspace({
         {page.kind === "text" && textSlot === null && <BackLink onClick={toTools} />}
       </aside>
 
-      <main className={dark ? "canvas canvas-dark" : "canvas"} data-scroller="">
+      <main className="canvas" data-scroller="">
         <PageView
           key={doc.id}
           engine={engine}

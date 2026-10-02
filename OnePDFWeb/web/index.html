@@ -10,6 +10,18 @@
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/site.webmanifest" />
     <!--site-head-->
+    <script>
+      // Light or dark before anything is drawn: the choice made here before,
+      // else the system's. src/app/theme.tsx keeps it after.
+      (function () {
+        var chosen = null;
+        try {
+          chosen = localStorage.getItem("onepdf.theme");
+        } catch (error) {}
+        var dark = chosen === "dark" || (chosen !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
+        document.documentElement.dataset.theme = dark ? "dark" : "light";
+      })();
+    </script>
   </head>
   <body>
     <div id="root"><!--site-body--></div>

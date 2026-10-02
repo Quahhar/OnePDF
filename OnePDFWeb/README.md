@@ -284,6 +284,12 @@ the left panel, the way a page builder's side panel works.
   radio mark, or a tile in an `options-tiles` group (page-number positions
   are drawn as little pages). The button a page exists for sits in a bar at
   the panel's foot (`.side-actions`), and a page opens scrolled to its top.
+  **Words are kept to labels** (2026-10-01, at the user's request): no
+  sentence under a page's title, a `Choice` shows its label and keeps its
+  `detail` as a tooltip, and a note stays only where it prevents a mistake
+  (redaction cannot be undone; a lost password cannot be recovered), in one
+  line. The site's tool pages show a one-sentence lead and the steps' titles;
+  the steps' paragraphs stay in the page data for its structured data.
 - **Convert** makes Word, Excel, PowerPoint, text and Markdown from the open
   document (`exportPdfDocument`, unsaved edits and recognised scans
   included), and JPG or PNG pictures of the pages. Word, Excel and PowerPoint

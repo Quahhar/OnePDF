@@ -4,11 +4,12 @@ import { SiteFooter } from "../site/SiteChrome";
 import { categories, pathOf, toolBySlug, toolsIn } from "../site/pages";
 import { Icon, type IconName } from "./icons";
 import { matchesFilter, type LibraryEntry, type LibraryFilter } from "./library";
+import { ThemeToggle } from "./theme";
 
 export const filters: { filter: LibraryFilter; label: string; icon: IconName; empty: string }[] = [
-  { filter: "recent", label: "Recent", icon: "clock", empty: "Nothing opened yet. Open a PDF, or drop one anywhere on this window." },
-  { filter: "starred", label: "Starred", icon: "star", empty: "Star a file to keep it here. Starred files are never cleared to make room." },
-  { filter: "scanned", label: "Scans", icon: "scan", empty: "No scanned files yet. A scan's words can be recognised and then edited." },
+  { filter: "recent", label: "Recent", icon: "clock", empty: "Nothing opened yet. Drop a PDF anywhere." },
+  { filter: "starred", label: "Starred", icon: "star", empty: "No starred files." },
+  { filter: "scanned", label: "Scans", icon: "scan", empty: "No scans yet." },
   { filter: "signed", label: "Signed", icon: "pen", empty: "No signed files yet." },
 ];
 
@@ -92,9 +93,12 @@ export function LibraryNav({ entries, filter, onFilter, current, onOpen, busy }:
       <a className="skip-link" href="#main">
         Skip to content
       </a>
-      <a className="brand" href="/">
-        OnePDF
-      </a>
+      <div className="nav-top">
+        <a className="brand" href="/">
+          OnePDF
+        </a>
+        <ThemeToggle />
+      </div>
       <div className="nav-scroll">
         {filters.slice(0, afterStarred).map(filterItem)}
         {editPdf && (
@@ -133,7 +137,7 @@ export function LibraryNav({ entries, filter, onFilter, current, onOpen, busy }:
         </details>
         {filters.slice(afterStarred).map(filterItem)}
       </div>
-      <p className="nav-note">Files are opened and kept in this browser. Nothing is uploaded.</p>
+      <p className="nav-note">Nothing is uploaded.</p>
       <button type="button" className="btn btn-primary btn-block" onClick={onOpen} disabled={busy}>
         <Icon name="upload" size={16} />
         Open file

@@ -91,13 +91,7 @@ export function CompressPanel({ engine, bytes, password, version, documentName, 
           </>
         }
       >
-        {saved}% smaller. The open file is now the smaller one. Save to keep it.
-        {(report.imagesDownsampled > 0 || report.fontsSubset > 0) && (
-          <span className="done-detail">
-            {report.imagesDownsampled > 0 && `${report.imagesDownsampled} picture${report.imagesDownsampled === 1 ? "" : "s"} scaled down. `}
-            {report.fontsSubset > 0 && `${report.fontsSubset} font${report.fontsSubset === 1 ? "" : "s"} trimmed to the letters used.`}
-          </span>
-        )}
+        {saved}% smaller. Save to keep it.
       </DoneCard>
     ) : (
       <DoneCard
@@ -107,9 +101,7 @@ export function CompressPanel({ engine, bytes, password, version, documentName, 
             Try another level
           </button>
         }
-      >
-        Rewriting it at this level would not make it any smaller, so it was left as it is.
-      </DoneCard>
+      />
     );
   }
 
@@ -117,7 +109,7 @@ export function CompressPanel({ engine, bytes, password, version, documentName, 
     <>
       <div className="stat">
         <span className="stat-value">{size === null ? "…" : sizeOf(size)}</span>
-        <span className="stat-label">{size === null ? "Measuring…" : "This file now"}</span>
+        <span className="stat-label">Current size</span>
       </div>
       <Section title="How small">
         <div className="options" role="group" aria-label="How small">
@@ -125,7 +117,6 @@ export function CompressPanel({ engine, bytes, password, version, documentName, 
             <Choice key={key} label={levels[key].label} detail={levels[key].detail} chosen={level === key} onChoose={() => setLevel(key)} />
           ))}
         </div>
-        <p className="side-note">Compressing rewrites the whole file, so undo starts again after it.</p>
       </Section>
       <div className="side-actions">
         <button type="button" className="btn btn-primary" disabled={working || busy} onClick={compress}>
@@ -220,7 +211,7 @@ export function MergePanel({ engine, bytes, password, documentName, pageCount, o
           </button>
         }
       >
-        They are one file now, open here as {documentName}. Save to keep it.
+        Save to keep it.
       </DoneCard>
     );
   }
@@ -229,7 +220,6 @@ export function MergePanel({ engine, bytes, password, documentName, pageCount, o
   return (
     <>
       <Section title="Files, in order">
-        <p className="side-note">The files you add go after this one, in the order listed.</p>
         <ol className="list merge-list">
           <li className="list-item merge-first">
             <span className="list-row static">
@@ -331,7 +321,7 @@ export function SplitPanel({ engine, bytes, documentName, pageCount, onError, bu
           </button>
         }
       >
-        {done} This file is unchanged.
+        {done}
       </DoneCard>
     );
   }
@@ -514,7 +504,7 @@ export function ConvertPanel({ engine, documentId, bytes, documentName, pageInde
           </button>
         }
       >
-        {done.said} This file is unchanged.
+        {done.said}
         {done.notes.length > 0 && <span className="done-detail">{done.notes.join(" ")}</span>}
       </DoneCard>
     );
@@ -569,17 +559,8 @@ export function OcrPanel({ scannedPages, recognitionBlocked, onRecognize, busy }
     <>
       <div className="stat">
         <span className="stat-value">{scannedPages}</span>
-        <span className="stat-label">scanned page{scannedPages === 1 ? "" : "s"} to recognise</span>
+        <span className="stat-label">scanned page{scannedPages === 1 ? "" : "s"}</span>
       </div>
-      {scannedPages > 0 ? (
-        <p className="side-note">
-          {scannedPages} page{scannedPages === 1 ? " of this file is a picture" : "s of this file are pictures"} of text.
-          Recognising finds the words on {scannedPages === 1 ? "it" : "them"}, so they can be edited, searched and copied
-          like any other. It runs on this computer, and nothing is uploaded.
-        </p>
-      ) : (
-        <p className="side-note">No page needs recognition: the words on every page can already be edited.</p>
-      )}
       {recognitionBlocked && <p className="callout">{recognitionBlocked}</p>}
       <div className="side-actions">
         <button
@@ -589,7 +570,7 @@ export function OcrPanel({ scannedPages, recognitionBlocked, onRecognize, busy }
           onClick={() => void onRecognize()}
         >
           <Icon name="scan" size={16} />
-          Recognise text ({scannedPages} scanned page{scannedPages === 1 ? "" : "s"})
+          Recognise text
         </button>
       </div>
     </>
@@ -689,9 +670,9 @@ export function FindPanel({ engine, documentId, pageCount, version, onGoToPage, 
       </form>
       <p className="side-note find-summary" id="find-summary" aria-live="polite">
         {results === null
-          ? "Enter goes to the next match."
+          ? ""
           : results.length === 0
-            ? "Not found. Scanned pages have to be recognised (OCR) before their words can be found."
+            ? "No matches."
             : `${results.length === FIND_LIMIT ? `The first ${FIND_LIMIT}` : results.length} match${results.length === 1 ? "" : "es"}${
                 chosen === null ? "" : ` · showing ${chosen + 1}`
               }`}

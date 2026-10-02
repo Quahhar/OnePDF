@@ -161,26 +161,25 @@
   list-style: none;
 }
 
+/* A step is its number and its name, side by side. */
 .step {
-  padding: 22px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 18px 20px;
   border-radius: 20px;
   background: var(--color-neutral-100);
   box-shadow: var(--shadow-sm);
 }
 
 .step h3 {
-  margin: 10px 0 6px;
-  font-size: 19px;
-}
-
-.step p {
   margin: 0;
-  color: var(--color-neutral-800);
-  line-height: 1.5;
+  font-size: 19px;
 }
 
 .step-number {
   display: inline-grid;
+  flex: none;
   place-items: center;
   width: 32px;
   height: 32px;

@@ -83,7 +83,7 @@ export function WatermarkPanel({ engine, documentId, pageCount, onEdited, onErro
           </button>
         }
       >
-        {done} Undo takes it off. Save to keep it.
+        Save to keep it.
       </DoneCard>
     );
   }
@@ -245,15 +245,15 @@ export function PageNumbersPanel({ engine, documentId, pageCount, onEdited, onEr
           </button>
         }
       >
-        {done} Undo takes it off. Save to keep it.
+        Save to keep it.
       </DoneCard>
     );
   }
 
   return (
     <>
-      <Section title="Page numbers">
-        <span className="control-label">Where</span>
+      <Section>
+        <span className="control-label">Position</span>
         <div className="options options-tiles options-3" role="group" aria-label="Where">
           {positions.map((entry) => (
             <Choice
@@ -265,7 +265,7 @@ export function PageNumbersPanel({ engine, documentId, pageCount, onEdited, onEr
             />
           ))}
         </div>
-        <span className="control-label">How they read</span>
+        <span className="control-label">Style</span>
         <div className="options options-tiles options-3" role="group" aria-label="How they read">
           {(Object.keys(styles) as Style[]).map((key) => (
             <Choice key={key} label={styles[key].label} chosen={style === key} onChoose={() => setStyle(key)} />
@@ -283,14 +283,19 @@ export function PageNumbersPanel({ engine, documentId, pageCount, onEdited, onEr
       </Section>
 
       <Section title="Header and footer">
-        <p className="side-note">Centred on every page. {"{page}"} and {"{pages}"} become the page number and the count.</p>
         <label className="field-block">
           <span className="control-label">Header</span>
           <input className="field" value={header} placeholder="Company name" onChange={(event) => setHeader(event.target.value)} />
         </label>
         <label className="field-block">
           <span className="control-label">Footer</span>
-          <input className="field" value={footer} placeholder="Page {page} of {pages}" onChange={(event) => setFooter(event.target.value)} />
+          <input
+            className="field"
+            value={footer}
+            placeholder="Page {page} of {pages}"
+            title="{page} and {pages} become the page number and the count"
+            onChange={(event) => setFooter(event.target.value)}
+          />
         </label>
         <button type="button" className="btn btn-secondary btn-block" disabled={header.trim() === "" && footer.trim() === ""} onClick={addText}>
           Add the header and footer

@@ -57,13 +57,11 @@ export function Landing({ page, onChoose, entries, onOpen, busy }: Props) {
               <Icon name="upload" size={20} />
               {page.cta}
             </button>
-            <p className="dropzone-note">
-              or drop {input.multiple ? `your ${input.noun}` : `a ${input.noun}`} anywhere on this page
-            </p>
+            <p className="dropzone-note">or drop {input.multiple ? "them" : "it"} anywhere</p>
           </div>
           <p className="landing-private">
             <Icon name="shield" size={16} />
-            Private by design: your file is opened on your device and never uploaded.
+            Never uploaded
           </p>
         </section>
 
@@ -78,7 +76,6 @@ export function Landing({ page, onChoose, entries, onOpen, busy }: Props) {
                   {index + 1}
                 </span>
                 <h3>{step.title}</h3>
-                <p>{step.body}</p>
               </li>
             ))}
           </ol>

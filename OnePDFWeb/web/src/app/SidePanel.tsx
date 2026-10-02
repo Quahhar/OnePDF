@@ -16,7 +16,6 @@ import {
   catalog,
   familyLabel,
   familyTools,
-  panelDescription,
   panelLabel,
   searchCatalog,
   sections,
@@ -28,7 +27,6 @@ import {
   type Target,
 } from "./catalog";
 import { Icon } from "./icons";
-import { modifierKey } from "./keys";
 import { palette, colorShelf } from "./palette";
 import { PanelBody } from "./Panels";
 import type { PanelProps } from "./panelKit";
@@ -80,16 +78,12 @@ export function ToolsHome({ scannedPages, recognitionBlocked, busy, onRecognize,
     <div className="side-page">
       <header className="side-head">
         <h4 className="side-title">Tools</h4>
-        <p className="side-lede">Pick a tool. The page stays as it is until you do: Edit text is the one that changes its words.</p>
       </header>
       {scannedPages > 0 && (
         <div className="callout callout-accent">
           <strong>
             {scannedPages} scanned page{scannedPages === 1 ? "" : "s"}
           </strong>
-          <span>
-            {scannedPages === 1 ? "It is a picture" : "They are pictures"} of text. Recognise the words to edit them.
-          </span>
           <button
             type="button"
             className="btn btn-primary btn-block"
@@ -97,7 +91,7 @@ export function ToolsHome({ scannedPages, recognitionBlocked, busy, onRecognize,
             disabled={busy || recognitionBlocked !== null}
             title={recognitionBlocked ?? undefined}
           >
-            Recognise text ({scannedPages} scanned page{scannedPages === 1 ? "" : "s"})
+            Recognise text
           </button>
           {recognitionBlocked && <span className="field-error">{recognitionBlocked}</span>}
         </div>
@@ -149,9 +143,6 @@ export function ToolsHome({ scannedPages, recognitionBlocked, busy, onRecognize,
           );
         })
       )}
-      <p className="side-note side-foot">
-        <kbd className="tag">{modifierKey} K</kbd> finds any tool by name.
-      </p>
     </div>
   );
 }
@@ -168,60 +159,20 @@ function toolHint(tool: Tool): ReactNode {
   const spec = specOf(tool);
   switch (spec.gesture) {
     case "select":
-      return (
-        <>
-          <strong>Click</strong> a paragraph to edit it, and its formatting opens here. <strong>Drag</strong> one to move it:
-          it lines up with the paragraphs around it as it passes them. The circles on its box lengthen it; the diamond
-          moves it. On a touchscreen, <strong>press and hold</strong> first.
-        </>
-      );
+      return "Click a paragraph to edit it. Drag it to move it.";
     case "markup":
-      return (
-        <>
-          <strong>Drag across words</strong> to mark them. The mark follows the lines of text, not the paragraph.
-        </>
-      );
+      return "Drag across words.";
     case "segment":
-      return (
-        <>
-          <strong>Drag</strong> from where the {spec.label.toLowerCase()} starts to where it ends.
-        </>
-      );
+      return "Drag from start to end.";
     case "tap":
-      return (
-        <>
-          <strong>Click</strong> where the {spec.label.toLowerCase()} goes.
-        </>
-      );
+      return "Click where it goes.";
     case "freehand":
-      return tool === "polygon" ? (
-        <>
-          <strong>Drag</strong> round the shape; letting go closes it.
-        </>
-      ) : (
-        <>
-          <strong>Draw</strong> with the pointer held down.
-        </>
-      );
+      return tool === "polygon" ? "Drag round the shape." : "Draw with the pointer held down.";
     case "rectangle":
-      if (tool === "redact") {
-        return (
-          <>
-            <strong>Drag a box</strong> over what has to go. Nothing is removed until the marks are applied below.
-          </>
-        );
-      }
+      if (tool === "redact") return "Drag a box over what has to go.";
       // The engine sizes new text from the box's height, so that is worth
       // saying for the one tool whose box does not end up drawn.
-      return tool === "text" ? (
-        <>
-          <strong>Drag a box</strong> where the words go. How tall it is sets how big they are.
-        </>
-      ) : (
-        <>
-          <strong>Drag a box</strong> on the page where it goes.
-        </>
-      );
+      return tool === "text" ? "Drag a box. Its height sets the size." : "Drag a box where it goes.";
   }
 }
 
@@ -263,7 +214,6 @@ export function FamilyPage(props: FamilyProps) {
       <BackLink onClick={onBack} />
       <header className="side-head">
         <h4 className="side-title">{familyLabel(group)}</h4>
-        <p className="side-lede">{toolDescription(tool)}</p>
       </header>
 
       <div className="tool-grid tool-grid-pick" role="group" aria-label={`${familyLabel(group)} tools`}>
@@ -375,9 +325,7 @@ function Content({ tool, content, onContent, waiting, onPlace, onCancelWaiting }
               Clear
             </button>
           </div>
-        ) : (
-          <p className="side-note">Choose one now, or drag a box first and choose it then.</p>
-        )}
+        ) : null}
         <button
           type="button"
           className="btn btn-secondary btn-block"
@@ -447,7 +395,6 @@ function Content({ tool, content, onContent, waiting, onPlace, onCancelWaiting }
       )}
       {isWaiting && (
         <div className="waiting-actions">
-          <p className="side-note">{about.waiting}</p>
           <button type="button" className="btn btn-primary" disabled={value.trim() === ""} onClick={onPlace}>
             Place it
           </button>
@@ -461,14 +408,14 @@ function Content({ tool, content, onContent, waiting, onPlace, onCancelWaiting }
 }
 
 /** Regions marked for removal, and the one button that removes them. */
-function Redactions({ redactions, onRemoveRedaction, onApplyRedactions, applying, onOpen }: FamilyProps) {
+function Redactions({ redactions, onRemoveRedaction, onApplyRedactions, applying }: FamilyProps) {
   const rewrite = useRef<HTMLInputElement>(null);
   const pages = [...new Set(redactions.map((region) => region.pageIndex + 1))].sort((a, b) => a - b);
   return (
     <section className="side-section">
       <h5 className="side-heading">Marked for removal</h5>
       {redactions.length === 0 ? (
-        <p className="side-note">Nothing yet. Marks show black on the page; nothing is removed until you apply them.</p>
+        <p className="side-note">Nothing marked yet.</p>
       ) : (
         <>
           <ul className="list">
@@ -488,7 +435,7 @@ function Redactions({ redactions, onRemoveRedaction, onApplyRedactions, applying
           </ul>
           <label className="check">
             <input ref={rewrite} type="checkbox" defaultChecked />
-            <span>Also rewrite the file, so what is removed is gone from its saved history too</span>
+            <span>Also remove it from the file's history</span>
           </label>
           <button
             type="button"
@@ -500,16 +447,9 @@ function Redactions({ redactions, onRemoveRedaction, onApplyRedactions, applying
               ? "Removing…"
               : `Apply ${redactions.length} redaction${redactions.length === 1 ? "" : "s"} (page${pages.length === 1 ? "" : "s"} ${pages.join(", ")})`}
           </button>
-          <p className="side-note">
-            A mark must cover whole words or pictures: the engine refuses rather than guess at half of one. It cannot be
-            undone.
-          </p>
+          <p className="side-note">This can't be undone.</p>
         </>
       )}
-      <button type="button" className="link" onClick={() => onOpen({ kind: "panel", name: "protect" })}>
-        <Icon name="lock" size={14} />
-        Lock the file with a password instead
-      </button>
     </section>
   );
 }
@@ -523,7 +463,6 @@ export function PanelPage({ name, onBack, ...props }: PanelProps & { name: Panel
       <BackLink onClick={onBack} />
       <header className="side-head">
         <h4 className="side-title">{panelLabel(name)}</h4>
-        <p className="side-lede">{panelDescription(name)}</p>
       </header>
       <PanelBody name={name} {...props} />
     </div>

@@ -25,6 +25,7 @@ import {
   type LibraryFilter,
 } from "./library";
 import { getEngine, getRecognizer, loadModelsManifest, modelsManifestUrl, ocrBackend, RECOGNITION_DPI } from "./services";
+import { setTheme, useTheme } from "./theme";
 import type { OpenDocument } from "./Workspace";
 
 /**
@@ -131,6 +132,7 @@ export function App({ page }: AppProps) {
   const [filter, setFilter] = useState<LibraryFilter>("recent");
   const [palette, setPalette] = useState(false);
   const [initialTarget, setInitialTarget] = useState<Target | null>(null);
+  const theme = useTheme();
   const fileInput = useRef<HTMLInputElement>(null);
   const saveHandle = useRef<FileSystemFileHandle | null>(null);
   // The open document as the latest render saw it, for handlers that outlive a render.
@@ -233,6 +235,9 @@ export function App({ page }: AppProps) {
       const libraryId = await remember(name, bytes, { pages: facts.pages, scanned: facts.scanned, signed }, reuse);
       if (!libraryId) return;
       setDoc((open) => (open && open.id === id ? { ...open, libraryId } : open));
+      // Renamed before it had a place in the library: listed as it is called now.
+      const now = current.current;
+      if (now?.id === id && now.name !== name) await updateEntry(libraryId, { name: now.name });
       try {
         const first = await engine.pdfCanvasPage(id, 0);
         const bitmap = await engine.renderPage(id, 0, THUMBNAIL_WIDTH / Math.max(1, first.width));
@@ -655,6 +660,24 @@ export function App({ page }: AppProps) {
     }
   }, [engine, notify, onError, refresh, reloadLibrary, writeRecognisedText]);
 
+  /**
+   * A new name for the open file: what it is saved and downloaded as, and
+   * what the library lists it as. The next save asks where again, so the file
+   * is written under the new name rather than over the one it had.
+   */
+  const rename = useCallback(
+    (name: string) => {
+      const open = current.current;
+      if (!open || name === open.name) return;
+      // Ctrl+S in the name field renames and saves before the next render.
+      current.current = { ...open, name };
+      setDoc((now) => (now && now.id === open.id ? { ...now, name } : now));
+      saveHandle.current = null;
+      if (open.libraryId) void updateEntry(open.libraryId, { name }).then(reloadLibrary);
+    },
+    [reloadLibrary],
+  );
+
   const close = useCallback(
     () =>
       unlessUnsaved("Close", () => {
@@ -709,7 +732,7 @@ export function App({ page }: AppProps) {
       const where = ready.backend === "webgpu" ? "on the GPU" : "on the CPU";
       notify(
         outcome
-          ? `Recognised ${outcome.wordsAdded} words on ${outcome.pagesApplied} page${outcome.pagesApplied === 1 ? "" : "s"} (${where}). Click any of them to edit; saving makes them searchable text in the file.`
+          ? `Recognised ${outcome.wordsAdded} words (${where}).`
           : "No page needs recognition.",
         "done",
       );
@@ -739,8 +762,16 @@ export function App({ page }: AppProps) {
       run: () => chooseFile(entry.target),
     }));
     const open = { id: "open", title: "Open a file…", detail: "A PDF, a picture or a text file", group: "Actions", keywords: ["browse", "upload"], run: () => chooseFile() };
-    return [...files, ...tools, open];
-  }, [chooseFile, library, openEntry]);
+    const themeItem = {
+      id: "theme",
+      title: theme === "dark" ? "Light mode" : "Dark mode",
+      detail: "",
+      group: "Actions",
+      keywords: ["night", "theme", "invert", "dark reader"],
+      run: () => setTheme(theme === "dark" ? "light" : "dark"),
+    };
+    return [...files, ...tools, open, themeItem];
+  }, [chooseFile, library, openEntry, theme]);
 
   const status = busy !== null ? { text: busy, tone: "busy" as const } : notice;
 
@@ -775,6 +806,7 @@ export function App({ page }: AppProps) {
           onInitialTargetUsed={() => setInitialTarget(null)}
           onClose={close}
           onSave={() => void save()}
+          onRename={rename}
           onHistory={(direction) => void history(direction)}
           onRecognize={recognize}
           onEdited={onEdited}

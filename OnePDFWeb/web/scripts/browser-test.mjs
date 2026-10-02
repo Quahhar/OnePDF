@@ -230,7 +230,6 @@ console: ${problems.join(" | ")}`, { cause: error });
     input.dispatchEvent(new Event("change", { bubbles: true }));
   });
   await page.keyboard.press("Control+a");
-  await page.getByRole("button", { name: "More text options" }).click();
   const tracking = page.locator(".format-row", { hasText: "Letter spacing" });
   await tracking.getByTitle("More letter spacing").click();
   await editor.press("Control+Enter");

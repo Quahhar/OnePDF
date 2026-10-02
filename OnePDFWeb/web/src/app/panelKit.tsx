@@ -196,6 +196,7 @@ export function Section({ title, children, className }: { title?: ReactNode; chi
 /**
  * One of several choices: a row with a radio mark, lit when chosen. In a
  * container marked `options-tiles` the same rows lay out as a grid of tiles.
+ * The label is all it shows; `detail` is there on hover.
  */
 export function Choice({
   label,
@@ -213,11 +214,17 @@ export function Choice({
   disabled?: boolean;
 }) {
   return (
-    <button type="button" className={chosen ? "option option-on" : "option"} aria-pressed={chosen} onClick={onChoose} disabled={disabled}>
+    <button
+      type="button"
+      className={chosen ? "option option-on" : "option"}
+      title={detail}
+      aria-pressed={chosen}
+      onClick={onChoose}
+      disabled={disabled}
+    >
       {icon && <span className="option-icon">{icon}</span>}
       <span className="option-text">
         <span className="option-label">{label}</span>
-        {detail && <span className="option-detail">{detail}</span>}
       </span>
     </button>
   );

@@ -13,7 +13,9 @@
 // 5. Split refuses a page that is not there, and saves the pages it is given;
 // 6. Merge adds another PDF's pages;
 // 7. closing unsaved work asks first;
-// 8. a PDF dropped anywhere opens, and a dropped picture becomes a PDF.
+// 8. a PDF dropped anywhere opens, and a dropped picture becomes a PDF;
+//    the name across the top renames the file, and dark mode darkens the
+//    whole site, pages included, and is remembered.
 //
 // `--keep <dir>` writes screenshots there.
 
@@ -239,6 +241,45 @@ try {
   check((await page.locator(".doc-name").textContent()) === "dropped.pdf", "dropping it opens it");
   check((await page.locator(".drop-overlay").count()) === 0, "and the overlay goes");
 
+  // 8a. The name across the top renames the file: what it saves as, and what the library calls it.
+  console.log("rename");
+  await page.locator("button.doc-name").click();
+  const nameField = page.getByLabel("File name", { exact: true });
+  check((await nameField.evaluate((input) => input.value.slice(input.selectionStart, input.selectionEnd))) === "dropped", "clicking the name selects it without its .pdf");
+  await page.keyboard.type("Okoh CV");
+  await page.keyboard.press("Escape");
+  check((await page.locator("button.doc-name").textContent()) === "dropped.pdf", "Escape keeps the name it had");
+  await page.locator("button.doc-name").click();
+  await page.keyboard.type("Okoh CV");
+  await page.keyboard.press("Enter");
+  check((await page.locator("button.doc-name").textContent()) === "Okoh CV.pdf", "Enter renames it, keeping .pdf");
+  check((await page.title()).startsWith("Okoh CV.pdf"), "and the window says so");
+  await page.keyboard.press("Control+s");
+  await page.waitForFunction(() => window.__written.some((file) => file.name === "Okoh CV.pdf"), null, { timeout: 30000 });
+  check(true, "saving writes it under the new name");
+  await shot("f07a-renamed");
+
+  // 8b. Dark mode is the whole site's, pages included, and it is remembered.
+  console.log("dark mode");
+  const theme = () => page.evaluate(() => document.documentElement.dataset.theme);
+  const backgrounds = () =>
+    page.evaluate(() =>
+      [".topbar", ".side", ".canvas"].map((selector) => {
+        const [r, g, b] = getComputedStyle(document.querySelector(selector)).backgroundColor.match(/\d+/g).map(Number);
+        return (r + g + b) / 3;
+      }),
+    );
+  check((await theme()) === "light", "the site starts light where the system is light");
+  await page.locator(".topbar .theme-toggle").click();
+  check((await theme()) === "dark", "the moon turns it dark");
+  const dark = await backgrounds();
+  check(dark.every((level) => level < 60), `the bar, the panel and the canvas all go dark (${dark.map(Math.round).join(", ")})`);
+  check(
+    (await page.locator(".page-canvas").evaluate((canvas) => getComputedStyle(canvas).filter)).includes("invert"),
+    "and the pages with them",
+  );
+  await shot("f07b-dark");
+
   // 9. A picture dropped becomes a PDF.
   const png = await page.evaluate(async () => {
     const canvas = new OffscreenCanvas(1200, 800);
@@ -273,6 +314,20 @@ try {
   await shot("f09-home");
   const cards = await page.locator(".file-card").count();
   check(cards >= 2, `the library lists what was opened (${cards} files)`);
+  check((await page.locator(".file-name", { hasText: "Okoh CV" }).count()) === 1, "under the name it was given");
+
+  // Dark mode reaches the home screen, outlives a reload, and turns off from there.
+  const navLevel = () =>
+    page.evaluate(() => {
+      const [r, g, b] = getComputedStyle(document.querySelector(".home-nav")).backgroundColor.match(/\d+/g).map(Number);
+      return (r + g + b) / 3;
+    });
+  check((await navLevel()) < 60, "the home screen is dark too");
+  await page.reload();
+  await page.waitForSelector(".home");
+  check((await theme()) === "dark" && (await page.locator(".home-nav .theme-toggle").getAttribute("aria-pressed")) === "true", "and stays dark after a reload");
+  await page.locator(".home-nav .theme-toggle").click();
+  check((await theme()) === "light" && (await navLevel()) > 200, "the sun turns it light again");
 } finally {
   await browser.close();
   await server.close();

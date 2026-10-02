@@ -52,10 +52,9 @@ export function Home({ entries, filter, onFilter, onOpen, onOpenEntry, onStar, o
           </h1>
           <button type="button" className="command-pill" onClick={onPalette} aria-label="Search files or type a tool">
             <Icon name="search" size={20} />
-            <span className="command-pill-text">Search files or type a tool: “merge”, “sign”, “compress”…</span>
+            <span className="command-pill-text">Search files or tools</span>
             <kbd className="tag">{modifierKey} K</kbd>
           </button>
-          <p className="hero-note">or drop a PDF, a picture or a text file anywhere on this window</p>
         </section>
 
         <section className="recent" aria-label={current.label}>

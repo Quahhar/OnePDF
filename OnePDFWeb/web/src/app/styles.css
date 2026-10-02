@@ -57,38 +57,41 @@
   background: var(--color-bg);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    color-scheme: dark;
-    --color-neutral-100: #2b2722;
-    --color-neutral-200: #23201b;
-    --color-neutral-300: #3a342d;
-    --color-neutral-400: #4b443b;
-    --color-neutral-500: #6d6558;
-    --color-neutral-600: #918777;
-    --color-neutral-700: #b4ab9b;
-    --color-neutral-800: #d7cfc0;
-    --color-neutral-900: #f3eee5;
-    --color-bg: #1b1915;
-    --color-surface: #211e1a;
-    --color-text: #f1ebe1;
-    --color-accent: #e38c63;
-    --color-accent-100: #33241b;
-    --color-accent-200: #4a2f21;
-    --color-accent-300: #6f422b;
-    --color-accent-700: #f0b091;
-    --color-accent-800: #f6c9b0;
-    --color-on-accent: #1b1915;
-    --color-accent-2-200: #29361f;
-    --color-accent-2-800: #c5d9b6;
-    --color-accent-2-900: #e1eed7;
-    --color-danger: #ffa197;
-    --color-danger-100: #3c1f1b;
-    --scrim: rgb(0 0 0 / 55%);
-    --shadow-sm: 0 1px 2px rgb(0 0 0 / 30%);
-    --shadow-md: 0 6px 18px rgb(0 0 0 / 35%), 0 2px 4px rgb(0 0 0 / 25%);
-    --shadow-lg: 0 24px 60px rgb(0 0 0 / 50%), 0 6px 16px rgb(0 0 0 / 30%);
-  }
+/*
+ * Dark, for the whole site: set on <html> from the system's setting or the
+ * moon button (src/app/theme.tsx), not from the media query alone, so it can
+ * be chosen either way whatever the system says.
+ */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --color-neutral-100: #2b2722;
+  --color-neutral-200: #23201b;
+  --color-neutral-300: #3a342d;
+  --color-neutral-400: #4b443b;
+  --color-neutral-500: #6d6558;
+  --color-neutral-600: #918777;
+  --color-neutral-700: #b4ab9b;
+  --color-neutral-800: #d7cfc0;
+  --color-neutral-900: #f3eee5;
+  --color-bg: #1b1915;
+  --color-surface: #211e1a;
+  --color-text: #f1ebe1;
+  --color-accent: #e38c63;
+  --color-accent-100: #33241b;
+  --color-accent-200: #4a2f21;
+  --color-accent-300: #6f422b;
+  --color-accent-700: #f0b091;
+  --color-accent-800: #f6c9b0;
+  --color-on-accent: #1b1915;
+  --color-accent-2-200: #29361f;
+  --color-accent-2-800: #c5d9b6;
+  --color-accent-2-900: #e1eed7;
+  --color-danger: #ffa197;
+  --color-danger-100: #3c1f1b;
+  --scrim: rgb(0 0 0 / 55%);
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / 30%);
+  --shadow-md: 0 6px 18px rgb(0 0 0 / 35%), 0 2px 4px rgb(0 0 0 / 25%);
+  --shadow-lg: 0 24px 60px rgb(0 0 0 / 50%), 0 6px 16px rgb(0 0 0 / 30%);
 }
 
 /* -------------------------------------------------------------------- base */
@@ -277,8 +280,21 @@ h4 {
   background: var(--color-surface);
 }
 
+/* The name, and the switch between light and dark across from it. */
+.nav-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 0 22px 12px;
+}
+
+.nav-top .theme-toggle {
+  width: 34px;
+  height: 34px;
+}
+
 .brand {
-  padding: 0 12px 22px;
   font-family: var(--font-heading);
   font-size: 24px;
   letter-spacing: -0.01em;
@@ -435,12 +451,6 @@ a.nav-item {
   white-space: nowrap;
 }
 
-.hero-note {
-  margin: 0;
-  color: var(--color-neutral-700);
-  font-size: 14px;
-}
-
 .recent {
   display: flex;
   flex-direction: column;
@@ -504,6 +514,11 @@ a.nav-item {
   object-fit: cover;
   object-position: top;
   background: white;
+}
+
+/* The pictures of pages darken with the pages themselves. */
+[data-theme="dark"] .file-thumb img {
+  filter: invert(0.9) hue-rotate(180deg);
 }
 
 .file-skeleton {
@@ -598,11 +613,37 @@ a.nav-item {
   min-width: 0;
 }
 
+/* The name reads as a title, and turns into a field in place when clicked. */
 .doc-name {
+  min-width: 0;
+  margin: 0 -8px;
+  padding: 5px 8px;
   overflow: hidden;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: none;
   font-weight: 600;
+  text-align: left;
   text-overflow: ellipsis;
   white-space: nowrap;
+  cursor: text;
+}
+
+button.doc-name:hover {
+  background: var(--color-neutral-200);
+}
+
+.doc-name-field {
+  field-sizing: content;
+  min-width: 10ch;
+  max-width: min(480px, 40vw);
+  border-color: var(--color-accent);
+  background: var(--color-neutral-100);
+  color: var(--color-text);
+  font: inherit;
+  font-weight: 600;
+  outline: none;
+  box-shadow: 0 0 0 3px var(--color-accent-200);
 }
 
 .dirty-dot {
@@ -759,16 +800,6 @@ a.nav-item {
   color: var(--color-neutral-700);
   font-size: 13px;
   line-height: 1.5;
-}
-
-.side-foot {
-  margin-top: auto;
-  padding-top: 4px;
-  text-align: center;
-}
-
-.side-foot .tag {
-  margin-right: 4px;
 }
 
 .side-section {
@@ -1010,12 +1041,6 @@ a.nav-item {
   color: var(--color-accent-800);
 }
 
-.option-detail {
-  color: var(--color-neutral-700);
-  font-size: 12.5px;
-  line-height: 1.35;
-}
-
 /* The same choices as a grid of tiles, for short ones that sit side by side. */
 .options-tiles {
   display: grid;
@@ -1078,10 +1103,6 @@ a.nav-item {
 
 .options-tiles .option-label {
   font-size: 13px;
-}
-
-.options-tiles .option-detail {
-  font-size: 12px;
 }
 
 /* ------------------------------------------------------- notes and figures */
@@ -1807,19 +1828,6 @@ button.list-row-on:hover {
   gap: 16px;
 }
 
-/* The words of the paragraph that is open. */
-.text-excerpt {
-  display: -webkit-box;
-  overflow: hidden;
-  padding: 8px 12px;
-  border-left: 3px solid var(--color-accent-300);
-  border-radius: 0 10px 10px 0;
-  background: var(--color-neutral-100);
-  color: var(--color-neutral-800);
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-}
-
 /* Size beside colour, then the four styles. */
 .type-row {
   display: flex;
@@ -1937,35 +1945,6 @@ button.list-row-on:hover {
   outline-offset: 2px;
 }
 
-/* A section heading that opens and closes the section under it. */
-.disclosure {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  width: 100%;
-  margin: -4px 0;
-  padding: 4px 0;
-  border: 0;
-  background: none;
-  color: var(--color-neutral-700);
-  font: 600 11.5px/1.2 var(--font-body);
-  letter-spacing: 0.08em;
-  text-align: left;
-  text-transform: uppercase;
-}
-
-.disclosure:hover:not(:disabled) {
-  color: var(--color-text);
-}
-
-.disclosure-caret {
-  transition: transform 150ms ease;
-}
-
-.disclosure[aria-expanded="true"] .disclosure-caret {
-  transform: rotate(180deg);
-}
-
 .format-more {
   display: flex;
   flex-direction: column;
@@ -2054,44 +2033,6 @@ button.list-row-on:hover {
   color: var(--color-text);
 }
 
-/* The keys the paragraph answers to. */
-.key-hints {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 12px 14px;
-  border-radius: 12px;
-  background: var(--color-neutral-200);
-  color: var(--color-neutral-700);
-  font-size: 12.5px;
-  line-height: 1.45;
-}
-
-.key-hints p {
-  margin: 0;
-  color: var(--color-neutral-800);
-}
-
-.key-hints ul {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.key-hints kbd {
-  display: inline-block;
-  padding: 0 6px;
-  border: 1px solid var(--color-neutral-400);
-  border-bottom-width: 2px;
-  border-radius: 5px;
-  background: var(--color-neutral-100);
-  color: var(--color-text);
-  font: 600 11px/1.6 var(--font-body);
-}
-
 /* Without a side panel, the controls float under the paragraph. */
 .format-float {
   position: absolute;
@@ -2123,23 +2064,23 @@ button.list-row-on:hover {
 }
 
 /*
- * The dark reader: the page's own pixels turned light-on-dark, and the
- * paragraph being typed in with them, so it still matches the page around it.
- * The controls and marks keep their true colours: they are about the file,
+ * Dark mode reaches the pages too: their own pixels turned light-on-dark, and
+ * the paragraph being typed in with them, so it still matches the page around
+ * it. The controls and marks keep their true colours: they are about the file,
  * and a colour picked in the dark must be the colour it will print in.
  */
-.canvas-dark {
+[data-theme="dark"] .canvas {
   background: #121110;
 }
 
-.canvas-dark .page {
+[data-theme="dark"] .page {
   background: #1c1a17;
 }
 
-.canvas-dark .page-canvas,
-.canvas-dark .editor-text,
-.canvas-dark .carry-lift,
-.canvas-dark .carry-paper {
+[data-theme="dark"] .page-canvas,
+[data-theme="dark"] .editor-text,
+[data-theme="dark"] .carry-lift,
+[data-theme="dark"] .carry-paper {
   filter: invert(0.9) hue-rotate(180deg);
 }
 
@@ -2726,9 +2667,9 @@ button.list-row-on:hover {
     padding: 14px 16px;
   }
 
-  .brand {
+  .nav-top {
     width: 100%;
-    padding: 0 4px 6px;
+    padding: 0 0 6px 4px;
   }
 
   .nav-note {
@@ -2802,7 +2743,7 @@ button.list-row-on:hover {
     order: 10;
   }
 
-  .dark-toggle {
+  .topbar .theme-toggle {
     display: none;
   }
 

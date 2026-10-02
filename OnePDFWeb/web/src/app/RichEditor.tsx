@@ -687,7 +687,6 @@ export function RichEditor({ block, scale, paper, caret, fonts, faces, disabled,
   const [active, setActive] = useState<Flags>({ bold: false, italic: false, underline: false, strikethrough: false });
   const [look, setLook] = useState<Look>(BLANK);
   const [layout, setLayout] = useState<TitanPdfTextLayout>({ alignment: null, lineHeight: null, firstLineIndent: null });
-  const [more, setMore] = useState(false);
   const committed = useRef(false);
   const touched = useRef(false);
 
@@ -716,7 +715,6 @@ export function RichEditor({ block, scale, paper, caret, fonts, faces, disabled,
     committed.current = false;
     touched.current = false;
     setLayout({ alignment: null, lineHeight: null, firstLineIndent: null });
-    setMore(false);
     root.focus();
     // Styling as spans with CSS, which is what `read` understands.
     document.execCommand("styleWithCSS", false, "true");
@@ -922,7 +920,6 @@ export function RichEditor({ block, scale, paper, caret, fonts, faces, disabled,
   };
 
   const points = (value: number) => (Number.isInteger(value) ? value.toFixed(0) : value.toFixed(1));
-  const summary = block.text.replace(/\s+/g, " ").trim();
 
   const controls = (
     <section
@@ -946,9 +943,6 @@ export function RichEditor({ block, scale, paper, caret, fonts, faces, disabled,
     >
       <header className="side-head">
         <h4 className="side-title">Text</h4>
-        <p className="side-lede text-excerpt" title={summary}>
-          {summary.length <= 90 ? summary : `${summary.slice(0, 87)}…`}
-        </p>
       </header>
 
       <section className="side-section" aria-label="Type">
@@ -1084,127 +1078,99 @@ export function RichEditor({ block, scale, paper, caret, fonts, faces, disabled,
         </div>
       </section>
 
-      <section className="side-section">
-        <button
-          type="button"
-          className="disclosure"
-          aria-label="More text options"
-          aria-expanded={more}
-          aria-pressed={more}
-          disabled={disabled}
-          onClick={() => setMore(!more)}
-        >
-          <span>Spacing, case and effects</span>
-          <svg className="disclosure-caret" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="m6 9 6 6 6-6" />
-          </svg>
-        </button>
-
-        {more && (
-          <div className="format-more" role="group" aria-label="Spacing, case and effects">
-            <div className="format-row">
-              <span>On the line</span>
-              <span className="format-group">
-                <button type="button" title="Raised" onClick={() => setPlace("super")} aria-pressed={look.rise > 0.08 * look.size}>
-                  x²
-                </button>
-                <button type="button" title="Lowered" onClick={() => setPlace("sub")} aria-pressed={look.rise < -0.08 * look.size}>
-                  x₂
-                </button>
-                <button type="button" onClick={() => setPlace("normal")}>
-                  Normal
-                </button>
-              </span>
-            </div>
-            <Stepper
-              label="Letter spacing"
-              value={`${points(look.letterSpacing)} pt`}
-              onStep={(by) => style({ "letter-spacing": `${(look.letterSpacing + by * 0.2) * scale}px` })}
-              onReset={() => style({ "letter-spacing": "0px" })}
-            />
-            <Stepper
-              label="Width"
-              value={`${Math.round(look.horizontalScale * 100)}%`}
-              onStep={(by) => {
-                const next = Math.min(4, Math.max(0.2, look.horizontalScale + by * 0.05));
-                style({
-                  [CUSTOM.scale]: String(Math.round(next * 1000) / 1000),
-                  display: "inline-block",
-                  transform: `scaleX(${next})`,
-                  "transform-origin": "left center",
-                });
-              }}
-              onReset={() => style({ [CUSTOM.scale]: "1", display: "inline", transform: "none" })}
-            />
-            <Stepper
-              label="Solidity"
-              value={`${Math.round(look.opacity * 100)}%`}
-              onStep={(by) => style({ opacity: String(Math.min(1, Math.max(0.05, look.opacity + by * 0.1))) })}
-              onReset={() => style({ opacity: "1" })}
-            />
-            <Stepper
-              label="Outline"
-              value={look.outlineWidth > 0 ? `${points(look.outlineWidth)} pt` : "None"}
-              onStep={(by) => {
-                const next = Math.min(10, Math.max(0, look.outlineWidth + by * 0.25));
-                const color = look.outlineColor ?? look.color;
-                style({
-                  [CUSTOM.outline]: String(Math.round(next * 100) / 100),
-                  [CUSTOM.outlineColor]: color ? css(color, "black") : "black",
-                  "-webkit-text-stroke": next > 0 ? `${Math.max(0.5, next * scale)}px ${css(color, "black")}` : "0",
-                });
-              }}
-              onReset={() => style({ [CUSTOM.outline]: "0", "-webkit-text-stroke": "0" })}
-            />
-            <div className="format-row">
-              <span>Case</span>
-              <span className="format-group">
-                <button type="button" onClick={() => { transformSelection(editor.current, (text) => text.toUpperCase()); after(); }}>
-                  UPPER
-                </button>
-                <button type="button" onClick={() => { transformSelection(editor.current, (text) => text.toLowerCase()); after(); }}>
-                  lower
-                </button>
-                <button type="button" onClick={() => { transformSelection(editor.current, titleCase); after(); }}>
-                  Title
-                </button>
-              </span>
-            </div>
-            <Stepper
-              label="Line spacing"
-              value={`${(lineHeight / blockSize).toFixed(2)}×`}
-              onStep={(by) => changeLayout({ lineHeight: Math.min(4 * blockSize, Math.max(0.5 * blockSize, lineHeight + by * 0.1 * blockSize)) })}
-              onReset={() => changeLayout({ lineHeight: blockSize * 1.2 })}
-            />
-            <Stepper
-              label="First line"
-              value={`${points(firstLineIndent)} pt`}
-              onStep={(by) => changeLayout({ firstLineIndent: Math.round((firstLineIndent + by * 6) * 10) / 10 })}
-              onReset={() => changeLayout({ firstLineIndent: 0 })}
-            />
+      <section className="side-section" aria-label="Spacing, case and effects">
+        <h5 className="side-heading" aria-hidden="true">
+          Spacing, case and effects
+        </h5>
+        <div className="format-more">
+          <div className="format-row">
+            <span>On the line</span>
+            <span className="format-group">
+              <button type="button" title="Raised" onClick={() => setPlace("super")} aria-pressed={look.rise > 0.08 * look.size}>
+                x²
+              </button>
+              <button type="button" title="Lowered" onClick={() => setPlace("sub")} aria-pressed={look.rise < -0.08 * look.size}>
+                x₂
+              </button>
+              <button type="button" onClick={() => setPlace("normal")}>
+                Normal
+              </button>
+            </span>
           </div>
-        )}
+          <Stepper
+            label="Letter spacing"
+            value={`${points(look.letterSpacing)} pt`}
+            onStep={(by) => style({ "letter-spacing": `${(look.letterSpacing + by * 0.2) * scale}px` })}
+            onReset={() => style({ "letter-spacing": "0px" })}
+          />
+          <Stepper
+            label="Width"
+            value={`${Math.round(look.horizontalScale * 100)}%`}
+            onStep={(by) => {
+              const next = Math.min(4, Math.max(0.2, look.horizontalScale + by * 0.05));
+              style({
+                [CUSTOM.scale]: String(Math.round(next * 1000) / 1000),
+                display: "inline-block",
+                transform: `scaleX(${next})`,
+                "transform-origin": "left center",
+              });
+            }}
+            onReset={() => style({ [CUSTOM.scale]: "1", display: "inline", transform: "none" })}
+          />
+          <Stepper
+            label="Solidity"
+            value={`${Math.round(look.opacity * 100)}%`}
+            onStep={(by) => style({ opacity: String(Math.min(1, Math.max(0.05, look.opacity + by * 0.1))) })}
+            onReset={() => style({ opacity: "1" })}
+          />
+          <Stepper
+            label="Outline"
+            value={look.outlineWidth > 0 ? `${points(look.outlineWidth)} pt` : "None"}
+            onStep={(by) => {
+              const next = Math.min(10, Math.max(0, look.outlineWidth + by * 0.25));
+              const color = look.outlineColor ?? look.color;
+              style({
+                [CUSTOM.outline]: String(Math.round(next * 100) / 100),
+                [CUSTOM.outlineColor]: color ? css(color, "black") : "black",
+                "-webkit-text-stroke": next > 0 ? `${Math.max(0.5, next * scale)}px ${css(color, "black")}` : "0",
+              });
+            }}
+            onReset={() => style({ [CUSTOM.outline]: "0", "-webkit-text-stroke": "0" })}
+          />
+          <div className="format-row">
+            <span>Case</span>
+            <span className="format-group">
+              <button type="button" onClick={() => { transformSelection(editor.current, (text) => text.toUpperCase()); after(); }}>
+                UPPER
+              </button>
+              <button type="button" onClick={() => { transformSelection(editor.current, (text) => text.toLowerCase()); after(); }}>
+                lower
+              </button>
+              <button type="button" onClick={() => { transformSelection(editor.current, titleCase); after(); }}>
+                Title
+              </button>
+            </span>
+          </div>
+          <Stepper
+            label="Line spacing"
+            value={`${(lineHeight / blockSize).toFixed(2)}×`}
+            onStep={(by) => changeLayout({ lineHeight: Math.min(4 * blockSize, Math.max(0.5 * blockSize, lineHeight + by * 0.1 * blockSize)) })}
+            onReset={() => changeLayout({ lineHeight: blockSize * 1.2 })}
+          />
+          <Stepper
+            label="First line"
+            value={`${points(firstLineIndent)} pt`}
+            onStep={(by) => changeLayout({ firstLineIndent: Math.round((firstLineIndent + by * 6) * 10) / 10 })}
+            onReset={() => changeLayout({ firstLineIndent: 0 })}
+          />
+        </div>
       </section>
 
-      <div className="key-hints">
-        <p>Select words to change only them.</p>
-        <ul>
-          <li>
-            <kbd>Enter</kbd> starts a new line
-          </li>
-          <li>
-            <kbd>{modifierKey}+Enter</kbd>, Done or clicking away keeps the change
-          </li>
-          <li>
-            <kbd>Esc</kbd> puts the paragraph back as it was
-          </li>
-        </ul>
-      </div>
       <div className="side-actions">
-        <button type="button" className="btn btn-primary" disabled={disabled} onClick={commit}>
+        <button type="button" className="btn btn-primary" title={`${modifierKey}+Enter`} disabled={disabled} onClick={commit}>
           {disabled ? "Saving…" : "Done"}
         </button>
-        <button type="button" className="btn btn-secondary" disabled={disabled} onClick={cancel}>
+        <button type="button" className="btn btn-secondary" title="Esc" disabled={disabled} onClick={cancel}>
           Cancel
         </button>
       </div>

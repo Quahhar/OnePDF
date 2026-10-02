@@ -144,7 +144,7 @@ export const tools: readonly ToolPage[] = [
     description:
       "Convert PDF to an editable Word document[[ for free]]. Keeps fonts, sizes, colours and layout, puts side-by-side text in tables. No upload, no sign-up.",
     h1: "Convert PDF to Word",
-    lead: "Turn a PDF into a .docx you can edit in Word, Google Docs or LibreOffice. Its fonts, sizes, colours and alignment are kept.",
+    lead: "Turn a PDF into a .docx you can edit in Word, Google Docs or LibreOffice.",
     input: "pdf",
     target: { kind: "panel", name: "convert", preset: { kind: "convert", format: "word" } },
     cta: "Choose a PDF",
@@ -525,7 +525,7 @@ export const tools: readonly ToolPage[] = [
     description:
       "Edit the text of any PDF in your browser[[, free]]. Retype words in the document's own fonts, move paragraphs, add text and images. No upload.",
     h1: "Edit PDF text online",
-    lead: "Click any paragraph and retype it. It keeps the document's own font, weight, spacing and colour, on scanned pages too after OCR.",
+    lead: "Click any paragraph and retype it.",
     input: "pdf",
     target: { kind: "tool", tool: "select" },
     cta: "Choose a PDF to edit",
@@ -652,7 +652,7 @@ export const tools: readonly ToolPage[] = [
     description:
       "Fill in PDF forms[[ for free]]: type into text fields, tick boxes and choose options, then save or flatten the form. Nothing is uploaded.",
     h1: "Fill in a PDF form",
-    lead: "Type into a form's own fields, tick its boxes and pick its options. Then save it, or flatten it so the answers cannot be changed.",
+    lead: "Type into a form's own fields, tick its boxes and pick its options.",
     input: "pdf",
     target: { kind: "panel", name: "forms" },
     cta: "Choose a form",
@@ -714,7 +714,7 @@ export const tools: readonly ToolPage[] = [
     description:
       "Redact a PDF[[ for free]]: black out text and images and remove what is underneath for good, so it cannot be copied or searched. No upload.",
     h1: "Redact a PDF",
-    lead: "Black out names, numbers and pictures. What is underneath is removed from the file, not just covered.",
+    lead: "Black out names, numbers and pictures.",
     input: "pdf",
     target: { kind: "tool", tool: "redact" },
     cta: "Choose a PDF",
@@ -1053,7 +1053,7 @@ export const tools: readonly ToolPage[] = [
     description:
       "Remove the password from a PDF you can open[[, free]]: enter it once and save a copy that opens without it. Runs in your browser; no upload.",
     h1: "Remove a password from a PDF",
-    lead: "Tired of typing the password every time? Open the PDF with it once and save a copy without it.",
+    lead: "Open the PDF with its password once and save a copy without it.",
     input: "pdf",
     target: { kind: "panel", name: "protect" },
     cta: "Choose a locked PDF",
@@ -1083,7 +1083,7 @@ export const tools: readonly ToolPage[] = [
     description:
       "OCR a scanned PDF[[ for free]]: recognise its words so you can search, copy and edit them. About 50 languages, run on your own device.",
     h1: "OCR a scanned PDF",
-    lead: "Recognise the words on scanned pages and photos of documents. Then search, copy, edit or convert them.",
+    lead: "Recognise the words on scanned pages and photos of documents.",
     input: "pdf",
     target: { kind: "panel", name: "ocr" },
     cta: "Choose a scanned PDF",

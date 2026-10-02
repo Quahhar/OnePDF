@@ -35,45 +35,38 @@ export interface WordedField {
    * note they were written for.
    */
   keep: boolean;
-  /** What the panel says while a drawn box waits for these words. */
-  waiting: string;
 }
 
 export const wordedFields: Record<Worded, WordedField> = {
   text: {
-    label: "Text to add",
-    placeholder: "Type the words, then drag a box on the page",
+    label: "Text",
+    placeholder: "Your text",
     multiline: true,
     keep: false,
-    waiting: "Type the words for the box you drew.",
   },
   textBox: {
-    label: "Comment text",
-    placeholder: "Type the comment, then drag a box on the page",
+    label: "Comment",
+    placeholder: "Your comment",
     multiline: true,
     keep: false,
-    waiting: "Type the comment for the box you drew.",
   },
   note: {
     label: "Note",
-    placeholder: "Type the note, then click where it goes",
+    placeholder: "Your note",
     multiline: true,
     keep: false,
-    waiting: "Type the note for the spot you clicked.",
   },
   link: {
     label: "Link to",
-    placeholder: "https://… or a page number",
+    placeholder: "https://… or page number",
     multiline: false,
     keep: false,
-    waiting: "Type where the area you drew should go.",
   },
   stamp: {
-    label: "Stamp label",
+    label: "Stamp",
     placeholder: "APPROVED",
     multiline: false,
     keep: true,
-    waiting: "Type the stamp's label.",
   },
 };
 

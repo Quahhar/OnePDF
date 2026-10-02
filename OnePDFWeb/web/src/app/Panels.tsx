@@ -181,13 +181,10 @@ function PagesPanel({ engine, documentId, bytes, password, pageCount, pageIndex,
       </Section>
 
       <Section title="Whole file">
-        <p className="side-note">
-          Flattening makes comments and form fields part of the page itself: they look the same, but can no longer be
-          edited or filled in. It rewrites the file, so undo starts again after it.
-        </p>
         <button
           type="button"
           className="btn btn-secondary btn-block"
+          title="Comments and form fields become part of the page and can no longer be changed"
           onClick={guard(async () => {
             const source = await bytes();
             const flat = await run(() => engine.flattenPdfDocument(source, password));
@@ -297,12 +294,6 @@ function PropertiesPanel({ engine, documentId, bytes, password, version, onEdite
             </div>
           ))}
         </dl>
-        {metadata.hasXmp && (
-          <p className="side-note">
-            This document also carries XMP metadata. Readers prefer it, so it is what is shown here, and a change is made
-            to both.
-          </p>
-        )}
       </Section>
     </>
   );
@@ -344,7 +335,7 @@ function CommentsPanel({ engine, documentId, pageCount, version, onGoToPage, onE
 
   if (marks === null) return <p className="side-note">Reading…</p>;
   if (marks.length === 0) {
-    return <p className="side-note">No comments yet. Highlight, Note and the drawing tools add them.</p>;
+    return <p className="side-note">No comments yet.</p>;
   }
   return (
     <ul className="list side-section">
@@ -386,15 +377,12 @@ function FormsPanel({ engine, documentId, onEdited, onError }: PanelProps) {
   }, [load]);
 
   if (!fields) return <p className="side-note">Reading…</p>;
-  if (fields.length === 0) return <p className="side-note">This document has no form fields.</p>;
+  if (fields.length === 0) return <p className="side-note">No form fields.</p>;
 
   return (
     <>
       {hasXfa && (
-        <p className="callout">
-          This form also carries an XFA copy of its fields, as tax and government forms often do. Your answers go in
-          the fields every reader shows, and saving drops that older copy so no reader shows the old answers instead.
-        </p>
+        <p className="callout">Saving removes this form's older XFA copy.</p>
       )}
       <ul className="list form-list side-section">
         {fields.map((field) => (
@@ -504,20 +492,11 @@ function OutlinePanel({ engine, documentId, pageIndex, onGoToPage, onEdited, onE
           Add bookmark
         </button>
       </form>
-      {/* What these are, because they read like the page's own headings and
-          are not. Deleting one here takes the entry out of the contents, and
-          leaves every word of the document where it was, which is exactly
-          what someone who deleted "ABOUT ME" and watched the heading stay
-          needs told. */}
       <Section title="In this document">
-        <p className="side-note">
-          Bookmarks are a table of contents: each one jumps to a place in the document. Deleting one removes the entry, not
-          the text it points at. To change the words, click them on the page.
-        </p>
         {!bookmarks ? (
           <p className="side-note">Reading…</p>
         ) : bookmarks.length === 0 ? (
-          <p className="side-note">This document has no bookmarks.</p>
+          <p className="side-note">No bookmarks.</p>
         ) : (
           <ul className="list">
             {bookmarks.map((bookmark) => (
@@ -633,19 +612,19 @@ function SignPanel({ engine, bytes, password, version, onReplaceBytes, onError, 
       <div className="callout callout-row">
         <Icon name="pen" size={18} />
         <p>
-          Signing by hand? Draw your signature with{" "}
+          Sign by hand with{" "}
           <button type="button" className="link" onClick={() => onOpen({ kind: "tool", tool: "ink" })}>
             Freehand
           </button>{" "}
-          or place a picture of it with{" "}
+          or{" "}
           <button type="button" className="link" onClick={() => onOpen({ kind: "tool", tool: "image" })}>
             Image
           </button>
-          . This page signs with a certificate, which readers can check.
+          .
         </p>
       </div>
 
-      <Section title="Signatures on this document">
+      <Section title="Signatures">
         {!checks ? (
           <p className="side-note">Checking…</p>
         ) : checks.length === 0 ? (
@@ -679,7 +658,7 @@ function SignPanel({ engine, bytes, password, version, onReplaceBytes, onError, 
         {!identity ? (
           <>
             <form className="stack sub-card" onSubmit={(event) => guard(() => openIdentity(event))()}>
-              <strong>A certificate you have</strong>
+              <strong>Your certificate</strong>
               <label className="file-field">
                 <input type="file" accept=".p12,.pfx" onChange={(event) => setCertificateFile(event.target.files?.[0] ?? null)} />
                 <span className="btn btn-secondary">
@@ -688,7 +667,7 @@ function SignPanel({ engine, bytes, password, version, onReplaceBytes, onError, 
                 </span>
               </label>
               <label className="field-block">
-                <span className="control-label">Its password</span>
+                <span className="control-label">Password</span>
                 <input className="field" name="passphrase" type="password" autoComplete="off" />
               </label>
               <button type="submit" className="btn btn-primary btn-block" disabled={!certificateFile}>
@@ -696,17 +675,17 @@ function SignPanel({ engine, bytes, password, version, onReplaceBytes, onError, 
               </button>
             </form>
             <form className="stack sub-card" onSubmit={(event) => guard(() => createIdentity(event))()}>
-              <strong>A new identity</strong>
+              <strong>New certificate</strong>
               <label className="field-block">
-                <span className="control-label">Your name, as the signature should show it</span>
+                <span className="control-label">Your name</span>
                 <input className="field" name="name" autoComplete="name" required />
               </label>
               <label className="field-block">
-                <span className="control-label">A password to protect it</span>
+                <span className="control-label">Password</span>
                 <input className="field" name="passphrase" type="password" autoComplete="new-password" required />
               </label>
               <button type="submit" className="btn btn-secondary btn-block">
-                Create and download it
+                Create and download
               </button>
             </form>
           </>
@@ -718,7 +697,7 @@ function SignPanel({ engine, bytes, password, version, onReplaceBytes, onError, 
                 {identity.certificate.subject}
                 <br />
                 {identity.certificate.selfSigned
-                  ? "Self-signed: readers will not confirm who signed."
+                  ? "Self-signed"
                   : `Issued by ${identity.certificate.issuer}`}
               </span>
             </p>
@@ -808,13 +787,13 @@ function ProtectPanel({ engine, bytes, password, version, onReplaceBytes, onErro
           {security === null
             ? "Checking…"
             : encrypted
-              ? "This document is password protected."
-              : "This document is not protected: anyone with the file can open it."}
+              ? "Password protected"
+              : "Not protected"}
         </span>
       </p>
       {needsControlling && (
         <label className="field-block">
-          <span className="control-label">Its owner password</span>
+          <span className="control-label">Owner password</span>
           <input
             className="field"
             type="password"
@@ -822,10 +801,6 @@ function ProtectPanel({ engine, bytes, password, version, onReplaceBytes, onErro
             value={controlling}
             onChange={(event) => setControlling(event.target.value)}
           />
-          <span className="side-note">
-            This file was locked with two passwords, and opened with the one that only opens it. Changing or removing
-            the protection needs the other.
-          </span>
         </label>
       )}
       <form
@@ -840,7 +815,7 @@ function ProtectPanel({ engine, bytes, password, version, onReplaceBytes, onErro
           <input className="field" type="password" autoComplete="new-password" value={chosen} onChange={(event) => setChosen(event.target.value)} />
         </label>
         <label className="field-block">
-          <span className="control-label">The same again</span>
+          <span className="control-label">Confirm password</span>
           <input
             className="field"
             type="password"
@@ -862,10 +837,7 @@ function ProtectPanel({ engine, bytes, password, version, onReplaceBytes, onErro
           Remove the password
         </button>
       )}
-      <p className="side-note">
-        The password applies to the file once it is saved. Keep it somewhere safe: there is no way back into the file
-        without it.
-      </p>
+      <p className="side-note">Keep it safe: it can't be recovered.</p>
     </>
   );
 }
