@@ -9905,7 +9905,7 @@ fn image_graphics_style(
     Some((opacity, blend))
 }
 
-fn operation_matrix(operation: &Operation) -> Option<Matrix> {
+pub(crate) fn operation_matrix(operation: &Operation) -> Option<Matrix> {
     let values: Vec<f64> = (0..6).filter_map(|index| operation.number(index)).collect();
     (values.len() == 6).then(|| Matrix {
         a: values[0],
@@ -10909,7 +10909,7 @@ fn xobject_geometry(
 ///
 /// A Form XObject brings its own `/Resources`, so walking inside one cannot go
 /// through the page's.
-fn xobject_geometry_in(
+pub(crate) fn xobject_geometry_in(
     document: &PdfDocument,
     resources: &Dictionary,
     name: Option<&str>,
@@ -10957,7 +10957,7 @@ fn xobject_geometry_in(
     }
 }
 
-fn matrix_from_object(document: &PdfDocument, object: &Object) -> Option<Matrix> {
+pub(crate) fn matrix_from_object(document: &PdfDocument, object: &Object) -> Option<Matrix> {
     let values = document.resolve(object).as_array()?;
     if values.len() < 6 {
         return None;
@@ -10977,7 +10977,7 @@ fn matrix_from_object(document: &PdfDocument, object: &Object) -> Option<Matrix>
     })
 }
 
-fn transformed_unit_square(matrix: Matrix) -> Vec<(f64, f64)> {
+pub(crate) fn transformed_unit_square(matrix: Matrix) -> Vec<(f64, f64)> {
     [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]
         .into_iter()
         .map(|(x, y)| matrix.apply(x, y))
@@ -11072,30 +11072,9 @@ impl PageCoordinates {
     }
 
     fn text_bounds(self, item: &TextItem) -> (PdfCanvasBounds, f64) {
-        let advance_length = item.advance_x.hypot(item.advance_y).max(GEOMETRY_EPSILON);
-        let along = (
-            item.advance_x / advance_length,
-            item.advance_y / advance_length,
-        );
-        let up = (-along.1, along.0);
-        let descent = item.size * 0.22;
-        let ascent = item.size * 0.78;
+        let bounds = self.text_span_bounds(item, 0.0, 1.0);
         let start = (item.x, item.y);
         let end = (item.x + item.advance_x, item.y + item.advance_y);
-        let corners = [
-            (start.0 - up.0 * descent, start.1 - up.1 * descent),
-            (end.0 - up.0 * descent, end.1 - up.1 * descent),
-            (end.0 + up.0 * ascent, end.1 + up.1 * ascent),
-            (start.0 + up.0 * ascent, start.1 + up.1 * ascent),
-        ];
-        let bounds = self
-            .user_points_to_bounds(&corners)
-            .unwrap_or(PdfCanvasBounds {
-                left: 0.0,
-                top: 0.0,
-                width: GEOMETRY_EPSILON,
-                height: GEOMETRY_EPSILON,
-            });
         let start_display = self.user_point(start.0, start.1);
         let end_display = self.user_point(end.0, end.1);
         let angle = normalize_degrees(
@@ -11104,6 +11083,61 @@ impl PageCoordinates {
                 .to_degrees(),
         );
         (bounds, angle)
+    }
+
+    /// The box of the stretch of a run from `from` to `to` of the way along
+    /// its advance: 0 to 1 is the whole run, which is the box its element has.
+    fn text_span_bounds(self, item: &TextItem, from: f64, to: f64) -> PdfCanvasBounds {
+        let advance_length = item.advance_x.hypot(item.advance_y).max(GEOMETRY_EPSILON);
+        let along = (
+            item.advance_x / advance_length,
+            item.advance_y / advance_length,
+        );
+        let up = (-along.1, along.0);
+        let descent = item.size * 0.22;
+        let ascent = item.size * 0.78;
+        let start = (item.x + item.advance_x * from, item.y + item.advance_y * from);
+        let end = (item.x + item.advance_x * to, item.y + item.advance_y * to);
+        let corners = [
+            (start.0 - up.0 * descent, start.1 - up.1 * descent),
+            (end.0 - up.0 * descent, end.1 - up.1 * descent),
+            (end.0 + up.0 * ascent, end.1 + up.1 * ascent),
+            (start.0 + up.0 * ascent, start.1 + up.1 * ascent),
+        ];
+        self.user_points_to_bounds(&corners)
+            .unwrap_or(PdfCanvasBounds {
+                left: 0.0,
+                top: 0.0,
+                width: GEOMETRY_EPSILON,
+                height: GEOMETRY_EPSILON,
+            })
+    }
+}
+
+/// The displayed box of part of a text run, `from` to `to` of the way along
+/// it, measured exactly as the canvas measures the whole run's element.
+///
+/// Redaction asks this letter by letter, so the letters it leaves are known to
+/// lie outside the box by the same geometry the canvas will judge them with.
+pub(crate) fn text_run_bounds(page: &Page, item: &TextItem, from: f64, to: f64) -> PdfCanvasBounds {
+    PageCoordinates::new(page).text_span_bounds(item, from, to)
+}
+
+/// The transform from a page's user space to the canvas's display space, as
+/// a matrix: crop box, rotation and user unit, exactly as every element's
+/// bounds are measured.
+pub(crate) fn display_matrix(page: &Page) -> Matrix {
+    let coordinates = PageCoordinates::new(page);
+    let origin = coordinates.user_point(0.0, 0.0);
+    let x = coordinates.user_point(1.0, 0.0);
+    let y = coordinates.user_point(0.0, 1.0);
+    Matrix {
+        a: x.x - origin.x,
+        b: x.y - origin.y,
+        c: y.x - origin.x,
+        d: y.y - origin.y,
+        e: origin.x,
+        f: origin.y,
     }
 }
 

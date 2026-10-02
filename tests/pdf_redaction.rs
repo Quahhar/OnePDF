@@ -205,8 +205,79 @@ fn a_page_framed_by_a_clip_is_redacted_as_any_other() {
     );
 }
 
+/// Redact the digits of "Call 0803 555 0199 today" drawn by `content`, and
+/// check they are gone from the file while the words either side stay put.
+fn number_in_a_line_is_cut_out(content: &[u8]) {
+    let source = single_page_pdf(content, "", false);
+    let canvas = PdfCanvas::from_bytes(&source).expect("canvas");
+    let line = canvas.pages()[0]
+        .elements
+        .iter()
+        .filter(|element| element.kind == PdfCanvasElementKind::Text)
+        .fold(None::<PdfCanvasBounds>, |acc, element| {
+            Some(match acc {
+                None => element.bounds,
+                Some(bounds) => {
+                    let left = bounds.left.min(element.bounds.left);
+                    let right = bounds.right().max(element.bounds.right());
+                    PdfCanvasBounds { left, width: right - left, ..bounds }
+                }
+            })
+        })
+        .expect("the line");
+    // Helvetica at 12 pt from x 20: "Call " is 24 pt wide and the number
+    // 80.064 pt, so it runs from 44 to 124.064. The box sits just inside it.
+    let number = PdfCanvasBounds {
+        left: 45.0,
+        width: 78.0,
+        ..line
+    };
+    let result = redact_pdf(&source, &[region(0, number)], PdfRedactionOptions::default())
+        .expect("a box over part of a line is redacted");
+    assert!(result.bytes.starts_with(&source), "redaction is append-only");
+
+    let after = PdfCanvas::from_bytes(&result.bytes).expect("reopen");
+    let text = after.pages()[0].text();
+    for digits in ["0803", "555", "0199"] {
+        assert!(!text.contains(digits), "{digits} survived: {text:?}");
+    }
+    assert!(text.contains("Call") && text.contains("today"), "the words either side were lost: {text:?}");
+    let document = PdfDocument::parse(&result.bytes).expect("parse latest revision");
+    let latest = page_content(&document, &pages(&document)[0]);
+    assert!(
+        !latest.windows(4).any(|window| window == b"0803" || window == b"0199"),
+        "the digits are still in the page's program: {}",
+        String::from_utf8_lossy(&latest)
+    );
+
+    let left_of = |needle: &str| {
+        after.pages()[0]
+            .elements
+            .iter()
+            .find(|element| element.text.as_deref().is_some_and(|text| text.contains(needle)))
+            .map(|element| element.bounds.left)
+            .unwrap_or_else(|| panic!("no run holds {needle:?}"))
+    };
+    assert!((left_of("Call") - 20.0).abs() < 0.01, "Call moved to {}", left_of("Call"));
+    let runs: Vec<(String, f64, f64)> = canvas.pages()[0]
+        .elements
+        .iter()
+        .chain(after.pages()[0].elements.iter())
+        .filter_map(|element| element.text.clone().map(|text| (text, element.bounds.left, element.bounds.right())))
+        .collect();
+    assert!((left_of("today") - 124.064).abs() < 0.01, "today moved to {}: {runs:?}", left_of("today"));
+    black_at(&result.bytes, "", 0, number);
+}
+
 #[test]
-fn partial_objects_shared_forms_painted_clips_and_piece_info_refuse_before_output() {
+fn a_box_over_part_of_a_line_takes_out_only_the_letters_under_it() {
+    number_in_a_line_is_cut_out(b"BT /F1 12 Tf 20 100 Td (Call 0803 555 0199 today) Tj ET\n");
+    // A kerned line: the number runs across two strings of one array.
+    number_in_a_line_is_cut_out(b"BT /F1 12 Tf 20 100 Td [(Call 0803) 0 (555 0199 today)] TJ ET\n");
+    // Moved to the next line and shown, with its spacing set by the operator.
+    number_in_a_line_is_cut_out(b"BT /F1 12 Tf 14 TL 20 114 Td 0 0 (Call 0803 555 0199 today) \" ET\n");
+
+    // A real file's title, half covered: the covered half goes.
     let source = fixture("titan-sample.pdf");
     let canvas = PdfCanvas::from_bytes(&source).expect("canvas");
     let title = canvas.pages()[0]
@@ -214,18 +285,21 @@ fn partial_objects_shared_forms_painted_clips_and_piece_info_refuse_before_outpu
         .iter()
         .find(|element| element.text.as_deref() == Some("Titan reads PDFs"))
         .expect("title");
-    let partial = PdfCanvasBounds {
+    let half = PdfCanvasBounds {
         width: title.bounds.width / 2.0,
         ..title.bounds
     };
-    let error = redact_pdf(
-        &source,
-        &[region(0, partial)],
-        PdfRedactionOptions::default(),
-    )
-    .expect_err("partial text cannot be silently over-redacted");
-    assert!(error.to_string().contains("complete object"), "{error}");
+    let result = redact_pdf(&source, &[region(0, half)], PdfRedactionOptions::default())
+        .expect("half a title is redacted");
+    let reopened = PdfCanvas::from_bytes(&result.bytes).expect("reopen");
+    let text = reopened.pages()[0].text();
+    assert!(!text.contains("Titan"), "{text:?}");
+    assert!(text.contains("PDFs"), "{text:?}");
+    black_at(&result.bytes, "", 0, half);
+}
 
+#[test]
+fn partial_shared_forms_painted_clips_and_piece_info_refuse_before_output() {
     let forms = fixture("titan-forms.pdf");
     let canvas = PdfCanvas::from_bytes(&forms).expect("forms canvas");
     let shared = canvas.pages()[3]

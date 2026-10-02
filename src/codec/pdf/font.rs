@@ -610,13 +610,32 @@ impl Font {
             }
         }
 
+        // A standard-14 font may come without /Widths: its metrics are the
+        // ones every reader carries, and it draws with those. Measuring it as
+        // anything else puts every letter after the first in the wrong place:
+        // a selection, an edit or a redaction cut letter by letter would land
+        // beside the letters it meant.
+        if self.widths.is_empty() {
+            if let Some(face) = super::standard::StandardFace::from_base_font(&self.base_font) {
+                let by_text: HashMap<String, u32> = (32u8..=255)
+                    .map(|code| (win_ansi(code), code as u32))
+                    .filter(|(text, _)| !text.is_empty() && text != "\u{fffd}")
+                    .collect();
+                for code in 0u32..=255 {
+                    if let Some(standard) = by_text.get(&self.decode(code)) {
+                        self.widths.insert(code, face.width(*standard));
+                    }
+                }
+            }
+        }
+
         self.default_width = descriptor
             .and_then(|d| d.get("MissingWidth"))
             .and_then(Object::as_f64)
             .map(|width| width * scale)
-            // Without /Widths at all, a standard-14 font, nothing in the file
-            // states the metrics. Half an em is the conventional stand-in and
-            // keeps word spacing plausible.
+            // Without /Widths at all, a font nothing in the file states the
+            // metrics of, half an em is the conventional stand-in and keeps
+            // word spacing plausible.
             .unwrap_or(if self.widths.is_empty() { 500.0 } else { 0.0 });
     }
 

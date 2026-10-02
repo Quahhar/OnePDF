@@ -14,6 +14,10 @@
 //! region has to cover a content object's complete displayed bounds: silently
 //! deleting the rest of a photograph, path, or text run outside the selected
 //! box is data loss, while clipping it merely hides the bytes being redacted.
+//! So what a region covers only part of is cut where the region is before
+//! anything is removed (`redact_cut`): text loses the letters under the box,
+//! a shape the part inside it, a picture the pixels under it, and a form is
+//! cut inside. What is left of each lies outside every region.
 
 use std::collections::{HashMap, HashSet};
 
@@ -26,7 +30,7 @@ use super::document::PdfDocument;
 use super::edit::{ensure_incremental_source, page_content_refusal};
 use super::object::{Object, ObjectId};
 use super::page::{page_content_checked, pages, Page};
-use super::text::form_use_counts;
+use super::redact_cut::cut_partly_covered;
 use crate::core::error::{CoreError, Result};
 
 const MAX_REDACTION_REGIONS: usize = 4_096;
@@ -110,6 +114,19 @@ pub fn redact_pdf_with_password(
     regions: &[PdfRedactionRegion],
     options: PdfRedactionOptions,
 ) -> Result<PdfRedactionResult> {
+    redact(bytes, password, regions, options, true)
+}
+
+/// `cut_first` first cuts everything a region covers only part of
+/// ([`cut_partly_covered`]), then redacts what that leaves; it is off for that
+/// second pass, which has nothing left to cut.
+fn redact(
+    bytes: &[u8],
+    password: &str,
+    regions: &[PdfRedactionRegion],
+    options: PdfRedactionOptions,
+    cut_first: bool,
+) -> Result<PdfRedactionResult> {
     validate_options(regions, options)?;
     let document = PdfDocument::parse_with_password(bytes, password)?;
     ensure_incremental_source(&document)?;
@@ -176,8 +193,29 @@ pub fn redact_pdf_with_password(
         debug_assert!(!page_regions.is_empty());
     }
 
+    // A box over a few words of a line covers part of the run that draws
+    // them, part of the page's background, part of whatever form the page is
+    // drawn in. Those are cut first, so what is left of each sits outside the
+    // box and stays where it was.
+    if cut_first {
+        let mut targets: Vec<(u32, Vec<PdfCanvasBounds>)> = grouped
+            .iter()
+            .map(|(page_index, page_regions)| (*page_index, page_regions.clone()))
+            .collect();
+        targets.sort_by_key(|(page_index, _)| *page_index);
+        if let Some(cut) = cut_partly_covered(bytes, password, &targets)? {
+            let result = redact(&cut, password, regions, options, false)?;
+            if !result.bytes.starts_with(bytes) {
+                return Err(CoreError::Encode(
+                    "internal error: PDF redaction did not produce an append-only update"
+                        .to_string(),
+                ));
+            }
+            return Ok(result);
+        }
+    }
+
     let canvas = PdfCanvas::from_bytes_with_password(bytes, password)?;
-    let form_counts = form_use_counts(&document);
     let mut planned = Vec::new();
     let mut annotations_removed = 0u32;
     let mut content_removed = 0u32;
@@ -199,34 +237,6 @@ pub fn redact_pdf_with_password(
             .iter()
             .filter_map(|element| form_object_id(&document, parsed_page, element))
             .collect();
-
-        // A partially covered form is a nested drawing program. Removing the
-        // invoking `Do` would erase material outside the redaction, while
-        // retaining it would leave unknown images and paths under the cover.
-        for element in canvas_page
-            .elements
-            .iter()
-            .filter(|element| element.kind == PdfCanvasElementKind::Form)
-        {
-            if intersects_any(element.bounds, page_regions)
-                && !page_regions
-                    .iter()
-                    .any(|region| contains(*region, element.bounds))
-            {
-                let shared = form_object_id(&document, parsed_page, element)
-                    .and_then(|id| form_counts.get(&id).copied())
-                    .is_some_and(|count| count > 1);
-                let subject = if shared {
-                    "a shared Form XObject"
-                } else {
-                    "a Form XObject"
-                };
-                return Err(CoreError::Encode(format!(
-                    "page {} redaction intersects only part of {subject}; expand the region to cover the complete form, because clipping it would leave the hidden form content extractable and deleting it would erase content outside the selection",
-                    page_index + 1
-                )));
-            }
-        }
 
         for element in &canvas_page.elements {
             if !intersects_any(element.bounds, page_regions) {
@@ -259,11 +269,26 @@ pub fn redact_pdf_with_password(
                     .iter()
                     .any(|region| contains(*region, element.bounds))
             {
-                return Err(CoreError::Encode(format!(
-                    "page {} redaction touches only part of a {} object; expand the region to cover that complete object, because Titan will neither leave hidden bytes under a cover nor erase the object's unselected content",
-                    page_index + 1,
-                    kind_name(element.kind)
-                )));
+                match element.kind {
+                    // Already cut where the box is, so what is left of it lies
+                    // outside. Text no stream can address was not cut: the cut
+                    // refused it if a box could hide any of it, so what
+                    // reaches here only grazes the box.
+                    PdfCanvasElementKind::Text
+                    | PdfCanvasElementKind::VectorPath
+                    | PdfCanvasElementKind::Image
+                    | PdfCanvasElementKind::Form
+                    | PdfCanvasElementKind::Shading
+                    | PdfCanvasElementKind::Unknown => {}
+                    _ => {
+                        return Err(CoreError::Encode(format!(
+                            "page {}: part of a {} under the box can't be removed; draw the box over all of it",
+                            page_index + 1,
+                            kind_name(element.kind)
+                        )));
+                    }
+                }
+                continue;
             }
             planned.push(element.id);
             if element.origin == PdfCanvasElementOrigin::Annotation {

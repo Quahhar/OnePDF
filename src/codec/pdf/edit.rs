@@ -5266,7 +5266,7 @@ fn mapped_codes(map: &HashMap<String, u32>, text: &str) -> Result<Vec<u32>> {
     Ok(codes)
 }
 
-fn text_advance_for_codes(font: &Font, item: &TextItem, codes: &[u32]) -> f64 {
+pub(crate) fn text_advance_for_codes(font: &Font, item: &TextItem, codes: &[u32]) -> f64 {
     codes
         .iter()
         .map(|code| {
