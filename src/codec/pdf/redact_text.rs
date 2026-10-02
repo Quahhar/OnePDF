@@ -60,20 +60,49 @@ pub(crate) fn without_hidden_letters(
     regions: &[PdfCanvasBounds],
 ) -> Option<Vec<u8>> {
     let advances = advances(item, font, bytes)?;
-    let total: f64 = advances.iter().sum();
-    let mut hidden = Vec::with_capacity(advances.len());
-    let mut reached = 0.0;
-    for advance in &advances {
-        let from = reached / total;
-        reached += advance;
-        let letter = text_run_bounds(page, item, from, reached / total);
-        hidden.push(regions.iter().any(|region| hides(*region, letter)));
-    }
+    let hidden = hidden(page, item, &advances, regions);
     if !hidden.contains(&true) {
         return None;
     }
     let codes = font.codes(bytes);
     Some(gaps_for(item, font, &codes, &advances, &hidden))
+}
+
+/// What the letters of `bytes` the regions hide read as, spaces left out.
+/// `None` when the run cannot be measured letter by letter.
+pub(crate) fn hidden_text(
+    page: &Page,
+    item: &TextItem,
+    font: &Font,
+    bytes: &[u8],
+    regions: &[PdfCanvasBounds],
+) -> Option<String> {
+    let advances = advances(item, font, bytes)?;
+    let hidden = hidden(page, item, &advances, regions);
+    Some(
+        font.codes(bytes)
+            .iter()
+            .zip(hidden)
+            .filter(|(_, hidden)| *hidden)
+            .map(|(code, _)| font.decode(*code))
+            .filter(|letter| !letter.trim().is_empty())
+            .collect(),
+    )
+}
+
+/// For each letter, whether a region hides it.
+fn hidden(page: &Page, item: &TextItem, advances: &[f64], regions: &[PdfCanvasBounds]) -> Vec<bool> {
+    let total: f64 = advances.iter().sum();
+    let mut reached = 0.0;
+    advances
+        .iter()
+        .map(|advance| {
+            let from = reached / total;
+            reached += advance;
+            let letter = text_run_bounds(page, item, from, reached / total);
+            regions.iter().any(|region| hides(*region, letter))
+        })
+        .collect()
 }
 
 /// What replaces the string `bytes` of `item` when every letter of it goes:

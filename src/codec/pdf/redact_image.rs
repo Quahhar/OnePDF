@@ -411,6 +411,9 @@ fn encode(document: &PdfDocument, original: &Dictionary, samples: Samples) -> Re
             samples.data
         }
     };
+    // Set here, not left to the writer: it deflates only what has no filter
+    // and gets smaller, and sets the length only when it does.
+    dict.set("Length", Object::Integer(raw.len() as i64));
     Ok(Stream { dict, raw })
 }
 

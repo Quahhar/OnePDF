@@ -28,9 +28,9 @@ use super::canvas::{
 use super::content::parse_content_strict;
 use super::document::PdfDocument;
 use super::edit::{ensure_incremental_source, page_content_refusal};
-use super::object::{Object, ObjectId};
+use super::object::{Dictionary, Object, ObjectId};
 use super::page::{page_content_checked, pages, Page};
-use super::redact_cut::cut_partly_covered;
+use super::redact_cut::{cut_partly_covered, drop_undrawn_xobjects, letters_left_under};
 use crate::core::error::{CoreError, Result};
 
 const MAX_REDACTION_REGIONS: usize = 4_096;
@@ -114,7 +114,27 @@ pub fn redact_pdf_with_password(
     regions: &[PdfRedactionRegion],
     options: PdfRedactionOptions,
 ) -> Result<PdfRedactionResult> {
-    redact(bytes, password, regions, options, true)
+    let mut result = redact(bytes, password, regions, options, true)?;
+    let mut page_indices: Vec<u32> = regions.iter().map(|region| region.page_index).collect();
+    page_indices.sort_unstable();
+    page_indices.dedup();
+    if let Some(pruned) = drop_undrawn_xobjects(&result.bytes, password, &page_indices)? {
+        result.bytes = pruned;
+    }
+    let mut grouped: Vec<(u32, Vec<PdfCanvasBounds>)> = Vec::new();
+    for region in regions {
+        match grouped.iter_mut().find(|(page, _)| *page == region.page_index) {
+            Some((_, bounds)) => bounds.push(region.bounds()),
+            None => grouped.push((region.page_index, vec![region.bounds()])),
+        }
+    }
+    if let Some(page_index) = letters_left_under(&result.bytes, password, &grouped)? {
+        return Err(CoreError::Encode(format!(
+            "page {}: some text under the box could not be removed, so nothing was changed; draw the box over the whole line",
+            page_index + 1
+        )));
+    }
+    Ok(result)
 }
 
 /// `cut_first` first cuts everything a region covers only part of
@@ -273,8 +293,10 @@ fn redact(
                     // Already cut where the box is, so what is left of it lies
                     // outside. Text no stream can address was not cut: the cut
                     // refused it if a box could hide any of it, so what
-                    // reaches here only grazes the box.
+                    // reaches here only grazes the box. A scan's invisible
+                    // recognised words are text runs to the cut like any other.
                     PdfCanvasElementKind::Text
+                    | PdfCanvasElementKind::OcrText
                     | PdfCanvasElementKind::VectorPath
                     | PdfCanvasElementKind::Image
                     | PdfCanvasElementKind::Form
@@ -438,16 +460,44 @@ fn kind_name(kind: PdfCanvasElementKind) -> &'static str {
     }
 }
 
+/// The signatures a redaction would append a change after.
+///
+/// Usage rights are not counted. Adobe signs forms such as the IRS W-9 so
+/// that old versions of Reader let people fill them in and save; that
+/// signature is the publisher's switch for Reader features, not anyone's
+/// signature on the content, and any edit at all ends it.
 fn signature_count(document: &PdfDocument) -> u32 {
     document
         .objects()
         .filter(|(_, object)| {
             object.as_dict().is_some_and(|dict| {
-                dict.get("Type").and_then(Object::as_name) == Some("Sig")
-                    || (dict.contains("ByteRange") && dict.contains("Contents"))
+                (dict.get("Type").and_then(Object::as_name) == Some("Sig")
+                    || (dict.contains("ByteRange") && dict.contains("Contents")))
+                    && !grants_usage_rights(document, dict)
             })
         })
         .count()
         .try_into()
         .unwrap_or(u32::MAX)
+}
+
+/// Whether a signature only grants usage rights: every reference it signs
+/// is a `UR3` (or the older `UR`) transform.
+fn grants_usage_rights(document: &PdfDocument, signature: &Dictionary) -> bool {
+    let Some(references) = signature
+        .get("Reference")
+        .map(|value| document.resolve(value))
+        .and_then(Object::as_array)
+    else {
+        return false;
+    };
+    !references.is_empty()
+        && references.iter().all(|reference| {
+            document
+                .resolve(reference)
+                .as_dict()
+                .and_then(|reference| reference.get("TransformMethod"))
+                .and_then(Object::as_name)
+                .is_some_and(|method| method == "UR3" || method == "UR")
+        })
 }

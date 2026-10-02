@@ -60,20 +60,10 @@ fn pdf_with_parts(
     stream.extend_from_slice(content);
     stream.extend_from_slice(b"\nendstream");
     add(&mut out, 4, stream, &mut offsets);
-    add(
-        &mut out,
-        5,
-        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"
-            .to_vec(),
-        &mut offsets,
-    );
-    add(
-        &mut out,
-        6,
-        b"<< /Type /Font /Subtype /Type1 /BaseFont /Times-Bold /Encoding /WinAnsiEncoding >>"
-            .to_vec(),
-        &mut offsets,
-    );
+    // Every glyph is half an em wide, as these pages are laid out: a line is
+    // as wide as its letters, whichever face draws it.
+    add(&mut out, 5, half_em_font("Helvetica"), &mut offsets);
+    add(&mut out, 6, half_em_font("Times-Bold"), &mut offsets);
     for (index, body) in extra_objects.iter().enumerate() {
         add(&mut out, 7 + index, body.clone(), &mut offsets);
     }
@@ -842,6 +832,16 @@ fn rewriting_a_right_aligned_line_keeps_its_right_edge() {
         (after_right - before_right).abs() < 0.5,
         "right edge moved from {before_right} to {after_right}"
     );
+}
+
+/// A standard-face font object whose every glyph is half an em wide.
+fn half_em_font(base: &str) -> Vec<u8> {
+    format!(
+        "<< /Type /Font /Subtype /Type1 /BaseFont /{base} /Encoding /WinAnsiEncoding \
+         /FirstChar 32 /LastChar 255 /Widths [{}] >>",
+        vec!["500"; 224].join(" ")
+    )
+    .into_bytes()
 }
 
 /// A standard-face font object, with every glyph from space to tilde `width`

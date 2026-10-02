@@ -5,13 +5,15 @@
 //! For a sample of the text on every page it tries the boxes a person draws:
 //! the middle of a line, a single word's worth, a whole line exactly, the line
 //! with a loose margin, and a block over several lines. Each result is checked:
-//! nothing under the box may still be read from the file, and every run of
-//! text clear of the box must still be there. Refusals are tallied by reason.
+//! nothing under the box may still be read from the file, every run of text
+//! clear of the box must still be there, and the page must look the same
+//! outside the box. Refusals are tallied by reason.
 
 use std::collections::BTreeMap;
 use std::time::Instant;
 
 use one_pdf::codec::pdf::canvas::{PdfCanvas, PdfCanvasBounds, PdfCanvasElementKind};
+use one_pdf::codec::pdf::raster::{render_page_with_password, RenderedPage};
 use one_pdf::codec::pdf::redact::{redact_pdf, PdfRedactionOptions, PdfRedactionRegion};
 
 const SAMPLES_PER_FILE: usize = 30;
@@ -47,6 +49,7 @@ fn main() {
             })
             .collect();
         println!("== {file}: {} pages, {} text runs", canvas.pages().len(), texts.len());
+        let mut renders: BTreeMap<u32, Option<RenderedPage>> = BTreeMap::new();
         let step = (texts.len() / SAMPLES_PER_FILE).max(1);
         let mut outcomes: BTreeMap<String, usize> = BTreeMap::new();
         // Boxes at places on the page, whatever is there: what a picture, a
@@ -102,8 +105,13 @@ fn main() {
                     PdfRedactionOptions::default(),
                 );
                 let elapsed = started.elapsed().as_millis();
+                let before = renders
+                    .entry(*page_index)
+                    .or_insert_with(|| render_page_with_password(&bytes, "", *page_index, 1.0).ok());
                 let key = match outcome {
-                    Ok(result) => match check(&canvas, &result.bytes, *page_index, region) {
+                    Ok(result) => match check(&canvas, &result.bytes, *page_index, region)
+                        .or_else(|| before.as_ref().and_then(|before| changed_outside(before, &result.bytes, *page_index, region)))
+                    {
                         None => "ok".to_string(),
                         Some(problem) => {
                             println!("  PROBLEM {name} p{} {:?} over {:?}: {problem}", page_index + 1, region, short(text));
@@ -162,6 +170,41 @@ fn main() {
     for (key, count) in &totals {
         println!("  {count:4}  {key}");
     }
+}
+
+/// Pixels that changed outside the box, if more than antialiasing explains:
+/// a fill cut in the wrong place, a dash pattern moved, a picture whose
+/// colours changed when it was written back.
+fn changed_outside(before: &RenderedPage, bytes: &[u8], page_index: u32, region: PdfCanvasBounds) -> Option<String> {
+    let after = match render_page_with_password(bytes, "", page_index, 1.0) {
+        Ok(after) => after,
+        Err(error) => return Some(format!("render: {error}")),
+    };
+    if (after.width, after.height) != (before.width, before.height) {
+        return Some("render: the page changed size".to_string());
+    }
+    let margin = 2.0;
+    let mut changed = 0usize;
+    let mut first = None;
+    for y in 0..before.height as usize {
+        for x in 0..before.width as usize {
+            let (fx, fy) = (x as f64 + 0.5, y as f64 + 0.5);
+            if fx > region.left - margin
+                && fx < region.right() + margin
+                && fy > region.top - margin
+                && fy < region.bottom() + margin
+            {
+                continue;
+            }
+            let at = (y * before.width as usize + x) * 4;
+            let differs = (0..3).any(|channel| before.pixels[at + channel].abs_diff(after.pixels[at + channel]) > 48);
+            if differs {
+                changed += 1;
+                first.get_or_insert((x, y));
+            }
+        }
+    }
+    (changed > 30).then(|| format!("changed outside the box: {changed} pixels, first at {:?}", first.unwrap_or_default()))
 }
 
 fn short(text: &str) -> String {

@@ -40,8 +40,8 @@ use super::page::{page_content_checked, pages, Page};
 use super::redact_image::{cut_picture, Decoders};
 use super::redact_path::{Path, Point, StrokePiece};
 use super::redact_text::{
-    may_hide_letters, measurable, string_operand, string_patches, without_any_letters,
-    without_hidden_letters,
+    hidden_text, may_hide_letters, measurable, string_operand, string_patches,
+    without_any_letters, without_hidden_letters,
 };
 use super::text::{extract_page_text_with_forms, form_use_counts, Matrix, PageText};
 use crate::core::error::{CoreError, Result};
@@ -68,6 +68,199 @@ pub(crate) fn cut_partly_covered(
     };
     let cut = Walk::run(&document, source, password, regions, Mode::Cut)?;
     Ok(cut.or(unshared))
+}
+
+/// Take every picture and form the redacted pages no longer draw out of their
+/// resources, and out of the resources of the forms they draw, and drop their
+/// thumbnails. Returns the
+/// document as an incremental update of `bytes`, or `None` when nothing was
+/// listed without being drawn.
+///
+/// A cut picture is drawn under a new name, and one wholly under a box is no
+/// longer drawn at all, but the resources still name the original. Anything
+/// named there is in use, so even rewriting the file without its history
+/// would keep the original, whole, in the file.
+pub(crate) fn drop_undrawn_xobjects(bytes: &[u8], password: &str, page_indices: &[u32]) -> Result<Option<Vec<u8>>> {
+    let document = PdfDocument::parse_with_password(bytes, password)?;
+    let mut objects: Vec<(ObjectId, Object)> = Vec::new();
+    let mut visited: HashSet<ObjectId> = HashSet::new();
+    for page in pages(&document).iter().filter(|page| page_indices.contains(&(page.index as u32))) {
+        let content = page_content_checked(&document, page)?;
+        let mut forms = Vec::new();
+        let resources = without_undrawn(&document, &page.resources, &content, &mut forms)?;
+        // A page's thumbnail is a picture of what it showed before.
+        if resources.is_some() || page.dict.get("Thumb").is_some() {
+            if let Some(page_id) = page.id {
+                let mut dict = page.dict.clone();
+                if let Some(resources) = resources {
+                    dict.set("Resources", Object::Dictionary(resources));
+                }
+                update_page_for_new_content(&mut dict);
+                objects.push((page_id, Object::Dictionary(dict)));
+            }
+        }
+        // Each form a redacted page draws, at any depth, once.
+        while let Some(id) = forms.pop() {
+            if !visited.insert(id) {
+                continue;
+            }
+            let Some(stream) = document.resolve(&Object::Reference(id)).as_stream().cloned() else {
+                continue;
+            };
+            let Some(resources) = stream
+                .dict
+                .get("Resources")
+                .map(|value| document.resolve(value))
+                .and_then(Object::as_dict)
+                .cloned()
+            else {
+                continue;
+            };
+            let content = document.stream_data_strict(&Object::Reference(id))?;
+            if let Some(resources) = without_undrawn(&document, &resources, &content, &mut forms)? {
+                let mut dict = stream.dict.clone();
+                for key in ["Filter", "DecodeParms", "DL"] {
+                    dict.remove(key);
+                }
+                dict.set("Resources", Object::Dictionary(resources));
+                dict.set("Length", Object::Integer(content.len() as i64));
+                objects.push((id, Object::Stream(Stream { dict, raw: content })));
+            }
+        }
+    }
+    if objects.is_empty() {
+        return Ok(None);
+    }
+    append_objects(&document, bytes, objects).map(Some)
+}
+
+/// `resources` without the pictures and forms `content` does not draw, or
+/// `None` when it draws all it names. The forms it draws are added to
+/// `forms`.
+///
+/// Left as they are when something else could draw through them: a form
+/// drawn here without resources of its own, or a Type 3 font without its own.
+fn without_undrawn(
+    document: &PdfDocument,
+    resources: &Dictionary,
+    content: &[u8],
+    forms: &mut Vec<ObjectId>,
+) -> Result<Option<Dictionary>> {
+    let Some(xobjects) = document.resolve_in(resources, "XObject").and_then(Object::as_dict) else {
+        return Ok(None);
+    };
+    let operations = parse_content_strict(content)?;
+    let drawn: HashSet<&str> = operations
+        .iter()
+        .filter(|operation| operation.operator == "Do")
+        .filter_map(|operation| operation.name(0))
+        .collect();
+    let has_own_resources = |dict: &Dictionary| dict.get("Resources").is_some();
+    for name in &drawn {
+        let Some(entry) = xobjects.get(name) else {
+            continue;
+        };
+        let Some(dict) = document.resolve(entry).as_dict() else {
+            continue;
+        };
+        if dict.get("Subtype").and_then(Object::as_name) == Some("Form") {
+            if !has_own_resources(dict) {
+                return Ok(None);
+            }
+            if let Some(id) = entry.as_reference() {
+                forms.push(id);
+            }
+        }
+    }
+    let type3_without_resources = document
+        .resolve_in(resources, "Font")
+        .and_then(Object::as_dict)
+        .is_some_and(|fonts| {
+            fonts.iter().any(|(_, font)| {
+                document.resolve(font).as_dict().is_some_and(|font| {
+                    font.get("Subtype").and_then(Object::as_name) == Some("Type3") && !has_own_resources(font)
+                })
+            })
+        });
+    if type3_without_resources {
+        return Ok(None);
+    }
+    let undrawn: Vec<String> = xobjects
+        .iter()
+        .map(|(name, _)| name.to_string())
+        .filter(|name| !drawn.contains(name.as_str()))
+        .collect();
+    if undrawn.is_empty() {
+        return Ok(None);
+    }
+    let mut kept = xobjects.clone();
+    for name in &undrawn {
+        kept.remove(name);
+    }
+    let mut resources = resources.clone();
+    resources.set("XObject", Object::Dictionary(kept));
+    Ok(Some(resources))
+}
+
+/// The first page on which a letter a region hides can still be read from
+/// `bytes`, the redaction's result: the last check before it is handed back.
+///
+/// Everything partly under a box is cut before the canvas removes what is
+/// wholly under one, and the canvas then leaves partly covered objects alone.
+/// A run the two passes each judged the other's, or one the cut could not
+/// address, would stay readable under the cover; this reads every run on
+/// the redacted pages again, forms included, and measures it letter by
+/// letter as the cut does.
+pub(crate) fn letters_left_under(
+    bytes: &[u8],
+    password: &str,
+    regions: &[(u32, Vec<PdfCanvasBounds>)],
+) -> Result<Option<u32>> {
+    let document = PdfDocument::parse_with_password(bytes, password)?;
+    let counts = form_use_counts(&document);
+    let all_pages = pages(&document);
+    for (page_index, page_regions) in regions {
+        let Some(page) = all_pages.iter().find(|page| page.index as u32 == *page_index) else {
+            continue;
+        };
+        let text = extract_page_text_with_forms(&document, page, &counts);
+        let mut streams: HashMap<Option<ObjectId>, Vec<Operation>> = HashMap::new();
+        for item in &text.items {
+            if item.text.trim().is_empty() {
+                continue;
+            }
+            let whole = text_run_bounds(page, item, 0.0, 1.0);
+            if !may_hide_any(page_regions, whole) {
+                continue;
+            }
+            let font = item.font_key.as_deref().and_then(|key| text.fonts.get(key));
+            let string = match (item.source, font) {
+                (Some((operation_index, string_index)), Some(_)) => {
+                    if !streams.contains_key(&item.source_stream) {
+                        let content = match item.source_stream {
+                            None => page_content_checked(&document, page)?,
+                            Some(id) => document.stream_data_strict(&Object::Reference(id))?,
+                        };
+                        streams.insert(item.source_stream, parse_content_strict(&content)?);
+                    }
+                    streams[&item.source_stream]
+                        .get(operation_index)
+                        .and_then(|operation| string_operand(operation, string_index))
+                }
+                _ => None,
+            };
+            let hidden = match (string, font) {
+                (Some(string), Some(font)) => hidden_text(page, item, font, &string, page_regions),
+                _ => None,
+            };
+            // A run that cannot be measured counts as hidden: the cut
+            // refuses those rather than leave them, so one here was missed.
+            if hidden.is_none_or(|hidden| !hidden.is_empty()) {
+                return Ok(Some(*page_index));
+            }
+        }
+    }
+    Ok(None)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -810,4 +1003,93 @@ fn apply(content: &[u8], mut patches: Vec<(usize, usize, Vec<u8>)>) -> Result<Ve
         limit = start;
     }
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// One 200 × 200 page showing `content` with Helvetica as `/F1`.
+    fn page_with(content: &[u8]) -> Vec<u8> {
+        pdf_of(&[
+            b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),
+            b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_vec(),
+            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>".to_vec(),
+            [format!("<< /Length {} >>\nstream\n", content.len()).into_bytes(), content.to_vec(), b"\nendstream".to_vec()].concat(),
+            b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_vec(),
+        ])
+    }
+
+    /// A file of `objects`, numbered from 1.
+    fn pdf_of(objects: &[Vec<u8>]) -> Vec<u8> {
+        let mut out = b"%PDF-1.7\n".to_vec();
+        let mut offsets = Vec::new();
+        for (index, object) in objects.iter().enumerate() {
+            offsets.push(out.len());
+            out.extend_from_slice(format!("{} 0 obj\n", index + 1).as_bytes());
+            out.extend_from_slice(object);
+            out.extend_from_slice(b"\nendobj\n");
+        }
+        let xref = out.len();
+        out.extend_from_slice(format!("xref\n0 {}\n0000000000 65535 f \n", objects.len() + 1).as_bytes());
+        for offset in offsets {
+            out.extend_from_slice(format!("{offset:010} 00000 n \n").as_bytes());
+        }
+        out.extend_from_slice(
+            format!("trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n", objects.len() + 1).as_bytes(),
+        );
+        out
+    }
+
+    fn bounds(left: f64, top: f64, width: f64, height: f64) -> PdfCanvasBounds {
+        PdfCanvasBounds { left, top, width, height }
+    }
+
+    #[test]
+    fn a_picture_the_page_no_longer_draws_is_no_longer_named() {
+        // What a cut leaves: the page draws the cut copy, and still names the
+        // original it replaced.
+        let content = b"q 200 0 0 200 0 0 cm /Cut Do Q";
+        let objects: [Vec<u8>; 6] = [
+            b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),
+            b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_vec(),
+            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Thumb 6 0 R /Resources << /XObject << /Original 5 0 R /Cut 6 0 R >> >> /Contents 4 0 R >>".to_vec(),
+            [format!("<< /Length {} >>\nstream\n", content.len()).into_bytes(), content.to_vec(), b"\nendstream".to_vec()].concat(),
+            b"<< /Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8 /Length 1 >>\nstream\n\x80\nendstream".to_vec(),
+            b"<< /Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8 /Length 1 >>\nstream\n\x00\nendstream".to_vec(),
+        ];
+        let bytes = pdf_of(&objects);
+        let pruned = drop_undrawn_xobjects(&bytes, "", &[0]).unwrap().expect("the original is dropped");
+        assert!(pruned.starts_with(&bytes), "an incremental update");
+        let document = PdfDocument::parse(&pruned).unwrap();
+        let page = &pages(&document)[0];
+        let xobjects = document.resolve_in(&page.resources, "XObject").and_then(Object::as_dict).unwrap();
+        assert!(xobjects.get("Original").is_none(), "{xobjects:?}");
+        assert!(xobjects.get("Cut").is_some(), "{xobjects:?}");
+        assert!(page.dict.get("Thumb").is_none(), "the thumbnail shows the page as it was");
+        // Once nothing is left to drop, nothing is written.
+        assert!(drop_undrawn_xobjects(&pruned, "", &[0]).unwrap().is_none());
+    }
+
+    #[test]
+    fn a_letter_still_under_a_box_is_found() {
+        // "Call 0803" in Helvetica 12 from (20, 100): the digits run from x 44.
+        let bytes = page_with(b"BT /F1 12 Tf 20 100 Td (Call 0803) Tj ET");
+        let over_digits = [(0, vec![bounds(45.0, 90.0, 20.0, 14.0)])];
+        assert_eq!(letters_left_under(&bytes, "", &over_digits).unwrap(), Some(0));
+        // Invisible text is still in the file.
+        let hidden = page_with(b"BT 3 Tr /F1 12 Tf 20 100 Td (Call 0803) Tj ET");
+        assert_eq!(letters_left_under(&hidden, "", &over_digits).unwrap(), Some(0));
+    }
+
+    #[test]
+    fn letters_clear_of_the_box_and_gaps_under_it_pass() {
+        let bytes = page_with(b"BT /F1 12 Tf 20 100 Td (Call 0803) Tj ET");
+        assert_eq!(letters_left_under(&bytes, "", &[(0, vec![bounds(100.0, 90.0, 50.0, 14.0)])]).unwrap(), None);
+        // What a cut leaves: the digits are a gap of their width.
+        let cut = page_with(b"BT /F1 12 Tf 20 100 Td [(Call ) -2780] TJ ET");
+        assert_eq!(letters_left_under(&cut, "", &[(0, vec![bounds(45.0, 90.0, 20.0, 14.0)])]).unwrap(), None);
+        // A line the box only grazes stays: 0.05 pt into the "C".
+        assert_eq!(letters_left_under(&bytes, "", &[(0, vec![bounds(0.0, 90.0, 20.05, 14.0)])]).unwrap(), None);
+    }
 }

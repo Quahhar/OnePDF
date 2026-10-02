@@ -312,6 +312,7 @@ impl Path {
     /// What this path strokes outside `quad`: each piece is a subpath of its
     /// own, with how far along its original subpath it starts, which is the
     /// dash phase it has to resume at.
+    #[cfg(test)]
     pub(crate) fn stroke_outside(&self, quad: &[Point; 4]) -> Vec<StrokePiece> {
         self.subpaths
             .iter()

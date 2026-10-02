@@ -302,18 +302,32 @@ class _SecurityPanelState extends State<SecurityPanel> {
     if (!mounted) return;
     final bytes = await widget.session.bytes();
     if (!mounted) return;
-    final result = await guard(
-      context,
-      () => doc.redactPdfDocument(
-        bytes: bytes,
-        password: widget.session.password,
-        regions: widget.redactionRegions,
-        options: doc.TitanPdfRedactionOptions(
-          replacementColor: fromColor(Colors.black),
-          allowSignedDocumentChange: false,
-        ),
-      ),
-    );
+    Future<doc.TitanPdfRedactionResult> redact(bool signed) =>
+        doc.redactPdfDocument(
+          bytes: bytes,
+          password: widget.session.password,
+          regions: widget.redactionRegions,
+          options: doc.TitanPdfRedactionOptions(
+            replacementColor: fromColor(Colors.black),
+            allowSignedDocumentChange: signed,
+          ),
+        );
+    final result = await guard(context, () async {
+      try {
+        return await redact(false);
+      } catch (error) {
+        // A signed file is redacted only once the person says so.
+        if (!'$error'.contains('signature') || !mounted) rethrow;
+        final agreed = await confirm(
+          context,
+          title: 'This file is signed',
+          message: 'Redacting breaks the signature.',
+          confirmLabel: 'Redact anyway',
+          destructive: true,
+        );
+        return agreed ? redact(true) : null;
+      }
+    });
     if (result != null) {
       await widget.onReplaceBytes(result.bytes, 'Redaction applied');
     }

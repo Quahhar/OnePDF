@@ -5,6 +5,7 @@ import { EngineError } from "../engine/errors";
 import type { TitanPdfCanvasBounds, TitanPdfRedactionRegion } from "../engine/generated/api";
 import { catalog, pageFor, type Preset, type SidePage, type Target } from "./catalog";
 import { CommandPalette, type PaletteItem } from "./CommandPalette";
+import { Dialog } from "./Dialog";
 import { Icon } from "./icons";
 import { isTyping, modifierKey } from "./keys";
 import { sizeOf, whenOpened, type LibraryEntry } from "./library";
@@ -190,6 +191,9 @@ export function Workspace({
    */
   const [redactions, setRedactions] = useState<TitanPdfRedactionRegion[]>([]);
   const [applying, setApplying] = useState(false);
+  // A redaction of a signed file, waiting for a yes: whether it also rewrites
+  // the file's history.
+  const [signedRedaction, setSignedRedaction] = useState<{ rewrite: boolean } | null>(null);
   const [found, setFound] = useState<{ pageIndex: number; bounds: TitanPdfCanvasBounds } | null>(null);
   const [palette, setPalette] = useState(false);
   const theme = useTheme();
@@ -254,18 +258,20 @@ export function Workspace({
     setLastColor(color);
   };
 
-  const applyRedactions = async (rewrite: boolean) => {
+  const applyRedactions = async (rewrite: boolean, signed = false) => {
     if (redactions.length === 0) return;
     setApplying(true);
     try {
       const source = await bytes();
       const result = await engine.redactPdfDocument(source, doc.password, redactions, {
         replacementColor: { red: 0, green: 0, blue: 0 },
-        allowSignedDocumentChange: false,
+        allowSignedDocumentChange: signed,
       });
       let output = result.bytes;
       // A redaction is appended, so the removed content survives in the
       // file's earlier revision until the file is rewritten without it.
+      // Any signature left is one the person agreed to break, or a form's
+      // usage rights, which the redaction has already ended.
       if (rewrite) {
         const rewritten = await engine.optimizePdfDocument(output, doc.password, {
           maxImageDimension: null,
@@ -273,7 +279,7 @@ export function Workspace({
           subsetFonts: true,
           deduplicateObjects: true,
           dropOrphans: true,
-          allowSignatureInvalidation: false,
+          allowSignatureInvalidation: true,
         });
         output = rewritten.bytes;
       }
@@ -284,6 +290,10 @@ export function Workspace({
         `Removed ${regionsApplied} region${regionsApplied === 1 ? "" : "s"}` + (rewrite ? "" : ". Still in the file's history"),
       );
     } catch (error) {
+      if (!signed && error instanceof EngineError && error.message.includes("signature")) {
+        setSignedRedaction({ rewrite });
+        return;
+      }
       onError(error instanceof EngineError ? error.message : `Not redacted: ${error instanceof Error ? error.message : String(error)}`);
     } finally {
       setApplying(false);
@@ -548,6 +558,33 @@ export function Workspace({
           found={found && found.pageIndex === pageIndex ? found.bounds : null}
         />
       </main>
+
+      {signedRedaction && (
+        <Dialog
+          title="This file is signed"
+          onDismiss={() => setSignedRedaction(null)}
+          actions={
+            <>
+              <button type="button" className="btn btn-secondary" onClick={() => setSignedRedaction(null)}>
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn btn-danger"
+                onClick={() => {
+                  const { rewrite } = signedRedaction;
+                  setSignedRedaction(null);
+                  void applyRedactions(rewrite, true);
+                }}
+              >
+                Redact anyway
+              </button>
+            </>
+          }
+        >
+          <p className="dialog-note">Redacting breaks the signature.</p>
+        </Dialog>
+      )}
 
       {palette && (
         <CommandPalette

@@ -469,8 +469,13 @@ fn plain_page(content: &str, resources: &str, objects: &[Vec<u8>]) -> Vec<u8> {
         )
         .into_bytes(),
         stream("", content.as_bytes()),
-        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"
-            .to_vec(),
+        // Every glyph half an em wide, as these pages are laid out.
+        format!(
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding \
+             /FirstChar 32 /LastChar 255 /Widths [{}] >>",
+            vec!["500"; 224].join(" ")
+        )
+        .into_bytes(),
     ];
     all.extend(objects.iter().cloned());
     pdf_of(&all)

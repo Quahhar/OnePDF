@@ -299,22 +299,44 @@ fn a_box_over_part_of_a_line_takes_out_only_the_letters_under_it() {
 }
 
 #[test]
-fn partial_shared_forms_painted_clips_and_piece_info_refuse_before_output() {
+fn a_box_over_one_use_of_a_shared_form_cuts_only_that_use() {
+    // Page 4 draws one form twice, side by side, and each use shows "Twice".
     let forms = fixture("titan-forms.pdf");
     let canvas = PdfCanvas::from_bytes(&forms).expect("forms canvas");
-    let shared = canvas.pages()[3]
+    let uses: Vec<PdfCanvasBounds> = canvas.pages()[3]
         .elements
         .iter()
-        .find(|element| element.kind == PdfCanvasElementKind::Form)
-        .expect("shared form invocation");
-    let sliver = PdfCanvasBounds {
-        width: shared.bounds.width / 2.0,
-        ..shared.bounds
-    };
-    let error = redact_pdf(&forms, &[region(3, sliver)], PdfRedactionOptions::default())
-        .expect_err("partial shared form refuses");
-    assert!(error.to_string().contains("shared Form XObject"), "{error}");
+        .filter(|element| element.text.as_deref() == Some("Twice"))
+        .map(|element| element.bounds)
+        .collect();
+    assert_eq!(uses.len(), 2, "the fixture draws the shared form twice");
+    let first = if uses[0].left < uses[1].left { uses[0] } else { uses[1] };
+    let result = redact_pdf(&forms, &[region(3, first)], PdfRedactionOptions::default())
+        .expect("a box over one use of a shared form is redacted");
+    assert!(result.bytes.starts_with(&forms), "redaction is append-only");
 
+    let after = PdfCanvas::from_bytes(&result.bytes).expect("reopen");
+    let left: Vec<PdfCanvasBounds> = after.pages()[3]
+        .elements
+        .iter()
+        .filter(|element| element.text.as_deref() == Some("Twice"))
+        .map(|element| element.bounds)
+        .collect();
+    assert_eq!(left.len(), 1, "only the covered use loses its word: {left:?}");
+    assert!(left[0].left > first.right(), "the other use keeps its word: {left:?}");
+    for page in [0usize, 1, 2] {
+        assert_eq!(
+            after.pages()[page].text(),
+            canvas.pages()[page].text(),
+            "page {} is unchanged",
+            page + 1
+        );
+    }
+    black_at(&result.bytes, "", 3, first);
+}
+
+#[test]
+fn painted_clips_and_piece_info_refuse_before_output() {
     // A path that is painted *and* clips is an object whose removal would lift
     // its clip from everything drawn after it.
     let painted_clip = single_page_pdf(b"q 0 0 100 100 re W f 10 10 50 40 re f Q\n", "", false);
@@ -380,6 +402,35 @@ fn a_signed_document_requires_explicit_post_signature_change_consent() {
 }
 
 #[test]
+fn usage_rights_are_not_a_signature_on_the_content() {
+    // How the IRS signs its fillable forms so old Readers can save them.
+    let mut source = single_page_pdf(b"BT /F1 12 Tf 20 100 Td (secret) Tj ET\n", "secret", false);
+    let rights = b"6 0 obj\n<< /Type /Sig /Filter /Adobe.PPKLite /SubFilter /adbe.pkcs7.detached /Reference [<< /Type /SigRef /TransformMethod /UR3 /TransformParams << /Type /TransformParams /V /2.2 /Form [/FillIn] >> >>] /ByteRange [0 0 0 0] /Contents <00> >>\nendobj\n";
+    let prev = String::from_utf8_lossy(&source)
+        .rsplit("startxref\n")
+        .next()
+        .and_then(|tail| tail.lines().next())
+        .and_then(|line| line.trim().parse::<usize>().ok())
+        .expect("startxref");
+    let offset = source.len();
+    source.extend_from_slice(rights);
+    let xref = source.len();
+    source.extend_from_slice(
+        format!("xref\n6 1\n{offset:010} 00000 n \ntrailer\n<< /Size 7 /Root 1 0 R /Prev {prev} >>\nstartxref\n{xref}\n%%EOF\n").as_bytes(),
+    );
+    let canvas = PdfCanvas::from_bytes(&source).expect("rights-enabled canvas");
+    let text = canvas.pages()[0]
+        .elements
+        .iter()
+        .find(|element| element.text.as_deref() == Some("secret"))
+        .expect("secret");
+    let result = redact_pdf(&source, &[region(0, text.bounds)], PdfRedactionOptions::default())
+        .expect("usage rights need no consent");
+    assert_eq!(result.report.signatures_affected, 0);
+    assert!(!page_text(&result.bytes).contains("secret"));
+}
+
+#[test]
 fn crop_box_coordinates_are_the_visible_page_coordinates() {
     let source = cropped_text_pdf();
     let canvas = PdfCanvas::from_bytes(&source).expect("cropped canvas");
@@ -403,6 +454,224 @@ fn crop_box_coordinates_are_the_visible_page_coordinates() {
         .expect("reopen")
         .text()
         .contains("cropped secret"));
+}
+
+/// "Call 0803 555 0199 today" in Helvetica 12 from (20, 100): the number
+/// runs from x 44 to 124.064 and "today" starts at 127.4.
+const CALL_LINE: &[u8] = b"BT /F1 12 Tf 20 100 Td (Call 0803 555 0199 today) Tj ET\n";
+
+/// The box over the number of [`CALL_LINE`], in display space.
+fn call_number_box() -> PdfCanvasBounds {
+    PdfCanvasBounds { left: 45.0, top: 90.0, width: 78.0, height: 14.0 }
+}
+
+fn assert_number_cut(bytes: &[u8]) {
+    let text = page_text(bytes);
+    for digits in ["0803", "555", "0199"] {
+        assert!(!text.contains(digits), "{digits} survived: {text:?}");
+    }
+    assert!(text.contains("Call") && text.contains("today"), "the words either side were lost: {text:?}");
+}
+
+#[test]
+fn a_background_behind_the_line_gets_a_hole_and_stays_everywhere_else() {
+    // A browser-printed mail: the page's background is one rectangle behind
+    // every line, so a box over a few words covers part of it.
+    let mut content = b"0.8 g 0 0 200 200 re f 0 g\n".to_vec();
+    content.extend_from_slice(CALL_LINE);
+    let source = single_page_pdf(&content, "", false);
+    let result = redact_pdf(&source, &[region(0, call_number_box())], PdfRedactionOptions::default())
+        .expect("a box over a line on a background is redacted");
+    assert_number_cut(&result.bytes);
+    black_at(&result.bytes, "", 0, call_number_box());
+
+    let cut = before_cover(&result.bytes);
+    assert!(pixel(&cut, 0, 84.0, 97.0)[0] > 250, "no hole in the background under the box");
+    for (x, y) in [(10.0, 10.0), (40.0, 97.0), (150.0, 150.0), (84.0, 120.0)] {
+        let gray = pixel(&result.bytes, 0, x, y)[0];
+        assert!((200..=208).contains(&gray), "the background at ({x}, {y}) is {gray}");
+    }
+}
+
+/// A page that is one 20 × 20 picture of mid-gray, drawn over all of it.
+fn scan_pdf(image: Vec<u8>) -> Vec<u8> {
+    write_pdf(vec![
+        b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_vec(),
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << /XObject << /Im1 5 0 R >> >> /Contents 4 0 R >>".to_vec(),
+        stream_object("", b"q 200 0 0 200 0 0 cm /Im1 Do Q"),
+        image,
+    ])
+}
+
+fn a_scan_loses_the_pixels_under_the_box(source: Vec<u8>) {
+    let scan = PdfCanvasBounds { left: 50.0, top: 50.0, width: 100.0, height: 40.0 };
+    let result = redact_pdf(&source, &[region(0, scan)], PdfRedactionOptions::default())
+        .expect("a box over part of a scan is redacted");
+    assert!(result.bytes.starts_with(&source));
+    black_at(&result.bytes, "", 0, scan);
+    // Before the cover is drawn, the picture itself is black under the box.
+    let cut = before_cover(&result.bytes);
+    assert!(pixel(&cut, 0, 100.0, 70.0)[0] < 16, "the picture still shows under the box");
+    for (x, y) in [(20.0, 20.0), (100.0, 120.0), (40.0, 70.0), (160.0, 70.0)] {
+        let before = pixel(&source, 0, x, y)[0];
+        let after = pixel(&cut, 0, x, y)[0];
+        assert!(before.abs_diff(after) <= 6, "the picture changed outside the box at ({x}, {y}): {before} -> {after}");
+    }
+}
+
+#[test]
+fn a_scan_under_the_box_loses_those_pixels_and_keeps_the_rest() {
+    let gray = vec![128u8; 20 * 20];
+    a_scan_loses_the_pixels_under_the_box(scan_pdf(stream_object(
+        "/Type /XObject /Subtype /Image /Width 20 /Height 20 /ColorSpace /DeviceGray /BitsPerComponent 8",
+        &gray,
+    )));
+
+    let mut jpeg = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, 90)
+        .encode(&gray, 20, 20, image::ExtendedColorType::L8)
+        .expect("encode a JPEG");
+    a_scan_loses_the_pixels_under_the_box(scan_pdf(stream_object(
+        "/Type /XObject /Subtype /Image /Width 20 /Height 20 /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /DCTDecode",
+        &jpeg,
+    )));
+}
+
+#[test]
+fn a_form_nested_in_a_shared_form_is_cut_for_the_covered_use_only() {
+    // A design tool's page: one form drawn twice, and inside it another form
+    // with a panel and a line of its own.
+    let outer = stream_object(
+        "/Type /XObject /Subtype /Form /BBox [0 0 90 60] /Resources << /Font << /F1 5 0 R >> /XObject << /Fm2 7 0 R >> >>",
+        b"BT /F1 10 Tf 5 40 Td (secret 12345) Tj ET /Fm2 Do",
+    );
+    let inner = stream_object(
+        "/Type /XObject /Subtype /Form /BBox [0 0 90 30] /Resources << /Font << /F1 5 0 R >> >>",
+        b"0.8 g 0 0 90 30 re f 0 g BT /F1 10 Tf 5 10 Td (inner 678) Tj ET",
+    );
+    let content = b"q 1 0 0 1 10 100 cm /Fm1 Do Q q 1 0 0 1 105 100 cm /Fm1 Do Q";
+    let source = write_pdf(vec![
+        b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_vec(),
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << /Font << /F1 5 0 R >> /XObject << /Fm1 6 0 R >> >> /Contents 4 0 R >>".to_vec(),
+        stream_object("", content),
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_vec(),
+        outer,
+        inner,
+    ]);
+    // Over "t 12345" of the first use's line and "678" of its panel.
+    let covered = PdfCanvasBounds { left: 40.0, top: 45.0, width: 40.0, height: 50.0 };
+    let result = redact_pdf(&source, &[region(0, covered)], PdfRedactionOptions::default())
+        .expect("a box over part of a nested shared form is redacted");
+    let text = page_text(&result.bytes);
+    assert_eq!(text.matches("secret 12345").count(), 1, "{text:?}");
+    assert_eq!(text.matches("inner 678").count(), 1, "{text:?}");
+    assert_eq!(text.matches("secre").count(), 2, "{text:?}");
+    assert_eq!(text.matches("inner").count(), 2, "{text:?}");
+    assert_eq!(text.matches("12345").count(), 1, "{text:?}");
+
+    let cut = before_cover(&result.bytes);
+    // The panels run from y 70 to 100; their lines of text sit below y 82.
+    assert!(pixel(&cut, 0, 60.0, 75.0)[0] > 250, "the covered use's panel has no hole");
+    assert!((200..=208).contains(&pixel(&cut, 0, 30.0, 75.0)[0]), "the covered use's panel lost more than the box");
+    assert!((200..=208).contains(&pixel(&cut, 0, 155.0, 75.0)[0]), "the other use's panel changed");
+}
+
+#[test]
+fn a_dashed_rule_through_the_box_keeps_its_dashes_outside() {
+    let source = single_page_pdf(b"0 g 2 w [6 4] 0 d 20 100 m 180 100 l S\n", "", false);
+    let covered = PdfCanvasBounds { left: 80.0, top: 95.0, width: 40.0, height: 10.0 };
+    let result = redact_pdf(&source, &[region(0, covered)], PdfRedactionOptions::default())
+        .expect("a box over part of a dashed rule is redacted");
+    let cut = before_cover(&result.bytes);
+    let before = render_page_with_password(&source, "", 0, 1.0).expect("render source");
+    let after = render_page_with_password(&cut, "", 0, 1.0).expect("render cut");
+    let dark = |rendered: &one_pdf::codec::pdf::raster::RenderedPage, x: usize| {
+        rendered.pixels[(100 * rendered.width as usize + x) * 4] < 128
+    };
+    for x in (20..78).chain(122..180) {
+        assert_eq!(dark(&before, x), dark(&after, x), "the dashes moved at x {x}");
+    }
+    assert!((82..118).all(|x| !dark(&after, x)), "the rule still runs under the box");
+}
+
+#[test]
+fn a_letter_kerned_into_the_box_stays() {
+    let source = single_page_pdf(CALL_LINE, "", false);
+    // The box reaches 0.05 pt into the "t" of "today".
+    let covered = PdfCanvasBounds { left: 44.0, top: 90.0, width: 83.45, height: 14.0 };
+    let result = redact_pdf(&source, &[region(0, covered)], PdfRedactionOptions::default())
+        .expect("redact the number");
+    assert_number_cut(&result.bytes);
+    let text = page_text(&result.bytes);
+    assert!(text.contains("today"), "{text:?}");
+}
+
+#[test]
+fn a_scan_s_hidden_words_are_cut_with_it() {
+    // A phone scan: the page is a picture, and the recognised words are
+    // invisible text laid over it.
+    let gray = vec![200u8; 20 * 20];
+    let source = write_pdf(vec![
+        b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_vec(),
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << /Font << /F1 5 0 R >> /XObject << /Im1 6 0 R >> >> /Contents 4 0 R >>".to_vec(),
+        stream_object("", b"q 200 0 0 200 0 0 cm /Im1 Do Q BT 3 Tr /F1 12 Tf 20 100 Td (Call 0803 555 0199 today) Tj ET"),
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_vec(),
+        stream_object(
+            "/Type /XObject /Subtype /Image /Width 20 /Height 20 /ColorSpace /DeviceGray /BitsPerComponent 8",
+            &gray,
+        ),
+    ]);
+    let result = redact_pdf(&source, &[region(0, call_number_box())], PdfRedactionOptions::default())
+        .expect("a box over part of a scan's recognised line is redacted");
+    assert_number_cut(&result.bytes);
+    black_at(&result.bytes, "", 0, call_number_box());
+}
+
+/// The file as it stood before the cover was drawn: everything cut and
+/// removed, but nothing over it yet. The cover is the picture the canvas adds,
+/// named `TitanImage…`; a revision after it only tidies the resources.
+fn before_cover(bytes: &[u8]) -> Vec<u8> {
+    let ends: Vec<usize> = bytes
+        .windows(5)
+        .enumerate()
+        .filter(|(_, window)| *window == b"%%EOF")
+        .map(|(at, _)| at + 5)
+        .collect();
+    for end in ends.iter().rev() {
+        let mut earlier = bytes[..*end].to_vec();
+        earlier.push(b'\n');
+        let document = PdfDocument::parse(&earlier).expect("an earlier revision");
+        let covered = pages(&document).iter().any(|page| {
+            document
+                .resolve_in(&page.resources, "XObject")
+                .and_then(|xobjects| xobjects.as_dict())
+                .is_some_and(|xobjects| xobjects.iter().any(|(name, _)| name.starts_with("TitanImage")))
+        });
+        if !covered {
+            return earlier;
+        }
+    }
+    panic!("the redaction drew no cover");
+}
+
+fn pixel(bytes: &[u8], page: u32, x: f64, y: f64) -> [u8; 4] {
+    let rendered = render_page_with_password(bytes, "", page, 1.0).expect("render");
+    let at = (y as usize * rendered.width as usize + x as usize) * 4;
+    rendered.pixels[at..at + 4].try_into().expect("a pixel")
+}
+
+fn page_text(bytes: &[u8]) -> String {
+    PdfCanvas::from_bytes(bytes).expect("reopen").pages()[0].text().to_string()
+}
+
+fn stream_object(dict: &str, data: &[u8]) -> Vec<u8> {
+    let mut out = format!("<< {dict} /Length {} >>\nstream\n", data.len()).into_bytes();
+    out.extend_from_slice(data);
+    out.extend_from_slice(b"\nendstream");
+    out
 }
 
 fn single_page_pdf(content: &[u8], _text: &str, signed: bool) -> Vec<u8> {
