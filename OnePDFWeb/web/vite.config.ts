@@ -20,7 +20,14 @@ const isolation = {
  */
 const host = "127.0.0.1";
 
+/**
+ * Where the site is served from. `/` on its own host; a folder when it is
+ * published inside another site: `ONEPDF_BASE=/OnePdf/ npm run build`.
+ */
+const base = process.env.ONEPDF_BASE ?? "/";
+
 export default defineConfig({
+  base,
   plugins: [react()],
   server: { host, headers: isolation },
   preview: { host, headers: isolation },

@@ -10,7 +10,7 @@
 import { Icon } from "../app/icons";
 import type { LibraryEntry } from "../app/library";
 import { WithLibrary } from "../app/LibraryNav";
-import { accepts, pathOf, questionsPathOf, type ToolPage } from "./pages";
+import { accepts, pathOf, questionsPathOf, siteBase, type ToolPage } from "./pages";
 
 /** "Merge PDF files" → "merge PDF files"; an acronym keeps its capitals. */
 function howTo(page: ToolPage): string {
@@ -36,7 +36,7 @@ export function Landing({ page, onChoose, entries, onOpen, busy }: Props) {
         <nav className="crumbs" aria-label="Breadcrumb">
           <ol>
             <li>
-              <a href="/">OnePDF</a>
+              <a href={`${siteBase}/`}>OnePDF</a>
             </li>
             <li>
               <a href={pathOf(page)} aria-current="page">

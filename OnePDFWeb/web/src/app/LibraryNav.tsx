@@ -1,7 +1,7 @@
 import { useEffect, useRef, type ReactNode } from "react";
 
 import { SiteFooter } from "../site/SiteChrome";
-import { categories, pathOf, toolBySlug, toolsIn } from "../site/pages";
+import { categories, pathOf, siteBase, toolBySlug, toolsIn } from "../site/pages";
 import { Icon, type IconName } from "./icons";
 import { matchesFilter, type LibraryEntry, type LibraryFilter } from "./library";
 import { ThemeToggle } from "./theme";
@@ -24,7 +24,7 @@ const TOOLS_ANCHOR = "tools";
 const SHOW = "show";
 
 /** Where a library list is from a page that is not the home screen. */
-const filterPath = (filter: LibraryFilter) => (filter === "recent" ? "/" : `/?${SHOW}=${filter}`);
+const filterPath = (filter: LibraryFilter) => (filter === "recent" ? `${siteBase}/` : `${siteBase}/?${SHOW}=${filter}`);
 
 /** The list a home address asks for, if it names one. */
 export function filterInAddress(): LibraryFilter | null {
@@ -94,7 +94,7 @@ export function LibraryNav({ entries, filter, onFilter, current, onOpen, busy }:
         Skip to content
       </a>
       <div className="nav-top">
-        <a className="brand" href="/">
+        <a className="brand" href={`${siteBase}/`}>
           OnePDF
         </a>
         <ThemeToggle />

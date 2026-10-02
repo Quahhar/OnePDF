@@ -4,7 +4,7 @@
  * links, not buttons.
  */
 
-import { about, contact, enterprise, faq, pathOf, pricing, privacy, terms, type ArticlePage } from "./pages";
+import { about, contact, enterprise, faq, pathOf, pricing, privacy, siteBase, terms, type ArticlePage } from "./pages";
 import { site } from "./site";
 
 interface FooterLink {
@@ -47,7 +47,7 @@ export function SiteFooter() {
     <footer className="site-footer">
       <div className="footer-columns">
         <div className="footer-about">
-          <a className="site-brand" href="/">
+          <a className="site-brand" href={`${siteBase}/`}>
             {site.name}
           </a>
           <p>

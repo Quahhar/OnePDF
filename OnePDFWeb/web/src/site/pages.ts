@@ -16,6 +16,12 @@ import type { Target } from "../app/catalog";
 import type { IconName } from "../app/icons";
 import { priced, site } from "./site";
 
+/**
+ * The folder the site is served from, without its last slash: `""` at the
+ * root of its own host, `"/OnePdf"` inside another site. The build's `base`.
+ */
+export const siteBase = (import.meta.env?.BASE_URL ?? "/").replace(/\/+$/, "");
+
 export type Category = "Edit & sign" | "Organize" | "Convert from PDF" | "Convert to PDF" | "Security & scans";
 
 export const categories: readonly Category[] = ["Convert from PDF", "Convert to PDF", "Edit & sign", "Organize", "Security & scans"];
@@ -1272,7 +1278,10 @@ export const publishedPages: readonly SitePage[] = [home, ...tools, ...articles]
 
 /** The page a path shows: `/merge-pdf`, `/merge-pdf/`, `/merge-pdf.html` alike. */
 export function pageForPath(path: string): SitePage {
-  const slug = decodeURIComponent(path)
+  const decoded = decodeURIComponent(path);
+  const inside =
+    siteBase !== "" && (decoded === siteBase || decoded.startsWith(`${siteBase}/`)) ? decoded.slice(siteBase.length) : decoded;
+  const slug = inside
     .replace(/^\/+|\/+$/g, "")
     .replace(/\.html$/, "")
     .replace(/^index$/, "")
@@ -1283,7 +1292,7 @@ export function pageForPath(path: string): SitePage {
 
 /** The path of a page, with no trailing slash: the canonical form. */
 export function pathOf(page: SitePage): string {
-  return page.kind === "home" ? "/" : `/${page.slug}`;
+  return page.kind === "home" ? `${siteBase}/` : `${siteBase}/${page.slug}`;
 }
 
 /** Where a tool's questions are on the FAQ page, if it has any of its own. */

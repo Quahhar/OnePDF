@@ -439,6 +439,24 @@ nothing here is web-only except the handling.
   `Cross-Origin-Embedder-Policy: require-corp`. Without these, recognition
   runs on one thread. The dev and preview servers already send them.
 - **Model and font files:** serve them from the same origin as the app.
+- **In a folder of another site:** build with its path as the base, and
+  every link, asset and page address follows it. At tensoractivity.com it is
+  `/OnePdf/`, served by nginx from `/var/www/onepdf-web/OnePdf` (the block is
+  in `/etc/nginx/sites-available/tensoractivity.com`):
+
+  ```
+  npm run wasm && npm run models && npm run fonts
+  ONEPDF_BASE=/OnePdf/ npx vite build
+  rsync -a --delete dist/ /var/www/onepdf-web/OnePdf.new/
+  find /var/www/onepdf-web/OnePdf.new -type f -size +1k \
+    \( -name '*.wasm' -o -name '*.js' -o -name '*.css' -o -name '*.json' -o -name '*.html' -o -name '*.ttf' -o -name '*.onnx' -o -name '*.txt' \) \
+    -exec gzip -9 -k {} \;
+  mv /var/www/onepdf-web/OnePdf /var/www/onepdf-web/OnePdf.old
+  mv /var/www/onepdf-web/OnePdf.new /var/www/onepdf-web/OnePdf
+  ```
+
+  The `.gz` files are for nginx's `gzip_static`, so the 40 MB of
+  WebAssembly is compressed once and not for every visitor.
 
 ## Tests
 

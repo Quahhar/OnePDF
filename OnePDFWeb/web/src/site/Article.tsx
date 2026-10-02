@@ -5,7 +5,7 @@ import { useEffect } from "react";
 import { Icon } from "../app/icons";
 import type { LibraryEntry } from "../app/library";
 import { WithLibrary } from "../app/LibraryNav";
-import { isWritten, type ArticlePage } from "./pages";
+import { isWritten, pathOf, siteBase, type ArticlePage } from "./pages";
 
 /** The library down the side of every page, and its Open file. */
 interface Library {
@@ -28,10 +28,10 @@ export function Article({ page, ...library }: { page: ArticlePage } & Library) {
         <nav className="crumbs" aria-label="Breadcrumb">
           <ol>
             <li>
-              <a href="/">OnePDF</a>
+              <a href={`${siteBase}/`}>OnePDF</a>
             </li>
             <li>
-              <a href={`/${page.slug}`} aria-current="page">
+              <a href={pathOf(page)} aria-current="page">
                 {page.name}
               </a>
             </li>
@@ -40,7 +40,7 @@ export function Article({ page, ...library }: { page: ArticlePage } & Library) {
         <h1>{page.h1}</h1>
         {!isWritten(page) && (
           <p className="article-pending">
-            This page is still being written. <a href="/">Back to OnePDF</a>
+            This page is still being written. <a href={`${siteBase}/`}>Back to OnePDF</a>
           </p>
         )}
         {page.sections.map((section) => (
@@ -79,7 +79,7 @@ export function NotFound(library: Library) {
         <section className="landing-hero">
           <h1>This page does not exist</h1>
           <p className="landing-lead">
-            The address may be mistyped, or the page may have moved. <a href="/">Start from the home page</a>, or pick
+            The address may be mistyped, or the page may have moved. <a href={`${siteBase}/`}>Start from the home page</a>, or pick
             a tool from the list down the side.
           </p>
         </section>
