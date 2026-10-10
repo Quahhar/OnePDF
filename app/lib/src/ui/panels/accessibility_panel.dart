@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../rust/api/pdf_canvas.dart' as pdf;
 import '../../session.dart';
 import '../common.dart';
+import '../../app/i18n.dart';
 
 /// Optional-content layers, the tag tree, and the alt text a screen reader
 /// reads. The structure session keeps its own undo stack, like forms.
@@ -35,18 +36,18 @@ class _AccessibilityPanelState extends State<AccessibilityPanel> {
       length: 3,
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('Layers & structure'),
-          bottom: const TabBar(
+          title: Text(t('Accessibility')),
+          bottom: TabBar(
             tabs: [
-              Tab(text: 'Layers'),
-              Tab(text: 'Tags'),
-              Tab(text: 'Content'),
+              Tab(text: t('Layers')),
+              Tab(text: t('Tags')),
+              Tab(text: t('Content')),
             ],
           ),
           actions: [
             IconButton(
               icon: const Icon(Icons.undo),
-              tooltip: 'Undo structure edit',
+              tooltip: t('Undo structure edit'),
               onPressed: () => _run(() => guardSync(
                     context,
                     () => pdf.undoPdfStructure(id: widget.session.id),
@@ -54,7 +55,7 @@ class _AccessibilityPanelState extends State<AccessibilityPanel> {
             ),
             IconButton(
               icon: const Icon(Icons.redo),
-              tooltip: 'Redo structure edit',
+              tooltip: t('Redo structure edit'),
               onPressed: () => _run(() => guardSync(
                     context,
                     () => pdf.redoPdfStructure(id: widget.session.id),
@@ -72,8 +73,8 @@ class _AccessibilityPanelState extends State<AccessibilityPanel> {
   Widget _layers(BuildContext context) {
     final layers = pdf.pdfLayers(id: widget.session.id);
     if (layers.isEmpty) {
-      return const EmptyState(
-        'This document has no optional-content layers.',
+      return EmptyState(
+        t('No layers'),
         icon: Icons.layers_outlined,
       );
     }
@@ -102,8 +103,8 @@ class _AccessibilityPanelState extends State<AccessibilityPanel> {
   Widget _tags(BuildContext context) {
     final nodes = pdf.pdfStructureNodes(id: widget.session.id);
     if (nodes.isEmpty) {
-      return const EmptyState(
-        'This document is not tagged, so there is no reading structure to edit.',
+      return EmptyState(
+        t('Not tagged'),
         icon: Icons.account_tree_outlined,
       );
     }
@@ -121,21 +122,21 @@ class _AccessibilityPanelState extends State<AccessibilityPanel> {
               ? PopupMenuButton<String>(
                   onSelected: (value) => _tagAction(value, nodes, node),
                   itemBuilder: (context) => [
-                    const PopupMenuItem(
+                    PopupMenuItem(
                       value: 'alt',
-                      child: Text('Alt text…'),
+                      child: Text(t('Alt text…')),
                     ),
                     // The tag tree is the order a screen reader announces
                     // structure in, and it was previously read-only.
                     if (node.siblingIndex > 0)
-                      const PopupMenuItem(
+                      PopupMenuItem(
                         value: 'up',
-                        child: Text('Move up'),
+                        child: Text(t('Move up')),
                       ),
                     if (!_isLastSibling(nodes, node))
-                      const PopupMenuItem(
+                      PopupMenuItem(
                         value: 'down',
-                        child: Text('Move down'),
+                        child: Text(t('Move down')),
                       ),
                   ],
                 )
@@ -155,7 +156,7 @@ class _AccessibilityPanelState extends State<AccessibilityPanel> {
       case 'alt':
         final alt = await promptText(
           context,
-          title: 'Alt text',
+          title: t('Alt text'),
           initial: node.altText ?? '',
           multiline: true,
         );
@@ -201,8 +202,8 @@ class _AccessibilityPanelState extends State<AccessibilityPanel> {
   Widget _content(BuildContext context) {
     final all = pdf.pdfStructuredContent(id: widget.session.id);
     if (all.isEmpty) {
-      return const EmptyState(
-        'Nothing on these pages carries structured content.',
+      return EmptyState(
+        t('No tagged content'),
         icon: Icons.text_fields,
       );
     }
@@ -221,12 +222,7 @@ class _AccessibilityPanelState extends State<AccessibilityPanel> {
             children: [
               const Icon(Icons.reorder, size: 18),
               const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  'Drag to set the order a screen reader follows.',
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-              ),
+              const Spacer(),
               if (pages.length > 1)
                 DropdownButton<int>(
                   value: page,
@@ -235,7 +231,7 @@ class _AccessibilityPanelState extends State<AccessibilityPanel> {
                     for (final index in pages)
                       DropdownMenuItem(
                         value: index,
-                        child: Text('Page ${index + 1}'),
+                        child: Text(t('Page {n}', {'n': index + 1})),
                       ),
                   ],
                   onChanged: (value) =>
@@ -291,7 +287,7 @@ class _AccessibilityPanelState extends State<AccessibilityPanel> {
   Future<void> _editContentAltText(pdf.TitanPdfStructuredContent item) async {
     final alt = await promptText(
       context,
-      title: 'Alt text',
+      title: t('Alt text'),
       initial: item.altText ?? '',
       multiline: true,
     );

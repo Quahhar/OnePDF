@@ -1,0 +1,87 @@
+{
+  "faces": [
+    {
+      "file": "NotoSans-Regular.ttf",
+      "languages": []
+    },
+    {
+      "file": "NotoSansArabic-Regular.ttf",
+      "languages": [
+        "ar",
+        "fa",
+        "ur"
+      ]
+    },
+    {
+      "file": "NotoSansHebrew-Regular.ttf",
+      "languages": [
+        "he",
+        "yi"
+      ]
+    },
+    {
+      "file": "NotoSansDevanagari-Regular.ttf",
+      "languages": [
+        "hi",
+        "mr",
+        "ne"
+      ]
+    },
+    {
+      "file": "NotoSansBengali-Regular.ttf",
+      "languages": [
+        "bn",
+        "as"
+      ]
+    },
+    {
+      "file": "NotoSansTamil-Regular.ttf",
+      "languages": [
+        "ta"
+      ]
+    },
+    {
+      "file": "NotoSansTelugu-Regular.ttf",
+      "languages": [
+        "te"
+      ]
+    },
+    {
+      "file": "NotoSansThai-Regular.ttf",
+      "languages": [
+        "th"
+      ]
+    },
+    {
+      "file": "NotoSansEthiopic-Regular.ttf",
+      "languages": [
+        "am",
+        "ti"
+      ]
+    },
+    {
+      "file": "NotoSansArmenian-Regular.ttf",
+      "languages": [
+        "hy"
+      ]
+    },
+    {
+      "file": "NotoSansGeorgian-Regular.ttf",
+      "languages": [
+        "ka"
+      ]
+    },
+    {
+      "file": "NotoSansSymbols-Regular.ttf",
+      "languages": []
+    },
+    {
+      "file": "NotoSansSymbols2-Regular.ttf",
+      "languages": []
+    },
+    {
+      "file": "NotoSansMath-Regular.ttf",
+      "languages": []
+    }
+  ]
+}

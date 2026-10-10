@@ -4,6 +4,7 @@ import '../../pdf_ocr.dart';
 import '../../rust/api/pdf_canvas.dart' as pdf;
 import '../../session.dart';
 import '../common.dart';
+import '../../app/i18n.dart';
 
 /// Scan recognition.
 ///
@@ -32,17 +33,14 @@ class _OcrPanelState extends State<OcrPanel> {
     final plan = pdf.pdfOcrPlan(id: widget.session.id);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Scan & OCR')),
+      appBar: AppBar(title: Text(t('OCR'))),
       body: ListView(
         children: [
           ListTile(
             leading: const Icon(Icons.document_scanner_outlined),
-            title: Text('${plan.pages.length} pages need recognition'),
-            subtitle: const Text(
-              'A page qualifies when it carries no text layer of its own.',
-            ),
+            title: Text(tn('{n} scanned page', '{n} scanned pages', plan.pages.length)),
           ),
-          const SectionHeader('Scripts'),
+          SectionHeader(t('Scripts')),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Wrap(
@@ -50,7 +48,7 @@ class _OcrPanelState extends State<OcrPanel> {
               children: [
                 for (final script in PdfOcrScript.values)
                   FilterChip(
-                    label: Text(script.name),
+                    label: Text(_scriptLabel(script)),
                     selected: _scripts.contains(script),
                     onSelected: (selected) => setState(() {
                       _scripts = {
@@ -64,7 +62,7 @@ class _OcrPanelState extends State<OcrPanel> {
             ),
           ),
           ListTile(
-            title: Text('Resolution · $_dpi dpi'),
+            title: Text(t('Resolution · {n} dpi', {'n': _dpi})),
             subtitle: Slider(
               value: _dpi.toDouble(),
               min: 96,
@@ -84,27 +82,19 @@ class _OcrPanelState extends State<OcrPanel> {
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
                   : const Icon(Icons.play_arrow),
-              label: Text(_running ? 'Recognising…' : 'Recognise pages'),
+              label: Text(_running ? t('Recognising…') : t('Recognise text')),
             ),
           ),
           if (_result != null) ...[
-            const SectionHeader('Result'),
+            SectionHeader(t('Result')),
             ListTile(
-              title: Text('${_result!.pagesApplied} pages applied'),
-              subtitle: Text(
-                '${_result!.wordsAdded} words added · '
-                '${_result!.remainingPages} pages still without text',
-              ),
+              title: Text(tn('Recognised {n} page', 'Recognised {n} pages', _result!.pagesApplied)),
             ),
           ],
-          const SectionHeader('Recognised layers'),
+          SectionHeader(t('Recognised layers')),
           ListTile(
             leading: const Icon(Icons.save_outlined),
-            title: const Text('Persist the OCR layer'),
-            subtitle: const Text(
-              'Write the recognised text into the file as an invisible text '
-              'layer, so it stays searchable elsewhere.',
-            ),
+            title: Text(t('Save recognised text in the file')),
             onTap: () {
               final outcome = guardSync(
                 context,
@@ -117,14 +107,14 @@ class _OcrPanelState extends State<OcrPanel> {
                       index,
                   ],
                 ),
-                success: 'OCR layer written',
+                success: t('Recognised text saved'),
               );
               if (outcome != null) widget.session.applyDocumentEdit(outcome);
             },
           ),
           ListTile(
             leading: const Icon(Icons.delete_sweep_outlined),
-            title: const Text('Clear recognised text'),
+            title: Text(t('Clear recognised text')),
             onTap: () {
               guardSync(
                 context,
@@ -137,7 +127,7 @@ class _OcrPanelState extends State<OcrPanel> {
                       index,
                   ],
                 ),
-                success: 'Recognised text cleared',
+                success: t('Recognised text cleared'),
               );
               widget.session.invalidate();
               setState(() {});
@@ -168,4 +158,12 @@ class _OcrPanelState extends State<OcrPanel> {
       _result = result;
     });
   }
+
+  static String _scriptLabel(PdfOcrScript script) => switch (script) {
+    PdfOcrScript.latin => t('Latin'),
+    PdfOcrScript.chinese => t('Chinese'),
+    PdfOcrScript.devanagari => t('Devanagari'),
+    PdfOcrScript.japanese => t('Japanese'),
+    PdfOcrScript.korean => t('Korean'),
+  };
 }

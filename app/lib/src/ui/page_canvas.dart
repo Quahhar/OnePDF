@@ -12,6 +12,7 @@ import 'common.dart';
 import 'document_fonts.dart';
 import 'rich_text.dart';
 import 'tools.dart';
+import '../app/i18n.dart';
 
 /// Which part of the selection's frame a resize drag has hold of: a corner,
 /// or the middle of one side.
@@ -376,7 +377,11 @@ class PageCanvasState extends State<PageCanvas>
   static const _editMargin = EdgeInsets.symmetric(horizontal: 8, vertical: 24);
 
   final _viewer = TransformationController();
-  late final AnimationController _flight = AnimationController(
+  // Made on first use and disposed only if made: a `late final` here was
+  // first built in dispose() for a page that never flew, which looks up the
+  // context too late and threw for nearly every page scrolled past.
+  AnimationController? _flightController;
+  AnimationController get _flight => _flightController ??= AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 260),
   )..addListener(_onFlight);
@@ -544,7 +549,7 @@ class PageCanvasState extends State<PageCanvas>
     _edgeScroll?.cancel();
     _pendingTimeout?.cancel();
     _afterglowTimeout?.cancel();
-    _flight.dispose();
+    _flightController?.dispose();
     _viewer.dispose();
     _editController.dispose();
     _editFocus.dispose();
@@ -1417,9 +1422,7 @@ class PageCanvasState extends State<PageCanvas>
     for (final hit in _hitsAt(at)) {
       if (hit.text == null) continue;
       widget.onRefusal(
-        hit.locked
-            ? 'This text is locked by the document and cannot be edited.'
-            : 'This text is drawn in a way this editor cannot rewrite yet.',
+        hit.locked ? t('Locked') : t('Can’t edit this text'),
       );
       return;
     }
@@ -1468,7 +1471,7 @@ class PageCanvasState extends State<PageCanvas>
     if (element == null) return;
     if (element.locked) {
       widget.onRefusal(
-        'This object is locked. Unlock it in the panel to move it.',
+        t('Locked'),
       );
       return;
     }
@@ -3013,7 +3016,7 @@ class _PageImageState extends State<_PageImage> {
     }
     if (_error != null) {
       return EmptyState(
-        'This page could not be drawn.\n$_error',
+        t('Page not drawn'),
         icon: Icons.broken_image_outlined,
       );
     }
@@ -3323,7 +3326,7 @@ class _OverlayPainter extends CustomPainter {
     final label = TextPainter(
       text: TextSpan(
         text:
-            '${tool.label}  ${frame.width.round()} × ${frame.height.round()} pt',
+            '${t(tool.label)}  ${frame.width.round()} × ${frame.height.round()} pt',
         style: TextStyle(
           color: const Color(0xFFFFFFFF),
           fontSize: 11 * pixel,

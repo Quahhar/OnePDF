@@ -985,6 +985,17 @@ fn read_xref_table(
             let kind = lexer.peek_byte()?;
             lexer.position += 1;
 
+            // Object 0 heads the free list at generation 65535, and Pillow,
+            // behind many pictures-to-PDF tools, writes 65536: one past the
+            // maximum, which refused the whole table and opened every such
+            // file as recovered, so read-only. A free entry's generation
+            // names no object that is read, so that one is read as the
+            // maximum; any other out of range is still damage.
+            let generation = if kind == b'f' && generation == u16::MAX as i64 + 1 {
+                u16::MAX as i64
+            } else {
+                generation
+            };
             if !(0..=u16::MAX as i64).contains(&generation) {
                 return None;
             }

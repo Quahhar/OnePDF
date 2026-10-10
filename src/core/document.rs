@@ -133,12 +133,35 @@ impl Document {
 
     /// Decode a document, authenticating a protected PDF when a password was
     /// supplied by the platform UI.
+    ///
+    /// A damaged PDF, one opened by scanning for its objects because its
+    /// cross-reference table was unusable, is repaired here, once
+    /// ([`crate::codec::pdf::optimize::repair_pdf`]), and the document is the
+    /// repaired copy. Left damaged, every edit and every save of it was
+    /// refused, all of them with the advice to repair it in another tool. A
+    /// repair that fails leaves it opened as it was.
     pub fn open_with_password(
         bytes: &[u8],
         format: FormatId,
         password: Option<&str>,
     ) -> Result<Self> {
         let password = password.unwrap_or("");
+        let opened = Self::decode_parts(bytes, format, password)?;
+        let damaged = opened
+            .pdf_canvas
+            .as_ref()
+            .is_some_and(PdfCanvas::needs_repair);
+        if damaged {
+            if let Ok(Some(repaired)) = crate::codec::pdf::optimize::repair_pdf(bytes, password) {
+                if let Ok(document) = Self::decode_parts(&repaired, format, password) {
+                    return Ok(document);
+                }
+            }
+        }
+        Ok(opened)
+    }
+
+    fn decode_parts(bytes: &[u8], format: FormatId, password: &str) -> Result<Self> {
         let (pdf_canvas, pdf_password, pdf_forms, pdf_structure, decoded) =
             if format == FormatId::Pdf {
                 (
@@ -1639,8 +1662,13 @@ impl Document {
         self.commit_pdf_canvas(|canvas| canvas.add_blank_page(at, width, height))
     }
 
+    /// Delete a page, and with it what led to it: links and named
+    /// destinations into it go, and a bookmark into it stays as a heading
+    /// (the canvas's `delete_page_for_extraction`). Refusing until each was
+    /// removed by hand made a page of nearly any document with a table of
+    /// contents impossible to delete; Undo brings the page back.
     pub fn delete_pdf_canvas_page(&mut self, page_index: u32) -> Result<PdfCanvasEditOutcome> {
-        self.commit_pdf_canvas(|canvas| canvas.delete_page(page_index))
+        self.commit_pdf_canvas(|canvas| canvas.delete_page_for_extraction(page_index))
     }
 
     /// Delete a page for an extraction or a split: links, bookmarks and named

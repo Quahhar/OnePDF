@@ -37,6 +37,27 @@ class Files {
   static Future<List<PickedFile>> pickImages() =>
       _pick(const ['png', 'jpg', 'jpeg']);
 
+  /// Files of the given kinds; several when [multiple].
+  static Future<List<PickedFile>> pick(
+    List<String> extensions, {
+    bool multiple = false,
+  }) async {
+    if (!multiple) {
+      final file = await FilePicker.pickFile(
+        type: FileType.custom,
+        allowedExtensions: extensions,
+      );
+      return [if (file != null) PickedFile(file.name, await file.readAsBytes())];
+    }
+    final files = await FilePicker.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: extensions,
+    );
+    return [
+      for (final file in files) PickedFile(file.name, await file.readAsBytes()),
+    ];
+  }
+
   static Future<PickedFile?> _pickOne(List<String> extensions) async {
     final files = await _pick(extensions);
     return files.isEmpty ? null : files.first;

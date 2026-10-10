@@ -214,9 +214,18 @@ leaves open.
   reader's languages use (`navigator.languages`, through `Intl.Locale`) that
   the default lacks, the served model knowing most characters of that script
   is added. Scripts are counted from each model's own character list.
-- **Where they run:** `auto` uses WebGPU where it works, otherwise the CPU,
-  with multithreading. `?ocr-backend=wasm` or `?ocr-backend=webgpu` in the
-  address forces one.
+- **Where they run:** `auto` uses WebGPU in Chrome or Edge on a computer,
+  and retries anything that goes wrong there on the CPU; everywhere else, and
+  on every phone, the CPU, with multithreading (`src/ocr/run.ts`).
+  `?ocr-backend=wasm` or `?ocr-backend=webgpu` in the address forces one, and
+  `?ocr-threads=4` the number of threads: this two-core server otherwise gets
+  one, and threads are where recognition once hung on every real device
+  (remaining.md, 2026-10-07).
+- **ONNX Runtime's glue is a file of its own.** Its threads are workers of the
+  file the glue is in; bundled into a worker of ours, they started our worker
+  instead and never answered. `vite.config.ts` resolves ORT's non-bundled
+  build and publishes its glue as `.js`; a worker chunk must never contain
+  `em-pthread`.
 - **Model files:** downloaded once, checked against their SHA-256, then served
   from the browser's cache.
 
@@ -231,8 +240,9 @@ the left panel, the way a page builder's side panel works.
   a tool (Ctrl/⌘+K anywhere), and the files opened before as cards with a
   picture of their first page. The library down the side filters them: Recent,
   Starred, Scans, Signed. Choosing a tool before a file asks for the file,
-  then opens straight onto that tool. Nothing else is on it: every tool is in
-  the side panel's Tools list (`/#tools` opens it) and Ctrl+K.
+  then opens straight onto that tool. Under the box, one button: **Create a
+  PDF**, the writer ("Writing a PDF from nothing"). Nothing else is on it:
+  every tool is in the side panel's Tools list (`/#tools` opens it) and Ctrl+K.
 - **Public pages** (`src/site/`) stay as short. A tool's page is its button
   and three steps, then a link to its questions; every question lives on
   `/faq`, general ones first, then each tool's under its name
@@ -432,6 +442,86 @@ nothing here is web-only except the handling.
   Once a paragraph has been picked up, a non-passive `touchmove` listener stops
   the window scrolling under it.
 
+## Writing a PDF from nothing
+
+`/create-pdf`, the home screen's **Create a PDF** and Ctrl+K "Create a PDF"
+open the writer (`src/app/writer/`): a sheet of paper to type on, the paper's
+size and margins chosen, and a word processor's formatting down the side:
+paragraph and heading styles, the face and size, bold, italic, underline,
+strikethrough, superscript and subscript, colour and highlight, alignment,
+bulleted and numbered lists (Tab and Shift+Tab nest them), links, pictures,
+tables and page breaks.
+
+- **One typesetter.** "Create PDF" turns what was written into a Word file
+  (`docx.ts`, a stored zip written by `zip.ts`) and hands it to the engine's
+  `officeToPdfDocument`, the converter Word to PDF uses, so a writer's
+  document and a Word file are set by the same code. The PDF it makes opens
+  in the editor, unsaved, where every other tool works on it; closing it goes
+  back to the writing. The same Word file is **Download as Word**.
+- **What is read.** `fromHtml.ts` reads the `contenteditable` page: only
+  formatting set inline, never what a stylesheet gives an element, so the
+  app's theme does not leak into the document; a paste's markup is read for
+  what Word can carry and the rest as plain text. Pictures are kept as
+  `data:` addresses, drawn smaller first when larger than 2000 pixels; a
+  picture from another site, pasted in, is not fetched.
+- **Kept while written.** The page is kept in this browser's IndexedDB
+  (`draft.ts`) half a second after each change, on closing the writer and on
+  leaving the page, and never uploaded. The writer stays mounted while the
+  PDF it made is open, so its undo history survives too.
+- **Blank pages** make that many empty pages of the paper chosen, and open
+  them on Add text.
+- **Tests:** `tests/unit/writer-docx.test.ts` sets the writer's Word files with
+  the real engine and checks the PDF (paper, margins, page breaks, lists,
+  tables, pictures, links); `npm run test:writer` drives the whole writer in
+  Chrome (`--browser webkit` for an iPhone's engine).
+
+## Signing in, and files kept in the account
+
+Optional: every tool works signed out, and signed out nothing leaves the
+device. Signed in with a TensorActivity account, every file opened or saved is
+also kept in the account by OnePDF's server (`server/`, whose README has the
+decisions and their reasons), on every device the person signs in to, counted
+against their storage, which accounts.tensoractivity.com shows across all
+apps.
+
+- **Signing in is the server's.** "Sign in" goes to `/onepdf/api/auth/signin`;
+  the server runs OpenID Connect with TensorActivity Accounts as a
+  confidential client ("OnePDF Web", `393367170249195523`, registered by
+  `/var/TensorActivity/deploy/zitadel/bootstrap.sh`) and keeps a session behind
+  an `HttpOnly` cookie. The page holds no token of any kind
+  (`src/app/account.ts`). Single sign-on and sign-out come from the provider
+  and the site's `ta_signed_in` cookie, which the account page shares.
+- **One session for the site.** Signed in to TensorActivity anywhere, opening
+  OnePDF signs in by itself, with no click (a `prompt=none` round trip through
+  the server, once per answer, only on arriving at a page). It lasts as long
+  as the account session: a year from the last password (30 days until
+  2026-10-03).
+- **One sign-out for the site.** Signing out anywhere ends OnePDF's session
+  too. "Sign out" here ends the provider's session and clears the site's
+  `ta_signed_in` cookie, so the account page signs out with it; signing out on
+  the account page clears the cookie, the server ends its session on the next
+  request that arrives without it, and an open tab looks at the cookie every
+  two seconds while it is visible, so it shows "Sign in" at once rather than at
+  its next request (`shouldCheckForSignOut` in `src/app/account.ts`;
+  TensorActivity's 08-implementation-log.md §19).
+- **Two lists, never mixed** (`src/app/library.ts`): signed out, this device's
+  files, the 24 most recent, **for this browser session only**: they are
+  deleted the next time OnePDF runs after the browser was closed (a session
+  cookie, `onepdf_device_session`); signed in, that account's files and no
+  others, without a limit. Signing out takes the account's copies out of the
+  browser; they stay in the account. Each account file is marked on its card:
+  in your account, saving, not saved yet (with why), or kept on this device
+  only, which is a choice per file.
+- **The words follow.** "Nothing is uploaded" and "Never uploaded" become
+  "Saved to your account" when signed in, and every FAQ answer about uploading
+  says both. The privacy page has what is stored and how.
+- **A development server** needs the server running too, with
+  `ONEPDF_APP_PATH=/ ONEPDF_API_PATH=/api/` and a client of its own registered
+  against `http://127.0.0.1:8095/auth/callback`; Vite proxies `/api/` to it.
+- **Tests:** `npm run test:account-storage` (the built site, the real server,
+  stand-ins for the provider and Base, in Chrome) and `npm run test:signin`
+  (the real provider).
+
 ## Hosting
 
 - **Cross-origin isolation:** serve with
@@ -439,24 +529,74 @@ nothing here is web-only except the handling.
   `Cross-Origin-Embedder-Policy: require-corp`. Without these, recognition
   runs on one thread. The dev and preview servers already send them.
 - **Model and font files:** serve them from the same origin as the app.
-- **In a folder of another site:** build with its path as the base, and
-  every link, asset and page address follows it. At tensoractivity.com it is
-  `/OnePdf/`, served by nginx from `/var/www/onepdf-web/OnePdf` (the block is
-  in `/etc/nginx/sites-available/tensoractivity.com`):
+- **Publishing:** `scripts/build-site.mjs` builds the app and draws every
+  page to HTML ahead of time (`src/entry-server.tsx`): the home page as
+  `index.html`, each other page and each of its other addresses as
+  `<slug>.html`, the missing page as `404.html`. Serve `<slug>.html` for
+  `/<slug>`, and `404.html` with a 404 for anything else.
+- **Kept on the device:** the build writes `sw.js`, a service worker
+  (`sw/sw.js`) that keeps the app and every page, so it opens at once and
+  offline. Serve `sw.js` with `Cache-Control: no-cache`, or a new version
+  waits for the old copy to expire.
+- **Caching:** `assets/` is named by content, so it can be kept for a year
+  (`immutable`); the pages, `sw.js` and the `.json` lists are asked after
+  every time (`no-cache`); fonts and models can be kept a week.
+- **Compression:** `scripts/compress.mjs` writes a gzip and a Brotli copy
+  beside each large file, for nginx's `gzip_static` and `brotli_static`
+  (Ubuntu's `libnginx-mod-http-brotli-static`), so the 40 MB of
+  WebAssembly is compressed once rather than for every visitor; Brotli makes
+  the engine a quarter smaller than gzip.
+- **In a folder of another site:** build with its path as the base and the
+  site's origin, and every link, asset, page address and canonical link
+  follows them. At tensoractivity.com it is `/onepdf/`, served by nginx from
+  `/var/www/onepdf-web/onepdf` (the block is in
+  `/etc/nginx/sites-available/tensoractivity.com`, copied to
+  `/var/TensorActivity/deploy/nginx/`):
 
   ```
   npm run wasm && npm run models && npm run fonts
-  ONEPDF_BASE=/OnePdf/ npx vite build
-  rsync -a --delete dist/ /var/www/onepdf-web/OnePdf.new/
-  find /var/www/onepdf-web/OnePdf.new -type f -size +1k \
-    \( -name '*.wasm' -o -name '*.js' -o -name '*.css' -o -name '*.json' -o -name '*.html' -o -name '*.ttf' -o -name '*.onnx' -o -name '*.txt' \) \
-    -exec gzip -9 -k {} \;
-  mv /var/www/onepdf-web/OnePdf /var/www/onepdf-web/OnePdf.old
-  mv /var/www/onepdf-web/OnePdf.new /var/www/onepdf-web/OnePdf
+  ONEPDF_BASE=/onepdf/ ONEPDF_ORIGIN=https://tensoractivity.com node scripts/build-site.mjs
+  rsync -a --delete dist/ /var/www/onepdf-web/onepdf.new/
+  node scripts/compress.mjs /var/www/onepdf-web/onepdf.new
+  # The last build's assets too: a page open from before still loads its own.
+  cp --update=none /var/www/onepdf-web/onepdf/assets/* /var/www/onepdf-web/onepdf.new/assets/
+  rm -rf /var/www/onepdf-web/onepdf.old
+  mv /var/www/onepdf-web/onepdf /var/www/onepdf-web/onepdf.old
+  mv /var/www/onepdf-web/onepdf.new /var/www/onepdf-web/onepdf
   ```
 
-  The `.gz` files are for nginx's `gzip_static`, so the 40 MB of
-  WebAssembly is compressed once and not for every visitor.
+  The build also writes `dist-nginx/redirects.conf` (`dist-staged-nginx/`
+  with `ONEPDF_OUT_DIR=dist-staged`): a permanent redirect from each page's
+  other addresses (`/onepdf/combine-pdf`) and from `.html` addresses to the
+  page's own. Copy it to `/etc/nginx/snippets/onepdf-redirects.conf`, which
+  the `location /onepdf/` block includes, then `nginx -t` and reload
+  (`deploy-20261008-seo.sh` does all of it).
+
+  `/onepdf/privacy` stays the site's own page (the app stores link to it),
+  served from `/var/TensorActivity/site/onepdf/privacy.html` by its own
+  `location`; the app's privacy page is at `/onepdf/privacy-policy`.
+
+- **Language by country:** the first visit to an English page that is also
+  written in Spanish, Portuguese, French or German is sent (302) to that
+  version when the visitor's country speaks it; every other country, and
+  every crawler, gets English. The country comes from DB-IP's free country
+  database in `/var/lib/onepdf-geoip/country.mmdb`, read by nginx's geoip2
+  module (`libnginx-mod-http-geoip2`; the map of countries is at the top of
+  the site's nginx file) and refreshed by `/etc/cron.monthly/onepdf-geoip`.
+  The rules are in `redirects.conf`, written by the build. A language picked
+  in the footer's menu is kept in the `onepdf_lang` cookie and always wins.
+- **Search engines** (`src/site/head.ts`, `src/site/pages.ts`,
+  `src/site/guides.ts`): every page carries its title, description,
+  canonical address, share picture and structured data, and the sitemap lists
+  the pages with the day each last changed, which the build records in
+  `src/site/changed.json` (commit it). `tensoractivity.com/robots.txt`
+  (TensorActivity's `site/robots.txt`) names the sitemap. After changing a
+  page's heading or lead, or adding a page, run
+  `ONEPDF_BASE=/onepdf/ ONEPDF_ORIGIN=https://tensoractivity.com CHROME_PATH=… npm run share-images`
+  to draw its picture into `public/og/`: the build refuses a page without
+  one. After a deploy, `npm run indexnow` tells Bing and the other IndexNow
+  engines which pages changed today (`-- --all` for every page). Google reads
+  the sitemap; it is submitted once in Search Console.
 
 ## Tests
 
@@ -467,6 +607,9 @@ nothing here is web-only except the handling.
 | `npm run test:browser` | Chrome, driven end to end: open, retype, undo, drag a paragraph across the page and check the engine puts it where it was dropped (and undo puts it back), save (incremental), set a paragraph bold and read it back bold, then OCR a scanned receipt (character error rate ≤ 5%) and retype a recognised word. Prints `GAP` lines for known shortfalls |
 | `npm run test:marks -- <file.pdf>` | Chrome, driven end to end, for the marks: an arrow dragged up and to the left keeps its head where the pointer finished (read back from the saved `/L` and `/LE`), a dead flat line is drawn at all, a highlight is written in the colour the row is set to, a shape stays on screen for every frame the page takes to redraw, and a picture keeps its own proportions in a hand-drawn box |
 | `npm run test:tools` | Chrome, driven end to end, for every tool on the site except Edit PDF: each starts on its own page (`/merge-pdf`) with a real file from `OnePDFWeb/test-files`, and each result is read back out of the file the app wrote (a .docx's words, a merged file's 14 pages in order, a signature that verifies, a password that is needed, recognised words). Whole-file tools must open the page read-only. `--origin` drives a running `npm run dev` |
+| `npm run test:any -- <a.pdf> <b.pdf>` | Chrome, driven end to end: Edit PDF and every PDF tool on whatever PDFs it is given, merging the first two. It checks only what holds of any file: each tool does its work, what it makes opens, and no problem is reported or logged. For the files people bring rather than the ones the tests know. `CHROME_PATH` picks the browser |
+| `TA_TEST_LOGIN=… TA_TEST_PASSWORD=… npm run test:signin [-- --live]` | Chrome against the real TensorActivity provider: signing in from a tool's page and back to it, single sign-on both ways with the account page, a forged `?error=` link showing nothing, no token kept anywhere, signed out elsewhere, and "Sign out" ending the provider's session. Serves `dist/` (built with `ONEPDF_BASE=/onepdf/`) as `https://tensoractivity.com/onepdf/` through Chrome's `--host-resolver-rules`, since the provider returns only there; `--live` checks the published site. Use a throwaway account that signs in with a password alone, and delete it afterwards |
+| `npm run test:writer` | Chrome, driven end to end, for the writer: a document written with the panel and the keyboard (a heading, bold words, both kinds of list, a table, a page break) becomes a two-page PDF holding every word in order, closing it goes back to the writing, which survives a reload, Download as Word hands over the words, and Blank pages opens three empty pages on Add text |
 | `npm run test:flows` | Chrome, driven end to end, for the screen's own flows: a tool chosen before a file opens on it, Add text's waiting box, a redaction applied from the panel (the words are gone from the page's text), Convert into a chosen folder, Split's page ranges, Merge, closing unsaved work, and a PDF or a picture dropped anywhere |
 | `node scripts/evaluate-ocr.mjs <pdf> --truth "…" --rec <id>…` | per-model accuracy and each uncertain character's runner-up reads |
 

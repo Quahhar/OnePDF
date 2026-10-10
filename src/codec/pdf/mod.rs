@@ -61,6 +61,7 @@ pub mod object;
 pub mod optimize;
 pub mod page;
 pub mod page_ops;
+pub(crate) mod page_labels;
 pub mod raster;
 pub(crate) mod reach;
 pub mod redact;

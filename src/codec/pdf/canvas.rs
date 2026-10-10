@@ -1467,6 +1467,13 @@ impl PdfCanvas {
         Self::from_bytes_with_password(bytes, "")
     }
 
+    /// Whether the file is damaged and was opened by scanning for its objects,
+    /// so nothing can be written back to it until it is repaired
+    /// ([`super::optimize::repair_pdf`]).
+    pub fn needs_repair(&self) -> bool {
+        self.document_refusal.is_some()
+    }
+
     pub fn from_bytes_with_password(bytes: &[u8], password: &str) -> Result<Self> {
         let document = PdfDocument::parse_with_password(bytes, password)?;
         let mut next_element_id = 1u32;

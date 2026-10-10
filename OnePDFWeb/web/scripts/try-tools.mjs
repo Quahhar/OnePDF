@@ -24,6 +24,10 @@ import { createServer } from "vite";
 
 import { paths } from "./tools.mjs";
 
+// Signed out, the account check (/api/me) is answered 401, which the browser logs
+// as a failed resource: the expected answer, not a problem the page has.
+const expectedLog = (text) => /status of 401/.test(text);
+
 const args = process.argv.slice(2);
 const option = (name) => {
   const at = args.indexOf(name);
@@ -106,7 +110,9 @@ if (server) await server.listen();
 const origin = option("--origin") ?? `http://localhost:${server.httpServer.address().port}`;
 console.log(`driving ${origin}, files from ${filesDir}`);
 
-const browser = await chromium.launch({ channel: "chrome", headless: !headed });
+const browser = await chromium.launch(
+  process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH, headless: !headed } : { channel: "chrome", headless: !headed },
+);
 const VIEWPORT = { width: 1366, height: 900 };
 const context = await browser.newContext({ viewport: VIEWPORT, deviceScaleFactor: 1, acceptDownloads: true });
 
@@ -155,7 +161,7 @@ const problems = [];
 async function start(slug, files) {
   made = [];
   page = await context.newPage();
-  page.on("console", (message) => message.type() === "error" && problems.push(`${tool}: ${message.text()}`));
+  page.on("console", (message) => message.type() === "error" && !expectedLog(message.text()) && problems.push(`${tool}: ${message.text()}`));
   page.on("pageerror", (error) => problems.push(`${tool}: ${error.message}`));
   page.on("download", async (download) => {
     made.push({ name: download.suggestedFilename(), bytes: await readFile(await download.path()) });
@@ -515,10 +521,11 @@ const tools = {
 
   "sign-pdf": async () => {
     await start("sign-pdf", cv);
-    await page.getByLabel("Your name, as the signature should show it").fill("Okoh Faith");
-    await page.getByLabel("A password to protect it").fill("sign-test-1");
+    const create = page.locator("form", { hasText: "New certificate" });
+    await create.locator("input[name=name]").fill("Okoh Faith");
+    await create.locator("input[name=passphrase]").fill("sign-test-1");
     const before = made.length;
-    await page.getByRole("button", { name: "Create and download it" }).click();
+    await create.getByRole("button", { name: "Create and download" }).click();
     const [identity] = await handedOver(before);
     check(identity.name.endsWith(".p12"), `the new identity is handed over (${identity.name})`);
     await page.getByRole("button", { name: "Sign", exact: true }).click();
@@ -676,7 +683,7 @@ const tools = {
     });
     made = [];
     page = await context.newPage();
-    page.on("console", (message) => message.type() === "error" && problems.push(`${tool}: ${message.text()}`));
+    page.on("console", (message) => message.type() === "error" && !expectedLog(message.text()) && problems.push(`${tool}: ${message.text()}`));
     page.on("pageerror", (error) => problems.push(`${tool}: ${error.message}`));
     await page.goto(`${origin}/unlock-pdf`);
     const chooser = page.waitForEvent("filechooser");

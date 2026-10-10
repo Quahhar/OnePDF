@@ -23,6 +23,10 @@ import { createServer } from "vite";
 
 import { paths } from "./tools.mjs";
 
+// Signed out, the account check (/api/me) is answered 401, which the browser logs
+// as a failed resource: the expected answer, not a problem the page has.
+const expectedLog = (text) => /status of 401/.test(text);
+
 const args = process.argv.slice(2);
 const option = (name) => {
   const at = args.indexOf(name);
@@ -50,7 +54,7 @@ const address = server.httpServer.address();
 const origin = `http://localhost:${address.port}`;
 
 const browser = await chromium.launch({
-  channel: "chrome",
+  ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: "chrome" }),
   headless: !headed,
   args: ["--enable-unsafe-webgpu", "--enable-features=Vulkan"],
 });
@@ -109,11 +113,13 @@ console: ${problems.join(" | ")}`, { cause: error });
   };
   const problems = [];
   page.on("console", (message) => {
-    if (message.type() === "error") problems.push(message.text());
+    if (message.type() === "error" && !expectedLog(message.text())) problems.push(message.text());
   });
   page.on("pageerror", (error) => problems.push(error.message));
   page.on("response", (response) => {
-    if (response.status() >= 400) problems.push(`${response.status()} ${response.url()}`);
+    // Signed out, `/api/me` answers 401: that is how the app learns it.
+    const signedOut = response.status() === 401 && new URL(response.url()).pathname.endsWith("/api/me");
+    if (response.status() >= 400 && !signedOut) problems.push(`${response.status()} ${response.url()}`);
   });
 
   await page.goto(origin);
@@ -340,10 +346,12 @@ console: ${problems.join(" | ")}`, { cause: error });
   check(true, "the scanned page is offered for recognition");
   const started = Date.now();
   await recognise.click();
+  // Ten minutes: on the CPU of a busy two-core server, recognising one page
+  // has taken more than five.
   await page.waitForFunction(
     () => /Recognised \d+ words|Recognition failed|No page/.test(document.querySelector(".status")?.textContent ?? ""),
     null,
-    { timeout: 300_000 },
+    { timeout: 600_000 },
   );
   const status = await page.locator(".status").textContent();
   const seconds = ((Date.now() - started) / 1000).toFixed(1);

@@ -159,17 +159,52 @@ fn extracting_asks_for_a_page_that_exists() {
     assert!(error.to_string().contains("3 pages"), "{error}");
 }
 
+/// Two pages, and an article thread whose beads sit on them: the one thing in
+/// a catalogue that still makes a page deletion refuse.
+fn threaded() -> Vec<u8> {
+    let objects = [
+        "<< /Type /Catalog /Pages 2 0 R /Threads [5 0 R] >>",
+        "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /B [6 0 R] >>",
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>",
+        "<< /Type /Thread /F 6 0 R >>",
+        "<< /Type /Bead /T 5 0 R /N 6 0 R /V 6 0 R /P 3 0 R /R [0 0 612 792] >>",
+    ];
+    let mut out = b"%PDF-1.7\n".to_vec();
+    let mut offsets = Vec::new();
+    for (index, body) in objects.iter().enumerate() {
+        offsets.push(out.len());
+        out.extend(format!("{} 0 obj\n{body}\nendobj\n", index + 1).into_bytes());
+    }
+    let xref = out.len();
+    out.extend(format!("xref\n0 {}\n0000000000 65535 f \n", objects.len() + 1).into_bytes());
+    for offset in &offsets {
+        out.extend(format!("{offset:010} 00000 n \n").into_bytes());
+    }
+    out.extend(format!("trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n", objects.len() + 1).into_bytes());
+    out
+}
+
 #[test]
 fn extracting_inherits_the_refusals_that_guard_deletion() {
     // Extraction deletes the pages it is not keeping, so a document where a
     // deletion is refused refuses here too, and says the same thing, rather
-    // than inventing a second explanation for the same rule.
-    let error = extract_pdf_pages(&fixture("titan-pagelabels.pdf"), &[0])
-        .expect_err("page labels would number the kept page wrongly");
+    // than inventing a second explanation for the same rule. (This used page
+    // labels as its example until 2026-10-03, when labels stopped refusing:
+    // tests/pdf_page_labels.rs.)
+    let error = extract_pdf_pages(&threaded(), &[1])
+        .expect_err("an article thread may still lead to the page left out");
     assert!(
-        error.to_string().contains("page labels"),
+        error.to_string().contains("Threads"),
         "the refusal should name the reason deletion is blocked: {error}"
     );
+}
+
+#[test]
+fn extracting_from_a_labelled_file_keeps_its_labels() {
+    let extracted = extract_pdf_pages(&fixture("titan-pagelabels.pdf"), &[0]).expect("labels refuse nothing");
+    let reopened = one_pdf::codec::pdf::document::PdfDocument::parse(&extracted).expect("reopen");
+    assert!(reopened.catalog().is_some_and(|catalog| catalog.contains("PageLabels")));
 }
 
 #[test]

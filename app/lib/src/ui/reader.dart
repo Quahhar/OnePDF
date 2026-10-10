@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../rust/api/pdf_canvas.dart' as pdf;
 import '../session.dart';
 import 'common.dart';
+import '../app/i18n.dart';
 
 /// Reading mode: the document and nothing else.
 ///
@@ -113,6 +114,7 @@ class ReaderViewState extends State<ReaderView> {
   pdf.TitanPdfCanvasPage? _referenceCache;
 
   static const _gap = 12.0;
+  static const _margin = 16.0;
 
   void _rebuildOffsets(int pageCount) {
     _offsets
@@ -164,13 +166,14 @@ class ReaderViewState extends State<ReaderView> {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        _viewportWidth = constraints.maxWidth;
+        // Pages sit inside a margin, as paper on a desk.
+        _viewportWidth = constraints.maxWidth - 2 * _margin;
         _rebuildOffsets(pageCount);
 
         return ColoredBox(
           // A neutral ground darker than the page, so the sheet reads as paper
           // rather than as the background of the app.
-          color: scheme.surfaceContainerHighest,
+          color: scheme.surfaceContainerLow,
           child: Stack(
             children: [
               // Draggable, so a four-hundred-page document can be crossed with
@@ -180,7 +183,7 @@ class ReaderViewState extends State<ReaderView> {
                 interactive: true,
                 child: ListView.builder(
                   controller: _controller,
-                  padding: EdgeInsets.zero,
+                  padding: const EdgeInsets.fromLTRB(_margin, _margin, _margin, 0),
                   itemCount: pageCount,
                   itemBuilder: (context, index) => _ReaderPage(
                     session: widget.session,
@@ -314,10 +317,11 @@ class _ReaderPageState extends State<_ReaderPage> {
             child: DecoratedBox(
               decoration: BoxDecoration(
                 color: Colors.white,
+                borderRadius: BorderRadius.circular(6),
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.18),
-                    blurRadius: 6,
+                    color: Colors.black.withValues(alpha: 0.12),
+                    blurRadius: 10,
                     offset: const Offset(0, 2),
                   ),
                 ],
@@ -470,7 +474,7 @@ class _PageBitmapState extends State<_PageBitmap> {
     }
     if (_error != null) {
       return EmptyState(
-        'This page could not be drawn.\n$_error',
+        t('Page not drawn'),
         icon: Icons.broken_image_outlined,
       );
     }

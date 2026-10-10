@@ -8,6 +8,10 @@
 /web/public/fonts/
 /web/node_modules/
 /web/dist/
+/web/dist-ssr/
+/web/dist-staged/
+# The server's redirects for the pages' other addresses (scripts/build-site.mjs).
+/web/dist*-nginx/
 /web/test-results/
 # What `npm run audit` writes when not given --keep.
 /web/round-trip.pdf

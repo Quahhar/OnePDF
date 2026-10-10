@@ -4,11 +4,15 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 
 import '../ads.dart';
+import '../app/catalog.dart';
+import '../app/file_panels.dart';
+import '../app/i18n.dart';
+import '../app/library.dart';
+import '../app/theme.dart';
+import '../app/widgets.dart';
 import '../files.dart';
 import '../font_library.dart';
 import '../pdf_ocr.dart';
-import '../pro.dart';
-import '../recents.dart';
 import '../recovery.dart';
 import '../rust/api/document.dart' as doc;
 import '../rust/api/pdf_canvas.dart' as pdf;
@@ -27,10 +31,8 @@ import 'panels/pages_panel.dart';
 import 'panels/search_panel.dart';
 import 'panels/security_panel.dart';
 import 'panels/signature_panel.dart';
-import 'paywall.dart';
 import 'reader.dart';
 import 'text_toolbar.dart';
-import 'settings_screen.dart';
 import 'tools.dart';
 
 /// The editor: one page, the paragraphs on it, and the text in them.
@@ -43,9 +45,29 @@ import 'tools.dart';
 /// No PDF knowledge lives on this side of the bridge. Every action below is
 /// one call into the engine.
 class EditorScreen extends StatefulWidget {
-  const EditorScreen({super.key, required this.session, this.recoveredFrom});
+  const EditorScreen({
+    super.key,
+    required this.session,
+    this.recoveredFrom,
+    this.target,
+    this.libraryId,
+    this.made = false,
+    this.mergeFiles = const [],
+  });
 
   final PdfSession session;
+
+  /// Where it was opened to go: a tool armed, or a panel open.
+  final Target? target;
+
+  /// Its entry in the library, which Save writes to.
+  final String? libraryId;
+
+  /// Made here (converted, or new), so not yet kept anywhere.
+  final bool made;
+
+  /// PDFs opened with it, waiting in Merge.
+  final List<PickedFile> mergeFiles;
 
   /// The recovery snapshot this document came back from, if it did.
   ///
@@ -117,7 +139,10 @@ class _EditorScreenState extends State<EditorScreen> {
   Timer? _autosave;
 
   /// True until this document has been written to a file the user chose.
-  late bool _neverSaved = widget.recoveredFrom != null;
+  late bool _neverSaved = widget.recoveredFrom != null || widget.made;
+
+  late String? _libraryId = widget.libraryId;
+  late List<PickedFile> _pendingMerge = widget.mergeFiles;
 
   /// Work that exists only in memory or in a crash snapshot.
   bool get _unwritten => _session.dirty || _neverSaved;
@@ -154,6 +179,12 @@ class _EditorScreenState extends State<EditorScreen> {
     super.initState();
     _session.addListener(_onSession);
     _startAutosave();
+    final target = widget.target;
+    if (target != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _go(target);
+      });
+    }
   }
 
   // -------------------------------------------------------------- autosave
@@ -251,11 +282,7 @@ class _EditorScreenState extends State<EditorScreen> {
     if (before != null) {
       final hit = collisions(before, text, _session.textBlocks(_pageIndex));
       if (hit.isNotEmpty) {
-        _tell(
-          '${named(text)} now runs into '
-          '${hit.map((block) => named(block.text)).join(' and ')}. '
-          'Shorten it, set it smaller, or drag it where there is room.',
-        );
+        _tell(t('Overlaps other text'));
       }
     }
     return true;
@@ -440,7 +467,7 @@ class _EditorScreenState extends State<EditorScreen> {
 
   /// A new paragraph, in a box drawn on the page.
   Future<void> _addText(pdf.TitanPdfCanvasBounds bounds) async {
-    final text = await promptText(context, title: 'Text', multiline: true);
+    final text = await promptText(context, title: t('Text'), multiline: true);
     if (text == null || text.isEmpty || !mounted) return;
     if (!pdf.pdfCanWriteText(id: _session.id, text: text)) {
       // The standard faces cover Latin text. Anything else needs a font, and
@@ -536,9 +563,8 @@ class _EditorScreenState extends State<EditorScreen> {
     if (result != null) {
       _tell(
         result.wordsAdded == 0
-            ? 'No text was found on the scanned pages.'
-            : 'Read ${result.wordsAdded} words on ${result.pagesApplied} '
-                  '${result.pagesApplied == 1 ? "page" : "pages"}.',
+            ? t('No text found')
+            : tn('{n} word read', '{n} words read', result.wordsAdded),
       );
     }
   }
@@ -560,11 +586,7 @@ class _EditorScreenState extends State<EditorScreen> {
             const SizedBox(width: 12),
             Expanded(
               child: Text(
-                _scannedPages == 1
-                    ? 'This page is a scan. Recognise its text to search '
-                          'and edit it.'
-                    : '$_scannedPages pages are scans. Recognise their text '
-                          'to search and edit them.',
+                tn('{n} scanned page', '{n} scanned pages', _scannedPages),
                 style: TextStyle(color: scheme.onSecondaryContainer),
               ),
             ),
@@ -581,7 +603,7 @@ class _EditorScreenState extends State<EditorScreen> {
             else
               FilledButton(
                 onPressed: _recognise,
-                child: const Text('Recognise'),
+                child: Text(t('Recognise')),
               ),
           ],
         ),
@@ -598,7 +620,7 @@ class _EditorScreenState extends State<EditorScreen> {
     final proceed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('The engine refused part of this save'),
+        title: Text(t('Can’t save all of it')),
         content: SingleChildScrollView(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -618,12 +640,12 @@ class _EditorScreenState extends State<EditorScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
+            child: Text(t('Cancel')),
           ),
           if (!_session.refusals.any((refusal) => refusal.blocking))
             FilledButton(
               onPressed: () => Navigator.pop(context, true),
-              child: const Text('Save anyway'),
+              child: Text(t('Save anyway')),
             ),
         ],
       ),
@@ -631,31 +653,55 @@ class _EditorScreenState extends State<EditorScreen> {
     return proceed == true;
   }
 
+
+  /// Keeps the file in OnePDF: on this device, and in the account when
+  /// signed in. "Save to device" and "Share" are in the menu beside it.
   Future<void> _save() async {
     if (!_finishTyping()) return;
     final encoded = await guard(context, _session.encode);
     if (encoded == null || !mounted) return;
     if (!await _confirmRefusals() || !mounted) return;
-
-    final path = await Files.save(_session.fileName, encoded.bytes);
-    if (path == null) return;
+    final id = await Library.instance.remember(
+      _session.fileName,
+      encoded.bytes,
+      pages: _session.pageCount,
+      scanned: _scannedPages > 0,
+      reuse: _libraryId,
+    );
+    if (!mounted) return;
+    if (id == null) {
+      toast(context, t('Not saved'));
+      return;
+    }
+    _libraryId = id;
     await _session.confirmSaved(encoded.revision);
     _neverSaved = false;
     await _retireSnapshot();
-    unawaited(
-      Recents.instance.remember(
-        _session.fileName,
-        encoded.bytes,
-        pageCount: _session.pageCount,
-      ),
-    );
-    if (mounted) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Saved ${_session.fileName}')));
+    final session = _session;
+    if (session.pageCount > 0) {
+      unawaited(() async {
+        try {
+          await Library.instance.setThumbnail(id, await session.render(0, 0.35));
+        } catch (_) {}
+      }());
     }
-    // Last, and only after the user has been told the save worked.
+    if (mounted) {
+      setState(() {});
+      toast(context, t('Saved'));
+    }
+    // Last, and only after the person has been told the save worked.
     await Ads.onTaskFinished();
+  }
+
+  /// A copy written wherever the person picks.
+  Future<void> _saveToDevice() async {
+    if (!_finishTyping()) return;
+    final encoded = await guard(context, _session.encode);
+    if (encoded == null || !mounted) return;
+    if (!await _confirmRefusals() || !mounted) return;
+    final path = await Files.save(_session.fileName, encoded.bytes);
+    if (path == null || !mounted) return;
+    toast(context, t('Saved {name}', {'name': _session.fileName}));
   }
 
   /// Hand a copy to another app. A copy: the working document stays here.
@@ -664,12 +710,9 @@ class _EditorScreenState extends State<EditorScreen> {
     final encoded = await guard(context, _session.encode);
     if (encoded == null || !mounted) return;
     if (!await _confirmRefusals() || !mounted) return;
-
     final shared = await Files.share(_session.fileName, encoded.bytes);
     if (!mounted || shared) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Nothing on this device can take it.')),
-    );
+    toast(context, t('Nothing on this device can take it.'));
   }
 
   /// Leaving with work outstanding, deliberately.
@@ -677,24 +720,19 @@ class _EditorScreenState extends State<EditorScreen> {
     final choice = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Close without saving?'),
-        content: Text(
-          '${_session.fileName} has changes that have not been written to a '
-          'file. A copy is kept for crash recovery, but closing here discards '
-          'it.',
-        ),
+        title: Text(t('Close without saving?')),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, 'stay'),
-            child: const Text('Keep editing'),
+            child: Text(t('Keep editing')),
           ),
           TextButton(
             onPressed: () => Navigator.pop(context, 'discard'),
-            child: const Text('Discard'),
+            child: Text(t('Discard')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, 'save'),
-            child: const Text('Save'),
+            child: Text(t('Save')),
           ),
         ],
       ),
@@ -703,7 +741,6 @@ class _EditorScreenState extends State<EditorScreen> {
 
     if (choice == 'save') {
       await _save();
-      // A save cancelled at the file picker is not permission to close.
       if (!mounted || _unwritten) return;
     } else {
       await Recovery.instance.retire(_recoveryId);
@@ -727,7 +764,7 @@ class _EditorScreenState extends State<EditorScreen> {
   Future<void> _promptGoToPage() async {
     final answer = await promptText(
       context,
-      title: 'Go to page',
+      title: t('Go to page'),
       hint: '1 – ${_session.pageCount}',
       initial: '${_pageIndex + 1}',
       keyboardType: TextInputType.number,
@@ -736,7 +773,7 @@ class _EditorScreenState extends State<EditorScreen> {
     final page = int.tryParse(answer.trim());
     if (page == null || page < 1 || page > _session.pageCount) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('There is no page $answer in this document.')),
+        SnackBar(content: Text(t('No page {page}', {'page': answer}))),
       );
       return;
     }
@@ -809,7 +846,7 @@ class _EditorScreenState extends State<EditorScreen> {
         await _addText(bounds);
 
       case Tool.textBox:
-        final body = await promptText(context, title: 'Text box');
+        final body = await promptText(context, title: t('Text box'));
         if (body == null || body.isEmpty || !mounted) return;
         _markAndSelect(
           () => pdf.addPdfCanvasTextBox(
@@ -846,8 +883,8 @@ class _EditorScreenState extends State<EditorScreen> {
       case Tool.stamp:
         final label = await promptText(
           context,
-          title: 'Stamp',
-          hint: 'APPROVED',
+          title: t('Stamp'),
+          hint: t('APPROVED'),
         );
         if (label == null || label.isEmpty || !mounted) return;
         _markAndSelect(
@@ -906,13 +943,11 @@ class _EditorScreenState extends State<EditorScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              '${_redactions.length} region'
-              '${_redactions.length == 1 ? "" : "s"} marked. Nothing is '
-              'removed until you apply them',
+              tn('{n} area marked', '{n} areas marked', _redactions.length),
             ),
             action: SnackBarAction(
-              label: 'Review',
-              onPressed: () => _openPanel(_Panel.protect),
+              label: t('Redact'),
+              onPressed: () => _openPanel(PanelName.protect),
             ),
           ),
         );
@@ -936,15 +971,15 @@ class _EditorScreenState extends State<EditorScreen> {
     final target = await showDialog<String>(
       context: context,
       builder: (context) => SimpleDialog(
-        title: const Text('Link to'),
+        title: Text(t('Link to')),
         children: [
           SimpleDialogOption(
             onPressed: () => Navigator.pop(context, 'url'),
-            child: const Text('A web address'),
+            child: Text(t('A web address')),
           ),
           SimpleDialogOption(
             onPressed: () => Navigator.pop(context, 'page'),
-            child: const Text('A page in this document'),
+            child: Text(t('A page in this document')),
           ),
         ],
       ),
@@ -954,8 +989,8 @@ class _EditorScreenState extends State<EditorScreen> {
     if (target == 'url') {
       final url = await promptText(
         context,
-        title: 'Web address',
-        hint: 'https://',
+        title: t('Web address'),
+        hint: t('https://'),
       );
       if (url == null || url.isEmpty || !mounted) return;
       _mark(
@@ -971,13 +1006,13 @@ class _EditorScreenState extends State<EditorScreen> {
 
     final typed = await promptText(
       context,
-      title: 'Page number',
-      hint: '1 to ${_session.pageCount}',
+      title: t('Page number'),
+      hint: '1 – ${_session.pageCount}',
     );
     final number = int.tryParse(typed ?? '');
     if (number == null || !mounted) return;
     if (number < 1 || number > _session.pageCount) {
-      _tell('This document has ${_session.pageCount} pages.');
+      _tell(t('No page {page}', {'page': number}));
       return;
     }
     _mark(
@@ -993,7 +1028,7 @@ class _EditorScreenState extends State<EditorScreen> {
   /// A tool that goes where it is tapped was used.
   Future<void> _onTapTool(Tool tool, pdf.TitanPdfCanvasPoint at) async {
     if (tool != Tool.note) return;
-    final body = await promptText(context, title: 'Note');
+    final body = await promptText(context, title: t('Note'));
     if (body == null || body.isEmpty || !mounted) return;
     _mark(
       () => pdf.addPdfCanvasNote(
@@ -1181,7 +1216,7 @@ class _EditorScreenState extends State<EditorScreen> {
             Expanded(
               child: Text(
                 _searchCount == 0
-                    ? 'No matches for “${search.pattern}”'
+                    ? t('No matches.')
                     : '${search.pattern} · $_searchCount '
                           'match${_searchCount == 1 ? "" : "es"}',
                 style: TextStyle(
@@ -1193,7 +1228,7 @@ class _EditorScreenState extends State<EditorScreen> {
             ),
             IconButton(
               icon: const Icon(Icons.keyboard_arrow_up, size: 20),
-              tooltip: 'Previous match',
+              tooltip: t('Previous match'),
               visualDensity: VisualDensity.compact,
               color: scheme.onSecondaryContainer,
               onPressed: _searchCount == 0
@@ -1202,7 +1237,7 @@ class _EditorScreenState extends State<EditorScreen> {
             ),
             IconButton(
               icon: const Icon(Icons.keyboard_arrow_down, size: 20),
-              tooltip: 'Next match',
+              tooltip: t('Next match'),
               visualDensity: VisualDensity.compact,
               color: scheme.onSecondaryContainer,
               onPressed: _searchCount == 0
@@ -1211,7 +1246,7 @@ class _EditorScreenState extends State<EditorScreen> {
             ),
             IconButton(
               icon: const Icon(Icons.close, size: 18),
-              tooltip: 'Clear search',
+              tooltip: t('Clear search'),
               visualDensity: VisualDensity.compact,
               color: scheme.onSecondaryContainer,
               onPressed: () => setState(() {
@@ -1226,21 +1261,14 @@ class _EditorScreenState extends State<EditorScreen> {
     );
   }
 
-  /// Open one of the tool panels as a full screen.
-  ///
-  /// Full screen rather than a sheet: every one of these is a list the user
-  /// works down, and a sheet on a phone leaves room for about three rows.
-  Future<void> _openPanel(_Panel panel) async {
+
+  /// Open one of the whole-file panels, full screen.
+  Future<void> _openPanel(PanelName name, {ConvertFormat? format}) async {
     if (!_finishTyping()) return;
-    final feature = panel.feature;
-    if (feature != null && !await requirePro(context, feature)) return;
-    if (!mounted) return;
-    final builder = switch (panel) {
-      _Panel.pages => (BuildContext context) => PagesPanel(
-        session: _session,
-        onReplaceBytes: _replaceBytes,
-      ),
-      _Panel.comment => (BuildContext context) => _CommentsPanel(
+    final merge = _pendingMerge;
+    _pendingMerge = const [];
+    final Widget page = switch (name) {
+      PanelName.comments => _CommentsPanel(
         session: _session,
         onSelect: (id, page) {
           _goToPage(page);
@@ -1250,93 +1278,105 @@ class _EditorScreenState extends State<EditorScreen> {
           });
         },
       ),
-      _Panel.forms => (BuildContext context) => FormsPanel(session: _session),
-      _Panel.navigation => (BuildContext context) => OutlinePanel(
-        session: _session,
-        onGoToPage: _goToPage,
-      ),
-      _Panel.document => (BuildContext context) => DocumentPanel(
+      PanelName.forms => FormsPanel(session: _session),
+      PanelName.sign => SignaturePanel(session: _session, onReplaceBytes: _replaceBytes),
+      PanelName.pages => PagesPanel(session: _session, onReplaceBytes: _replaceBytes),
+      PanelName.compress => CompressPanel(session: _session, onReplaceBytes: _replaceBytes),
+      PanelName.merge => MergePanel(
         session: _session,
         onReplaceBytes: _replaceBytes,
+        preset: merge,
       ),
-      _Panel.protect => (BuildContext context) => SecurityPanel(
+      PanelName.split => SplitPanel(session: _session),
+      PanelName.convert => ConvertPanel(
+        session: _session,
+        pageIndex: _pageIndex,
+        format: format,
+      ),
+      PanelName.watermark => WatermarkPanel(session: _session),
+      PanelName.pageNumbers => PageNumbersPanel(session: _session),
+      PanelName.protect => SecurityPanel(
         session: _session,
         onReplaceBytes: _replaceBytes,
         redactionRegions: _redactions,
       ),
-      _Panel.sign => (BuildContext context) => SignaturePanel(
-        session: _session,
-        onReplaceBytes: _replaceBytes,
-      ),
-      _Panel.accessibility => (BuildContext context) => AccessibilityPanel(
-        session: _session,
-      ),
-      _Panel.ocr => (BuildContext context) => OcrPanel(session: _session),
-      _Panel.search => (BuildContext context) => SearchPanel(
+      PanelName.ocr => OcrPanel(session: _session),
+      PanelName.find => SearchPanel(
         session: _session,
         onGoToPage: _goToPage,
         onSearch: _setSearch,
       ),
+      PanelName.outline => OutlinePanel(session: _session, onGoToPage: _goToPage),
+      PanelName.properties => DocumentPanel(session: _session, onReplaceBytes: _replaceBytes),
+      PanelName.accessibility => AccessibilityPanel(session: _session),
     };
-    await Navigator.of(context).push(MaterialPageRoute(builder: builder));
+    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
     if (mounted) setState(() {});
   }
 
-  /// Every panel, in one sheet.
-  ///
-  /// Built from `_Panel.values` rather than written out, so a panel cannot be
-  /// added without a way to reach it: the same rule the tool row follows, and
-  /// the one whose absence left eighteen features unreachable before.
-  void _openToolCentre() {
-    showModalBottomSheet<void>(
+  /// Where the file arrived meaning to go: a tool armed, or a panel open.
+  void _go(Target target) {
+    if (target.tool case final tool?) {
+      _arm(tool);
+    } else if (target.panel case final panel?) {
+      _openPanel(panel, format: target.format);
+    }
+  }
+
+  /// Arm a tool: the page becomes editable, with the tool in hand.
+  void _arm(Tool tool) {
+    if (!_finishTyping()) return;
+    setState(() {
+      _reading = false;
+      _tool = tool;
+      _group = ToolGroup.values.firstWhere((group) => group.tools.contains(tool));
+      if (tool != Tool.select) _selection = {};
+    });
+    // A scan has no text to edit until it is read.
+    if (tool == Tool.select && _scannedPages > 0 && !_recognising) _recognise();
+  }
+
+  /// Every tool and panel, in one sheet with a handle, as on the web.
+  Future<void> _openToolSheet() async {
+    if (!_finishTyping()) return;
+    final picked = await showModalBottomSheet<CatalogEntry>(
       context: context,
+      isScrollControlled: true,
       showDragHandle: true,
-      builder: (context) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Padding(
-              padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
-              child: Text('Tools'),
-            ),
-            Flexible(
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    for (final panel in _Panel.values)
-                      ListTile(
-                        leading: Icon(panel.icon),
-                        title: Text(panel.label),
-                        trailing: panel.locked
-                            ? const Icon(Icons.lock_outline, size: 18)
-                            : null,
-                        onTap: () {
-                          Navigator.pop(context);
-                          _openPanel(panel);
-                        },
-                      ),
-                  ],
-                ),
-              ),
-            ),
-          ],
+      builder: (context) => DraggableScrollableSheet(
+        expand: false,
+        initialChildSize: 0.62,
+        minChildSize: 0.3,
+        maxChildSize: 0.94,
+        builder: (context, scroll) => _ToolSheet(
+          scroll: scroll,
+          armed: _reading ? null : _tool,
         ),
       ),
     );
+    if (picked != null && mounted) _go(picked.target);
   }
+
+  Future<void> _rename() async {
+    final stem = _session.fileName.replaceAll(RegExp(r'\.pdf$', caseSensitive: false), '');
+    final name = await promptText(context, title: t('Rename'), initial: stem);
+    if (name == null || name.trim().isEmpty || !mounted) return;
+    setState(() => _session.fileName = '${name.trim()}.pdf');
+    final id = _libraryId;
+    if (id != null) await Library.instance.rename(id, name);
+  }
+
 
   // ------------------------------------------------------------------ build
 
   @override
   Widget build(BuildContext context) {
+    final p = Palette.of(context);
     final pageCount = _session.pageCount;
     final dirty = _unwritten;
     final editingText = _canvasKey.currentState?.editing ?? false;
     // A phone has no room for a panel beside the page, so there it slides in
-    // over it; anything wide enough keeps it open alongside, the way every
-    // editor with a properties panel does.
+    // over it; anything wide enough keeps it open alongside.
     final roomForPanel = MediaQuery.sizeOf(context).width >= 840;
     final inspecting = !_reading && !editingText && _selection.isNotEmpty;
 
@@ -1344,8 +1384,7 @@ class _EditorScreenState extends State<EditorScreen> {
       canPop: !dirty && !editingText,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
-        // Back while typing puts the paragraph down, keeping what was typed,
-        // rather than leaving the document from the middle of a sentence.
+        // Back while typing puts the paragraph down, keeping what was typed.
         if (editingText) {
           _finishTyping();
           return;
@@ -1354,112 +1393,12 @@ class _EditorScreenState extends State<EditorScreen> {
       },
       child: Scaffold(
         key: _scaffold,
-        // On a phone the panel is a drawer over the page; on a wide screen it
-        // is already beside it, so there is nothing to slide in. It is offered
-        // for the whole of Edit rather than only while something is selected,
-        // because taking the drawer away while it is open is an error, and
-        // opened from the Details button only, so a drag near the right edge
-        // of a zoomed page still pans the page.
+        backgroundColor: p.n200,
         endDrawer: roomForPanel
             ? null
             : Drawer(width: 360, child: _objectPanel()),
         endDrawerEnableOpenDragGesture: false,
-        appBar: AppBar(
-          title: InkWell(
-            onTap: _promptGoToPage,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(_session.fileName, overflow: TextOverflow.ellipsis),
-                Text(
-                  'Page ${_pageIndex + 1} of $pageCount'
-                  '${dirty ? " · unsaved" : ""}',
-                  style: Theme.of(context).textTheme.labelSmall,
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            if (!_reading) ...[
-              IconButton(
-                icon: const Icon(Icons.undo),
-                tooltip: 'Undo',
-                onPressed: _session.canUndo
-                    ? () {
-                        _canvasKey.currentState?.cancelEdit();
-                        setState(() => _selection = {});
-                        _session.undo();
-                      }
-                    : null,
-              ),
-              IconButton(
-                icon: const Icon(Icons.redo),
-                tooltip: 'Redo',
-                onPressed: _session.canRedo
-                    ? () {
-                        _canvasKey.currentState?.cancelEdit();
-                        setState(() => _selection = {});
-                        _session.redo();
-                      }
-                    : null,
-              ),
-            ],
-            IconButton(
-              icon: const Icon(Icons.save_outlined),
-              tooltip: 'Save',
-              onPressed: _save,
-            ),
-            _ModeToggle(
-              reading: _reading,
-              onChanged: (reading) {
-                if (!_finishTyping()) return;
-                setState(() {
-                  _reading = reading;
-                  _tool = Tool.select;
-                  _selection = {};
-                });
-                // A scan has no text to edit until it is read, and asking to
-                // edit it is asking for that. The banner shows it happening.
-                if (!reading && _scannedPages > 0 && !_recognising) {
-                  _recognise();
-                }
-              },
-            ),
-            IconButton(
-              icon: const Icon(Icons.tune),
-              tooltip: 'Tools',
-              onPressed: _openToolCentre,
-            ),
-            PopupMenuButton<String>(
-              onSelected: (value) => switch (value) {
-                'outlines' => setState(() => _showOutlines = !_showOutlines),
-                'share' => _share(),
-                'settings' => Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (context) => const SettingsScreen(),
-                  ),
-                ),
-                _ => null,
-              },
-              itemBuilder: (context) => [
-                if (!_reading)
-                  PopupMenuItem(
-                    value: 'outlines',
-                    child: Text(
-                      _showOutlines
-                          ? 'Hide paragraph boxes'
-                          : 'Show paragraph boxes',
-                    ),
-                  ),
-                const PopupMenuItem(
-                  value: 'share',
-                  child: Text('Share a copy'),
-                ),
-                const PopupMenuItem(value: 'settings', child: Text('Settings')),
-              ],
-            ),
-          ],
-        ),
+        appBar: _topBar(pageCount, dirty),
         body: Column(
           children: [
             if (_search != null) _searchBar(),
@@ -1473,47 +1412,37 @@ class _EditorScreenState extends State<EditorScreen> {
                             key: _readerKey,
                             session: _session,
                             initialPage: _pageIndex,
-                            // Reading is where a search is run from, so the
-                            // matches have to be visible there rather than
-                            // only counted.
                             highlight: _search?.pattern,
                             highlightCaseSensitive:
                                 _search?.caseSensitive ?? false,
                             onPageChanged: (index) =>
                                 setState(() => _pageIndex = index),
                           )
-                        : ColoredBox(
-                            color: Theme.of(
-                              context,
-                            ).colorScheme.surfaceContainerHigh,
-                            child: Padding(
-                              padding: const EdgeInsets.all(6),
-                              child: PageCanvas(
-                                key: _canvasKey,
-                                session: _session,
-                                pageIndex: _pageIndex,
-                                tool: _tool,
-                                selection: _selection,
-                                showOutlines: _showOutlines,
-                                redactions: _redactionsOnPage,
-                                markColor: _color,
-                                strokeWidth: _strokeWidth,
-                                onSelectionChanged: (selection) =>
-                                    setState(() => _selection = selection),
-                                onReplaceBlock: _replaceBlock,
-                                onBlockBounds: _setBlockBounds,
-                                onElementBounds: _setElementBounds,
-                                onMarkup: _addMarkup,
-                                onDrawRectangle: _onDrawRectangle,
-                                onTapTool: _onTapTool,
-                                onStroke: _onStroke,
-                                onRefusal: _tell,
-                                // The bottom bar reads whether a paragraph is
-                                // open, so it has to hear when that changes.
-                                onEditingChanged: () {
-                                  if (mounted) setState(() {});
-                                },
-                              ),
+                        : Padding(
+                            padding: const EdgeInsets.all(6),
+                            child: PageCanvas(
+                              key: _canvasKey,
+                              session: _session,
+                              pageIndex: _pageIndex,
+                              tool: _tool,
+                              selection: _selection,
+                              showOutlines: _showOutlines,
+                              redactions: _redactionsOnPage,
+                              markColor: _color,
+                              strokeWidth: _strokeWidth,
+                              onSelectionChanged: (selection) =>
+                                  setState(() => _selection = selection),
+                              onReplaceBlock: _replaceBlock,
+                              onBlockBounds: _setBlockBounds,
+                              onElementBounds: _setElementBounds,
+                              onMarkup: _addMarkup,
+                              onDrawRectangle: _onDrawRectangle,
+                              onTapTool: _onTapTool,
+                              onStroke: _onStroke,
+                              onRefusal: _tell,
+                              onEditingChanged: () {
+                                if (mounted) setState(() {});
+                              },
                             ),
                           ),
                   ),
@@ -1525,10 +1454,183 @@ class _EditorScreenState extends State<EditorScreen> {
               ),
             ),
             if (inspecting && !roomForPanel) _selectionBar(),
-            if (!_reading && !editingText) _groupRail(),
             if (!_reading && !editingText && _tool != Tool.select) _styleRow(),
-            if (!_reading) _bottomBar(editingText, pageCount),
+            if (editingText)
+              _textBar()
+            else if (_reading)
+              _toolsHandle()
+            else
+              _toolStrip(),
           ],
+        ),
+      ),
+    );
+  }
+
+  /// One slim row for the file, and one for the pages.
+  PreferredSizeWidget _topBar(int pageCount, bool dirty) {
+    final p = Palette.of(context);
+    return PreferredSize(
+      preferredSize: const Size.fromHeight(101),
+      child: Material(
+        color: p.bg,
+        child: SafeArea(
+          bottom: false,
+          child: Column(
+            children: [
+              SizedBox(
+                height: 56,
+                child: Row(
+                  children: [
+                    IconButton(
+                      tooltip: t('Back'),
+                      icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20),
+                      onPressed: () => Navigator.of(context).maybePop(),
+                    ),
+                    Expanded(
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(8),
+                        onTap: _rename,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          child: Text(
+                            _session.fileName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.undo_rounded),
+                      tooltip: t('Undo'),
+                      onPressed: _session.canUndo
+                          ? () {
+                              _canvasKey.currentState?.cancelEdit();
+                              setState(() => _selection = {});
+                              _session.undo();
+                            }
+                          : null,
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.redo_rounded),
+                      tooltip: t('Redo'),
+                      onPressed: _session.canRedo
+                          ? () {
+                              _canvasKey.currentState?.cancelEdit();
+                              setState(() => _selection = {});
+                              _session.redo();
+                            }
+                          : null,
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.only(left: 2, right: 4),
+                      child: FilledButton(
+                        style: FilledButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 18),
+                          minimumSize: const Size(0, 42),
+                        ),
+                        onPressed: _save,
+                        child: Text(t('Save')),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              SizedBox(
+                height: 44,
+                child: Row(
+                  children: [
+                    IconButton(
+                      icon: const Icon(Icons.chevron_left_rounded),
+                      tooltip: t('Previous page'),
+                      onPressed: _pageIndex > 0 ? () => _goToPage(_pageIndex - 1) : null,
+                    ),
+                    InkWell(
+                      borderRadius: BorderRadius.circular(8),
+                      onTap: _promptGoToPage,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+                        child: Text(
+                          t('Page {page} of {count}', {'page': _pageIndex + 1, 'count': pageCount}),
+                          style: TextStyle(color: p.n800, fontSize: 15),
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.chevron_right_rounded),
+                      tooltip: t('Next page'),
+                      onPressed: _pageIndex < pageCount - 1
+                          ? () => _goToPage(_pageIndex + 1)
+                          : null,
+                    ),
+                    if (dirty)
+                      Padding(
+                        padding: const EdgeInsets.only(left: 4),
+                        child: Tooltip(
+                          message: t('Unsaved'),
+                          child: Container(
+                            width: 8,
+                            height: 8,
+                            decoration: BoxDecoration(color: p.accent, shape: BoxShape.circle),
+                          ),
+                        ),
+                      ),
+                    const Spacer(),
+                    IconButton(
+                      icon: const Icon(Icons.search_rounded),
+                      tooltip: t('Find'),
+                      onPressed: () => _openPanel(PanelName.find),
+                    ),
+                    PopupMenuButton<String>(
+                      tooltip: t('More'),
+                      icon: const Icon(Icons.more_vert_rounded),
+                      onSelected: (value) => switch (value) {
+                        'device' => _saveToDevice(),
+                        'share' => _share(),
+                        'outlines' => setState(() => _showOutlines = !_showOutlines),
+                        _ => null,
+                      },
+                      itemBuilder: (context) => [
+                        PopupMenuItem(
+                          value: 'device',
+                          child: ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            leading: const Icon(Icons.download_rounded),
+                            title: Text(t('Save to device')),
+                          ),
+                        ),
+                        PopupMenuItem(
+                          value: 'share',
+                          child: ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            leading: const Icon(Icons.share_outlined),
+                            title: Text(t('Share')),
+                          ),
+                        ),
+                        if (!_reading)
+                          PopupMenuItem(
+                            value: 'outlines',
+                            child: ListTile(
+                              contentPadding: EdgeInsets.zero,
+                              leading: Icon(
+                                _showOutlines
+                                    ? Icons.check_box_outlined
+                                    : Icons.check_box_outline_blank_rounded,
+                              ),
+                              title: Text(t('Paragraph boxes')),
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(width: 4),
+                  ],
+                ),
+              ),
+              Divider(height: 1, color: p.n300),
+            ],
+          ),
         ),
       ),
     );
@@ -1557,7 +1659,7 @@ class _EditorScreenState extends State<EditorScreen> {
               title: Text(_selectionTitle()),
               trailing: IconButton(
                 icon: const Icon(Icons.close),
-                tooltip: 'Deselect',
+                tooltip: t('Deselect'),
                 onPressed: _deselect,
               ),
             ),
@@ -1599,12 +1701,12 @@ class _EditorScreenState extends State<EditorScreen> {
             if (element?.kind == pdf.TitanPdfCanvasElementKind.image)
               IconButton(
                 icon: const Icon(Icons.photo_size_select_large),
-                tooltip: 'Replace picture',
+                tooltip: t('Replace picture'),
                 onPressed: () => _replaceImage(element!.id),
               ),
             IconButton(
               icon: const Icon(Icons.copy_outlined),
-              tooltip: 'Duplicate',
+              tooltip: t('Duplicate'),
               onPressed: () {
                 final outcome = guardSync(
                   context,
@@ -1620,7 +1722,7 @@ class _EditorScreenState extends State<EditorScreen> {
             ),
             IconButton(
               icon: const Icon(Icons.delete_outline),
-              tooltip: 'Delete',
+              tooltip: t('Delete'),
               onPressed: () {
                 final outcome = guardSync(
                   context,
@@ -1636,7 +1738,7 @@ class _EditorScreenState extends State<EditorScreen> {
             ),
             TextButton.icon(
               icon: const Icon(Icons.chevron_right, size: 18),
-              label: const Text('Details'),
+              label: Text(t('Details')),
               onPressed: () => _scaffold.currentState?.openEndDrawer(),
             ),
             const SizedBox(width: 4),
@@ -1683,24 +1785,26 @@ class _EditorScreenState extends State<EditorScreen> {
   }
 
   String _selectionTitle() {
-    if (_selection.isEmpty) return 'Nothing selected';
+    if (_selection.isEmpty) return t('Nothing selected');
     // A paragraph is drawn as however many runs its producer happened to emit,
     // so its selection is a handful of element ids. Saying "7 objects
     // selected" about one sentence would be true of the file and useless to
     // the person reading it.
-    if (_selectedParagraph != null) return 'Paragraph';
-    if (_selection.length > 1) return '${_selection.length} objects selected';
+    if (_selectedParagraph != null) return t('Paragraph');
+    if (_selection.length > 1) {
+      return tn('{n} object selected', '{n} objects selected', _selection.length);
+    }
     final element = _selectedElement;
-    if (element == null) return 'Selected text';
-    if (element.annotationKind != null) return element.annotationKind!;
+    if (element == null) return t('Selected text');
+    if (element.annotationKind != null) return annotationLabel(element.annotationKind!);
     return switch (element.kind) {
-      pdf.TitanPdfCanvasElementKind.image => 'Image',
-      pdf.TitanPdfCanvasElementKind.vectorPath => 'Drawing',
-      pdf.TitanPdfCanvasElementKind.shading => 'Gradient',
-      pdf.TitanPdfCanvasElementKind.annotation => 'Mark',
+      pdf.TitanPdfCanvasElementKind.image => t('Image'),
+      pdf.TitanPdfCanvasElementKind.vectorPath => t('Drawing'),
+      pdf.TitanPdfCanvasElementKind.shading => t('Gradient'),
+      pdf.TitanPdfCanvasElementKind.annotation => t('Mark'),
       pdf.TitanPdfCanvasElementKind.text ||
-      pdf.TitanPdfCanvasElementKind.ocrText => 'Text',
-      _ => 'Object',
+      pdf.TitanPdfCanvasElementKind.ocrText => t('Text'),
+      _ => t('Object'),
     };
   }
 
@@ -1782,254 +1886,193 @@ class _EditorScreenState extends State<EditorScreen> {
     });
   }
 
-  /// Which family of tools the row below shows.
-  ///
-  /// Two short rows rather than one long one: eighteen tools in a single
-  /// scroller means hunting sideways for the one you want, on the screen with
-  /// the least room to do it.
-  Widget _groupRail() {
-    final scheme = Theme.of(context).colorScheme;
-    return SizedBox(
-      height: 40,
-      child: Row(
-        children: [
-          const SizedBox(width: 4),
-          Expanded(
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  for (final group in ToolGroup.values)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 2),
-                      child: ChoiceChip(
-                        avatar: Icon(group.icon, size: 16),
-                        label: Text(group.label),
-                        selected: _group == group,
-                        // Tapping the armed family again puts every tool down
-                        // and goes back to reading, which is the state with
-                        // nothing over the page at all.
-                        onSelected: (_) {
-                          if (_group == group) {
-                            _putToolsDown();
-                            return;
-                          }
-                          setState(() {
-                            _group = group;
-                            // Opening a family shows its tools without arming
-                            // one. It used to arm the first, which meant
-                            // looking at the Draw menu put a pen in your hand,
-                            // and then tapping the tool you actually wanted
-                            // put it straight back down, because tapping the
-                            // armed tool disarms it.
-                            _tool = Tool.select;
-                          });
-                        },
-                      ),
-                    ),
-                ],
-              ),
+
+  /// The handle the tools sheet is pulled up by.
+  Widget _toolsHandle() {
+    final p = Palette.of(context);
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: _openToolSheet,
+      onVerticalDragEnd: (details) {
+        if ((details.primaryVelocity ?? 0) < 0) _openToolSheet();
+      },
+      child: Container(
+        width: double.infinity,
+        decoration: BoxDecoration(
+          color: p.surface,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+          border: Border(top: BorderSide(color: p.n300)),
+        ),
+        child: SafeArea(
+          top: false,
+          child: SizedBox(
+            height: 56,
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Container(
+                  width: 40,
+                  height: 5,
+                  decoration: BoxDecoration(
+                    color: p.n500,
+                    borderRadius: BorderRadius.circular(3),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  t('Tools'),
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: p.n800),
+                ),
+              ],
             ),
           ),
-          IconButton(
-            icon: const Icon(Icons.tune),
-            tooltip: 'Tools',
-            visualDensity: VisualDensity.compact,
-            color: scheme.onSurfaceVariant,
-            onPressed: _openToolCentre,
-          ),
-        ],
+        ),
       ),
     );
   }
 
-  /// One row, because the page needs the rest of the screen.
-  ///
-  /// While a paragraph is open it says how to finish; otherwise it is the two
-  /// things this app does and the way between pages, which has to be a button
-  /// now that the page itself does not move.
-  Widget _bottomBar(bool editingText, int pageCount) {
-    final scheme = Theme.of(context).colorScheme;
+  /// The armed tool's family, the way back to the sheet, and Done.
+  Widget _toolStrip() {
+    final p = Palette.of(context);
     return Material(
-      color: scheme.surfaceContainer,
+      color: p.surface,
       child: SafeArea(
         top: false,
         child: SizedBox(
-          height: editingText ? 96 : 52,
-          child: editingText
-              ? Column(
-                  mainAxisSize: MainAxisSize.min,
+          height: 60,
+          child: Row(
+            children: [
+              const SizedBox(width: 4),
+              IconButton(
+                tooltip: t('Tools'),
+                icon: const Icon(Icons.grid_view_rounded),
+                onPressed: _openToolSheet,
+              ),
+              Expanded(
+                child: ListView(
+                  scrollDirection: Axis.horizontal,
                   children: [
-                    // Everything that can be changed about the text being
-                    // typed. The row scrolls; the rest is behind its own
-                    // button, because a phone is not as wide as this many
-                    // controls.
-                    if (_textTarget() case final target?)
-                      TextToolbar(target: target, live: () => _textTarget()!),
-                    SizedBox(
-                      height: 52,
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.end,
-                        children: [
-                          TextButton(
-                            onPressed: () =>
-                                _canvasKey.currentState?.cancelEdit(),
-                            child: const Text('Cancel'),
-                          ),
-                          const SizedBox(width: 8),
-                          FilledButton.icon(
-                            onPressed: _finishTyping,
-                            icon: const Icon(Icons.check, size: 18),
-                            label: const Text('Done'),
-                          ),
-                          const SizedBox(width: 12),
-                        ],
+                    for (final tool in _group.tools)
+                      _ToolButton(
+                        tool: tool,
+                        selected: _tool == tool,
+                        onPressed: () => _tool == tool && tool != Tool.select
+                            ? _disarm()
+                            : _arm(tool),
                       ),
-                    ),
-                  ],
-                )
-              : Row(
-                  children: [
-                    const SizedBox(width: 4),
-                    // Every tool of the armed group gets a control here, and
-                    // `ToolGroup.check` proves every tool is in a group, so a
-                    // tool can never be added without a way to arm it. They
-                    // scroll: a phone's toolbar is narrower than the row.
-                    Expanded(
-                      child: SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Row(
-                          children: [
-                            for (final tool in _group.tools)
-                              _ToolButton(
-                                tool: tool,
-                                selected: _tool == tool,
-                                // Tapping the armed tool again disarms it:
-                                // back to Select, where a touch reaches what
-                                // is already on the page instead of adding
-                                // something. There was no way to put a tool
-                                // down at all before this.
-                                onPressed: () => _tool == tool
-                                    ? _disarm()
-                                    : setState(() {
-                                        _tool = tool;
-                                        if (tool != Tool.select) {
-                                          _selection = {};
-                                        }
-                                      }),
-                              ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.chevron_left),
-                      tooltip: 'Previous page',
-                      onPressed: _pageIndex > 0
-                          ? () => _goToPage(_pageIndex - 1)
-                          : null,
-                    ),
-                    InkWell(
-                      onTap: _promptGoToPage,
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 6),
-                        child: Text('${_pageIndex + 1} / $pageCount'),
-                      ),
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.chevron_right),
-                      tooltip: 'Next page',
-                      onPressed: _pageIndex < pageCount - 1
-                          ? () => _goToPage(_pageIndex + 1)
-                          : null,
-                    ),
-                    const SizedBox(width: 4),
                   ],
                 ),
+              ),
+              Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: IconButton.filled(
+                  tooltip: t('Done'),
+                  color: p.onAccent,
+                  icon: const Icon(Icons.check_rounded),
+                  onPressed: _putToolsDown,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// While a paragraph is open: its formatting, and how to finish.
+  Widget _textBar() {
+    final p = Palette.of(context);
+    return Material(
+      color: p.surface,
+      child: SafeArea(
+        top: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (_textTarget() case final target?)
+              TextToolbar(target: target, live: () => _textTarget()!),
+            SizedBox(
+              height: 52,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  TextButton(
+                    onPressed: () => _canvasKey.currentState?.cancelEdit(),
+                    child: Text(t('Cancel')),
+                  ),
+                  const SizedBox(width: 8),
+                  FilledButton.icon(
+                    onPressed: _finishTyping,
+                    icon: const Icon(Icons.check_rounded, size: 18),
+                    label: Text(t('Done')),
+                  ),
+                  const SizedBox(width: 12),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );
   }
 }
 
-/// Read or edit, as one control rather than two.
-class _ModeToggle extends StatelessWidget {
-  const _ModeToggle({required this.reading, required this.onChanged});
+/// Every tool and whole-file job, by section, with a search over them.
+class _ToolSheet extends StatefulWidget {
+  const _ToolSheet({required this.scroll, required this.armed});
 
-  final bool reading;
-  final ValueChanged<bool> onChanged;
+  final ScrollController scroll;
+  final Tool? armed;
+
+  @override
+  State<_ToolSheet> createState() => _ToolSheetState();
+}
+
+class _ToolSheetState extends State<_ToolSheet> {
+  var _query = '';
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: scheme.surfaceContainerHighest,
-          borderRadius: BorderRadius.circular(20),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            _segment(
-              context,
-              icon: Icons.menu_book_outlined,
-              label: 'Read',
-              selected: reading,
-              onTap: () => onChanged(true),
-            ),
-            _segment(
-              context,
-              icon: Icons.edit_outlined,
-              label: 'Edit',
-              selected: !reading,
-              onTap: () => onChanged(false),
-            ),
-          ],
-        ),
-      ),
+    final searching = _query.trim().isNotEmpty;
+    final entries = searching ? searchCatalog(_query) : catalog;
+    Widget tile(CatalogEntry entry) => SquareTile(
+      icon: entry.icon,
+      label: entry.label,
+      selected: entry.target.tool != null && entry.target.tool == widget.armed,
+      onTap: () => Navigator.pop(context, entry),
     );
-  }
-
-  Widget _segment(
-    BuildContext context, {
-    required IconData icon,
-    required String label,
-    required bool selected,
-    required VoidCallback onTap,
-  }) {
-    final scheme = Theme.of(context).colorScheme;
-    return InkWell(
-      onTap: selected ? null : onTap,
-      borderRadius: BorderRadius.circular(20),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 160),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-        decoration: BoxDecoration(
-          color: selected ? scheme.primary : Colors.transparent,
-          borderRadius: BorderRadius.circular(20),
+    return ListView(
+      controller: widget.scroll,
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+      children: [
+        Text(
+          t('Tools'),
+          style: Theme.of(context).textTheme.headlineSmall,
         ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              icon,
-              size: 16,
-              color: selected ? scheme.onPrimary : scheme.onSurfaceVariant,
-            ),
-            const SizedBox(width: 5),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: selected ? scheme.onPrimary : scheme.onSurfaceVariant,
+        const SizedBox(height: 12),
+        TextField(
+          onChanged: (value) => setState(() => _query = value),
+          decoration: InputDecoration(
+            hintText: t('Find a tool'),
+            prefixIcon: const Icon(Icons.search_rounded),
+          ),
+        ),
+        if (searching) ...[
+          const SizedBox(height: 16),
+          TileGrid(columns: 4, spacing: 8, children: [for (final e in entries) tile(e)]),
+        ] else
+          for (final section in Section.values)
+            if (entries.any((e) => e.section == section)) ...[
+              SectionLabel(section.label),
+              TileGrid(
+                columns: 4,
+                spacing: 8,
+                children: [
+                  for (final e in entries.where((e) => e.section == section)) tile(e),
+                ],
               ),
-            ),
-          ],
-        ),
-      ),
+            ],
+      ],
     );
   }
 }
@@ -2047,71 +2090,37 @@ class _ToolButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final p = Palette.of(context);
+    final color = selected ? p.accent800 : p.n800;
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 6),
-      child: InkWell(
-        onTap: onPressed,
-        borderRadius: BorderRadius.circular(10),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10),
-          decoration: BoxDecoration(
-            color: selected ? scheme.primaryContainer : null,
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: Row(
-            children: [
-              Icon(
-                tool.icon,
-                size: 18,
-                color: selected ? scheme.onPrimaryContainer : null,
-              ),
-              const SizedBox(width: 6),
-              Text(
-                tool.label,
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-                  color: selected ? scheme.onPrimaryContainer : null,
+      padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 8),
+      child: Material(
+        color: selected ? p.accent200 : Colors.transparent,
+        borderRadius: BorderRadius.circular(14),
+        child: InkWell(
+          onTap: onPressed,
+          borderRadius: BorderRadius.circular(14),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Row(
+              children: [
+                Icon(toolIcon(tool), size: 20, color: color),
+                const SizedBox(width: 8),
+                Text(
+                  t(toolEnglish(tool)),
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                    color: color,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
     );
   }
-}
-
-/// Every tool panel the editor can open.
-///
-/// The enum is the list: [_EditorScreenState._openToolCentre] builds its sheet
-/// from `values`, and [_EditorScreenState._openPanel] must name every one of
-/// them or the switch does not compile. A panel therefore cannot be added
-/// without a way to reach it, which is the rule that was missing when eighteen
-/// working features sat in the tree unreferenced.
-enum _Panel {
-  pages('Organise pages', Icons.auto_awesome_mosaic_outlined, null),
-  comment('Comments', Icons.comment_outlined, null),
-  forms('Fill & sign', Icons.edit_note_outlined, null),
-  navigation('Navigation', Icons.bookmark_outline, null),
-  document('Document', Icons.article_outlined, null),
-  protect('Protect', Icons.lock_outline, ProFeature.protect),
-  sign('Sign', Icons.draw_outlined, null),
-  accessibility('Accessibility', Icons.accessibility_new, null),
-  ocr('Scan & OCR', Icons.document_scanner_outlined, ProFeature.ocr),
-  search('Find & replace', Icons.search, null);
-
-  const _Panel(this.label, this.icon, this.feature);
-
-  final String label;
-  final IconData icon;
-
-  /// What opening this panel needs, or null when it needs nothing.
-  final ProFeature? feature;
-
-  /// Badge this as pro: it is gated and this user has not bought it.
-  bool get locked => feature != null && Pro.locked(feature!);
 }
 
 /// Every mark in the document, as a list.
@@ -2134,10 +2143,10 @@ class _CommentsPanel extends StatelessWidget {
       }
     }
     return Scaffold(
-      appBar: AppBar(title: Text('Comments (${marks.length})')),
+      appBar: AppBar(title: Text(t('All comments'))),
       body: marks.isEmpty
-          ? const EmptyState(
-              'No comments yet. Use the highlight, note or drawing tools.',
+          ? EmptyState(
+              t('No comments'),
               icon: Icons.comment_outlined,
             )
           : ListView.builder(
@@ -2151,11 +2160,11 @@ class _CommentsPanel extends StatelessWidget {
                           backgroundColor: toColor(mark.annotationStyle!.color),
                           radius: 12,
                         ),
-                  title: Text(mark.annotationKind ?? 'Mark'),
+                  title: Text(annotationLabel(mark.annotationKind ?? '')),
                   subtitle: Text(
                     mark.text?.isNotEmpty == true
                         ? mark.text!
-                        : 'Page ${mark.pageIndex + 1}',
+                        : t('Page {n}', {'n': mark.pageIndex + 1}),
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                   ),

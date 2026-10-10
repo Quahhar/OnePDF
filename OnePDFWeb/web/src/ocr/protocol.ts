@@ -8,18 +8,30 @@ export interface OcrSetup {
   /** The detection network; the manifest's default when absent. */
   detection?: string;
   /**
-   * Recognition networks, in the order they read a line; the manifest's
-   * default when absent or empty.
+   * Recognition networks, in the order they read a line. When absent or
+   * empty: the manifest's default, then, for each script `languages` are
+   * written in that it lacks, the served network knowing most of that script.
    */
   recognizers?: string[];
-  /** `auto` runs on the GPU where the browser offers WebGPU and it works. */
-  backend?: "auto" | OcrBackend;
+  /** The reader's languages, as `navigator.languages` gives them. */
+  languages?: readonly string[];
   /**
    * A line the first recognizer reads with a score below this is read again
    * by each of the others, and keeps the best reading. At 1: the default,
    * every line is read by every recognizer; lower trades accuracy for time.
    */
   rereadBelow?: number;
+  /**
+   * Threads ONNX Runtime may use: its own choice when absent (half the
+   * cores, at most four, where the page is cross-origin isolated).
+   */
+  threads?: number;
+  /**
+   * The longest side text detection sees, when less than the network's own
+   * limit: what a phone's memory allows. Recognition still reads the lines
+   * off the page at full size.
+   */
+  detectionMaxSide?: number;
 }
 
 export interface OcrReady {
@@ -40,7 +52,14 @@ export interface OcrPageRequest {
   height: number;
 }
 
+/**
+ * `loading` counts the bytes of everything recognition needs before it can
+ * start (the runtime and the networks) together; `starting` is the runtime
+ * compiling and the networks being set up, which takes seconds with no bytes
+ * to count.
+ */
 export type OcrProgress =
-  | { stage: "loading"; model: string; loaded: number; total: number }
+  | { stage: "loading"; loaded: number; total: number }
+  | { stage: "starting" }
   | { stage: "detecting" }
   | { stage: "reading"; done: number; total: number };

@@ -289,9 +289,155 @@ h4 {
   padding: 0 0 22px 12px;
 }
 
-.nav-top .theme-toggle {
+.page-actions .theme-toggle {
   width: 34px;
   height: 34px;
+}
+
+/* The account and the switch to dark, together at the top right of the page
+   (LibraryNav's WithLibrary): out of the grid, and scrolled with the page. */
+.home {
+  position: relative;
+}
+
+.page-actions {
+  position: absolute;
+  top: 22px;
+  right: 28px;
+  z-index: 25;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* ------------------------------------------------- the TensorActivity account
+ * "Sign in", or the signed-in person's initial, beside the switch to dark
+ * (src/app/AccountMenu.tsx). What it opens hangs under it, aligned to the
+ * switch's right edge, so it stays inside the screen.
+ */
+
+.account {
+  position: relative;
+  display: flex;
+}
+
+/* Held empty while the browser looks, the size the badge will be. */
+.account-pending {
+  width: 34px;
+  height: 34px;
+}
+
+/* Text alone: beside the switch, the bar on a phone has room for no more. */
+.account-sign-in {
+  height: 34px;
+  padding: 0 12px;
+  font-size: 13.5px;
+}
+
+.account-badge {
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+button.account-badge:hover {
+  background: var(--color-accent-700);
+}
+
+button.account-badge[aria-expanded="true"] {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent) 30%, transparent);
+}
+
+.account-badge-large {
+  width: 40px;
+  height: 40px;
+  font-size: 17px;
+}
+
+.account-panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: -40px;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 224px;
+  padding: 14px;
+  border: 1px solid var(--color-neutral-300);
+  border-radius: 16px;
+  background: var(--color-surface);
+  box-shadow: var(--shadow-lg);
+}
+
+.account-panel p {
+  margin: 0;
+}
+
+.account-who {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.account-who > div {
+  min-width: 0;
+}
+
+.account-name,
+.account-email {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account-name {
+  font-weight: 600;
+}
+
+.account-email,
+.account-note {
+  color: var(--color-neutral-700);
+  font-size: 13px;
+}
+
+.account-note {
+  padding: 2px 0 4px;
+  line-height: 1.45;
+}
+
+/* Not .btn-block: on a phone the bar hides those, which is how Open file leaves it. */
+.account-action {
+  width: 100%;
+}
+
+.account-panel .btn {
+  height: 36px;
+  padding: 0 12px;
+  font-size: 13.5px;
+}
+
+.account-problem {
+  flex-direction: row;
+  align-items: flex-start;
+  border-color: var(--color-danger);
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+
+.account-problem p {
+  flex: 1;
 }
 
 .brand {
@@ -393,13 +539,6 @@ a.nav-item {
   font-size: 14px;
 }
 
-.nav-note {
-  margin: 0 8px 12px;
-  color: var(--color-neutral-700);
-  font-size: 12.5px;
-  line-height: 1.45;
-}
-
 .home-main {
   display: flex;
   flex-direction: column;
@@ -416,9 +555,12 @@ a.nav-item {
   max-width: 720px;
 }
 
-.hero h1 {
+.hero-title {
   margin: 0;
+  font-family: var(--font-heading);
   font-size: clamp(32px, 4.4vw, 46px);
+  font-weight: 500;
+  letter-spacing: -0.01em;
   line-height: 1.1;
 }
 
@@ -516,11 +658,6 @@ a.nav-item {
   background: white;
 }
 
-/* The pictures of pages darken with the pages themselves. */
-[data-theme="dark"] .file-thumb img {
-  filter: invert(0.9) hue-rotate(180deg);
-}
-
 .file-skeleton {
   display: flex;
   flex-direction: column;
@@ -558,6 +695,46 @@ a.nav-item {
   font-size: 12px;
 }
 
+/* Where an account's file is, when not simply in it: on its way, stuck, or
+   kept on this device only (src/app/Home.tsx). */
+.file-where {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: -6px;
+  color: var(--color-neutral-700);
+  font-size: 12px;
+}
+
+.file-where-busy {
+  color: var(--color-neutral-700);
+}
+
+.file-where-bad {
+  color: var(--color-danger);
+  font-weight: 600;
+}
+
+/* Files opened here while signed out, offered to the signed-in account. */
+.device-files {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 12px 16px;
+  border: 1px solid var(--color-neutral-300);
+  border-radius: 14px;
+  background: var(--color-surface);
+  color: var(--color-neutral-700);
+  font-size: 13.5px;
+}
+
+.device-files span {
+  flex: 1;
+  min-width: 200px;
+}
+
 .file-actions {
   position: absolute;
   top: 8px;
@@ -589,6 +766,9 @@ a.nav-item {
   grid-template-columns: 340px minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr);
   height: 100vh;
+  /* A phone's 100vh reaches behind its browser's toolbars, which would hide
+     the foot of the tools sheet. dvh is the screen actually showing. */
+  height: 100dvh;
 }
 
 .topbar {
@@ -729,6 +909,11 @@ button.doc-name:hover {
   scrollbar-color: var(--color-neutral-400) transparent;
   background: var(--color-surface);
   border-right: 1px solid var(--color-neutral-300);
+}
+
+/* The handle a phone drags the tools sheet by (the narrow-window rules below). */
+.sheet-handle {
+  display: none;
 }
 
 .side-page {
@@ -929,6 +1114,22 @@ button.doc-name:hover {
 .tool-tile-label {
   max-width: 100%;
   overflow-wrap: break-word;
+  /* A long word in another language breaks where the language allows, with a hyphen. */
+  hyphens: auto;
+}
+
+/* A scan's tools wait for its text (Workspace's `scanLocked`). */
+.tool-tile:disabled,
+.tool-tile:disabled:hover {
+  border-color: var(--color-neutral-200);
+  background: var(--color-neutral-100);
+  color: var(--color-neutral-500);
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
+.tool-tile:disabled .icon {
+  color: var(--color-neutral-400);
 }
 
 /* What the armed tool will do with the pointer. */
@@ -2064,29 +2265,34 @@ button.list-row-on:hover {
 }
 
 /*
- * Dark mode reaches the pages too: their own pixels turned light-on-dark, and
- * the paragraph being typed in with them, so it still matches the page around
- * it. The controls and marks keep their true colours: they are about the file,
- * and a colour picked in the dark must be the colour it will print in.
+ * Dark mode darkens what is round the pages, never the pages: a page shows as
+ * it will print, in its own colours, the way a PDF reader shows it. Turning
+ * its pixels light-on-dark turned every highlight, line, signature and
+ * picture on it into its opposite colour too.
  */
 [data-theme="dark"] .canvas {
   background: #121110;
 }
 
-[data-theme="dark"] .page {
-  background: #1c1a17;
-}
-
-[data-theme="dark"] .page-canvas,
-[data-theme="dark"] .editor-text,
-[data-theme="dark"] .carry-lift,
-[data-theme="dark"] .carry-paper {
-  filter: invert(0.9) hue-rotate(180deg);
-}
-
 .page-frame {
-  max-width: 900px;
+  width: calc(100% * var(--zoom, 1));
+  max-width: calc(900px * var(--zoom, 1));
   margin: 0 auto;
+}
+
+/*
+ * A phone's own parts, hidden on a wide window: the tab bar and the room left
+ * for it, the tools screen's heading, the lists as chips, the empty list's
+ * button, the zoom, and the buttons a tool's page puts at the top of the sheet.
+ */
+.tabbar,
+.tools-sheet-head,
+.nav-tool-placed,
+.filter-chips,
+.empty-state,
+.zoom,
+.side-actions.phone-actions {
+  display: none;
 }
 
 .page {
@@ -2389,7 +2595,50 @@ button.list-row-on:hover {
   cursor: copy;
 }
 
+/*
+ * With a drawing tool in hand, one finger draws. Left to the browser it would
+ * scroll instead, and cancel the stroke as it did; two fingers scroll the page
+ * (PageView does that, since the browser no longer will).
+ */
+.page[data-gesture="rectangle"],
+.page[data-gesture="segment"],
+.page[data-gesture="markup"],
+.page[data-gesture="freehand"] {
+  touch-action: none;
+}
+
 /* ------------------------------------------------------- over everything */
+
+/* The files a phone is about to save or share (Handover). */
+.handover-files {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0 0 4px;
+  padding: 0;
+  list-style: none;
+}
+
+.handover-files li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.handover-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.handover-size {
+  color: var(--color-neutral-700);
+  font-size: 13px;
+}
 
 .scrim {
   position: fixed;
@@ -2575,6 +2824,19 @@ button.list-row-on:hover {
   color: inherit;
 }
 
+/* Cancel, on the dark pill of a job still running. */
+.status-action {
+  height: 32px;
+  padding: 0 14px;
+  border-color: color-mix(in srgb, currentColor 45%, transparent);
+  background: transparent;
+  color: inherit;
+}
+
+.status-action:hover {
+  background: color-mix(in srgb, currentColor 14%, transparent);
+}
+
 .spinner {
   width: 16px;
   height: 16px;
@@ -2624,6 +2886,310 @@ button.list-row-on:hover {
   font-weight: 500;
 }
 
+/* ------------------------------------------------------------------ writer */
+
+/* A PDF made from nothing (writer/Writer.tsx): the editor's frame, with the
+   formatting in the side panel and a sheet of paper to type on. The paper
+   keeps its own colours in dark mode, as a PDF's pages do. */
+
+.writer .side-page {
+  gap: 6px;
+}
+
+.writer-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.writer-row + .writer-row,
+.writer-toggles + .writer-row,
+.writer-row + .writer-toggles {
+  margin-top: 8px;
+}
+
+.writer-row .field {
+  flex: 1 1 120px;
+  min-width: 0;
+}
+
+.writer-row .field.writer-size {
+  flex: 0 0 76px;
+}
+
+.writer-toggles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(38px, 1fr));
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.writer-toggle {
+  display: grid;
+  place-items: center;
+  height: 38px;
+  border: 1px solid var(--color-neutral-300);
+  border-radius: 10px;
+  background: var(--color-neutral-100);
+  color: var(--text);
+  font: 600 15px/1 var(--font-body);
+  cursor: pointer;
+}
+
+.writer-toggle:hover {
+  border-color: var(--color-neutral-500);
+}
+
+.writer-toggle[aria-pressed="true"] {
+  border-color: var(--color-accent-300);
+  background: var(--color-accent-100);
+  color: var(--color-accent-800);
+}
+
+.writer-italic {
+  font-style: italic;
+}
+
+.writer-underline {
+  text-decoration: underline;
+}
+
+.writer-strikeThrough {
+  text-decoration: line-through;
+}
+
+.writer-colour {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.writer-colour input[type="color"] {
+  width: 32px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: none;
+}
+
+.writer-table label:not(.check),
+.writer-inline-label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.writer-inline-label {
+  flex: 1 1 100px;
+}
+
+.writer-row .field.writer-count,
+.writer-table .field {
+  flex: none;
+  width: 72px;
+}
+
+.writer-on {
+  border-color: var(--color-accent-300);
+  background: var(--color-accent-100);
+}
+
+.writer-paper-sizes {
+  margin-bottom: 8px;
+}
+
+.writer-title .doc-name-field {
+  width: min(420px, 100%);
+}
+
+.writer-start-over {
+  color: var(--muted);
+}
+
+.writer-canvas {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.writer-paper {
+  position: relative;
+  width: var(--paper-width);
+  max-width: 100%;
+  min-height: var(--paper-height);
+  background: #fff;
+  color: #1f1b16;
+  border-radius: 2px;
+  box-shadow: var(--shadow-md);
+}
+
+.writer-paper[data-empty]::before {
+  content: "Start writing. A heading first, if you like.";
+  position: absolute;
+  top: var(--paper-margin);
+  left: var(--paper-margin);
+  color: #b6ab98;
+  font: italic 13pt/1.4 var(--paper-font);
+  pointer-events: none;
+}
+
+.writer-text {
+  min-height: var(--paper-height);
+  padding: var(--paper-margin);
+  outline: none;
+  font-family: var(--paper-font);
+  font-size: var(--paper-size);
+  line-height: 1.38;
+  overflow-wrap: anywhere;
+  caret-color: #1f1b16;
+}
+
+.writer-text h1,
+.writer-text h2,
+.writer-text h3 {
+  margin: 0 0 6pt;
+  font-family: inherit;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.writer-text h1 {
+  font-size: 20pt;
+}
+
+.writer-text h2 {
+  margin-top: 10pt;
+  font-size: 16pt;
+}
+
+.writer-text h3 {
+  margin-top: 8pt;
+  font-size: 13pt;
+}
+
+.writer-text p {
+  margin: 0 0 8pt;
+}
+
+.writer-text blockquote {
+  margin: 0 0 8pt;
+  padding: 0 28px;
+  color: #595959;
+  font-style: italic;
+}
+
+.writer-text ul,
+.writer-text ol {
+  margin: 0 0 8pt;
+  padding-left: 36px;
+}
+
+.writer-text a {
+  color: #1f5fbf;
+  text-decoration: underline;
+}
+
+.writer-text img {
+  max-width: 100%;
+  height: auto;
+  vertical-align: bottom;
+}
+
+.writer-text img:hover {
+  outline: 2px solid var(--color-accent-300);
+}
+
+.writer-text table {
+  width: 100%;
+  margin: 0 0 8pt;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.writer-text th,
+.writer-text td {
+  padding: 4px 6px;
+  border: 1px solid #a6a6a6;
+  vertical-align: top;
+}
+
+.writer-text th {
+  background: #f2f2f2;
+  font-weight: 700;
+  text-align: left;
+}
+
+.writer-page-break {
+  position: relative;
+  height: 0;
+  margin: 18px calc(-1 * var(--paper-margin));
+  border-top: 2px dashed #c9bfae;
+  user-select: none;
+}
+
+.writer-page-break::after {
+  content: "Page break";
+  position: absolute;
+  top: -9px;
+  left: 50%;
+  padding: 0 8px;
+  background: #fff;
+  color: #8e8474;
+  font: 600 11px/18px var(--font-body);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  transform: translateX(-50%);
+}
+
+.writer-working {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0 0;
+  color: var(--muted);
+}
+
+@media (max-width: 820px) {
+  /* The phone shows the paper as wide as the screen, with margins it can
+     spare: the PDF is still set on the paper and margins chosen. */
+  .writer-paper {
+    width: 100%;
+  }
+
+  .writer-text {
+    padding: min(var(--paper-margin), 22px);
+  }
+
+  .writer-paper[data-empty]::before {
+    top: min(var(--paper-margin), 22px);
+    left: min(var(--paper-margin), 22px);
+  }
+
+  .writer-word span {
+    display: none;
+  }
+
+  /* The name takes what the buttons leave; undo and redo are the phone
+     keyboard's own (shake, or the keyboard's undo key). */
+  .writer .history {
+    display: none;
+  }
+
+  .writer-title {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .writer-title .doc-name-field {
+    width: 100%;
+    min-width: 0;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -2649,102 +3215,449 @@ button.list-row-on:hover {
 }
 
 /*
- * A phone-width window: the panel becomes a sheet under the page that can be
- * put away, and the library runs across the top of the home screen.
+ * A phone-width window, laid out the way a phone's apps are rather than as
+ * the wide layout squeezed: a slim bar across the top, the way round in a tab
+ * bar at the foot where a thumb is, every tool on a screen of its own, files
+ * as a list, and in the editor the tools in a sheet under the page.
  */
 @media (max-width: 820px) {
-  /* minmax, not 1fr: a column may not grow to fit a line that will not wrap. */
-  .home {
-    grid-template-columns: minmax(0, 1fr);
+  :root {
+    --tabbar: 64px;
   }
 
+  /* minmax, not 1fr: a column may not grow to fit a line that will not wrap. */
+  /* A screen of its own, as on a wide window: the footer is below it, for
+     the person who scrolls on, and never in the way of the files. */
+  .home {
+    grid-template-columns: minmax(0, 1fr);
+    /* The page below takes the height to spare, not the bar. */
+    grid-template-rows: auto 1fr;
+    min-height: calc(100vh - var(--tabbar));
+    min-height: calc(100dvh - var(--tabbar));
+  }
+
+  /* -------------------------------------------- the bar across the top */
+
   .home-nav {
-    position: static;
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    display: block;
     height: auto;
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-items: center;
-    padding: 14px 16px;
+    padding: 8px 12px 8px 20px;
+    background: var(--color-surface);
+    border-bottom: 1px solid var(--color-neutral-300);
   }
 
   .nav-top {
-    width: 100%;
-    padding: 0 0 6px 4px;
+    min-height: 34px;
+    padding: 0;
   }
 
-  .nav-note {
+  .brand {
+    font-size: 22px;
+  }
+
+  /* The account and the switch to dark over the bar's right end, in the
+     bar's own cell of the grid, sticking and leaving with it. */
+  .home-nav {
+    grid-row: 1;
+    grid-column: 1;
+  }
+
+  .page-actions {
+    position: sticky;
+    top: 8px;
+    right: auto;
+    grid-row: 1;
+    grid-column: 1;
+    justify-self: end;
+    align-self: start;
+    margin: 8px 12px 0 0;
+    z-index: 21;
+  }
+
+  /* The lists are chips on the home screen, Open file and Tools are in the
+     tab bar: the bar keeps the name and the switch to dark. */
+  .home-nav .btn-block,
+  .nav-scroll > .nav-item,
+  .nav-tools > summary {
     display: none;
   }
 
   .nav-scroll {
-    flex: 1 1 100%;
-    flex-direction: row;
-    flex-wrap: wrap;
-    overflow: visible;
-    margin: 0;
-    padding: 0;
-  }
-
-  .nav-tools {
     display: contents;
   }
 
-  .nav-tools[open] .nav-tool-group {
-    flex: 1 1 100%;
-    padding-left: 0;
+  /* ------------------------------------------------------- the tab bar */
+
+  .tabbar {
+    position: fixed;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 40;
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    height: var(--tabbar);
+    padding: 0 12px;
+    background: var(--color-surface);
+    border-top: 1px solid var(--color-neutral-300);
+    box-shadow: 0 -4px 20px rgb(0 0 0 / 6%);
   }
 
-  .home-nav .btn-block {
-    width: auto;
-    margin-left: auto;
+  /* What a phone shows past either end when the page is pulled, as iOS lets
+     it be, is the colour of the bar at the top and of the footer at the
+     foot (site.css), not a strip of another. */
+  html {
+    background: var(--color-surface);
   }
+
+  .nav-tool-placed {
+    display: grid;
+  }
+
+  .tab {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-self: center;
+    gap: 2px;
+    min-width: 72px;
+    padding: 6px 12px;
+    border: 0;
+    border-radius: 16px;
+    background: none;
+    color: var(--color-neutral-700);
+    font-size: 12px;
+    font-weight: 600;
+    text-decoration: none;
+  }
+
+  .tab[aria-current="page"] {
+    color: var(--color-accent-700);
+  }
+
+  /* Opening a file is what the app is for: the one raised button. */
+  .tab-open {
+    display: grid;
+    place-items: center;
+    width: 58px;
+    min-width: 0;
+    height: 58px;
+    margin-top: -26px;
+    padding: 0;
+    border: 4px solid var(--color-bg);
+    border-radius: 50%;
+    background: var(--color-accent);
+    color: var(--color-on-accent);
+    box-shadow: var(--shadow-md);
+  }
+
+  .tab-open:disabled {
+    opacity: 0.6;
+  }
+
+  /* ------------------------------------------------- the tools screen */
+
+  .nav-tool-groups {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: var(--tabbar);
+    left: 0;
+    z-index: 30;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 0 16px 24px;
+    background: var(--color-bg);
+  }
+
+  .tools-sheet-head {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin: 0 -16px;
+    padding: 12px 12px 12px 20px;
+    background: var(--color-bg);
+  }
+
+  .tools-sheet-head h2 {
+    margin: 0;
+    font-size: 26px;
+  }
+
+  .nav-tool-group {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+    gap: 8px;
+    padding: 0 0 18px;
+  }
+
+  .nav-tool-heading {
+    grid-column: 1 / -1;
+    margin: 4px 4px 2px;
+  }
+
+  .nav-item.nav-tool {
+    gap: 10px;
+    min-height: 58px;
+    padding: 10px 12px 10px 10px;
+    border-radius: 16px;
+    background: var(--color-surface);
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 1.25;
+  }
+
+  .nav-item.nav-tool[aria-current="page"] {
+    box-shadow: inset 0 0 0 2px var(--color-accent-300);
+  }
+
+  .nav-item.nav-tool svg {
+    flex: none;
+    width: 34px;
+    height: 34px;
+    padding: 8px;
+    border-radius: 11px;
+    background: var(--color-accent-100);
+    color: var(--color-accent-700);
+  }
+
+  /* ------------------------------------------------- the home screen */
 
   .home-main {
-    padding: 28px 16px 48px;
-    gap: 28px;
+    padding: 22px 16px 32px;
+    gap: 22px;
+  }
+
+  .hero {
+    gap: 14px;
+  }
+
+  .hero-title {
+    font-size: 30px;
   }
 
   .command-pill {
-    height: 52px;
-    padding: 0 14px 0 18px;
+    height: 50px;
+    padding: 0 16px;
+    box-shadow: var(--shadow-sm);
   }
 
-  .command-pill .tag {
+  .recent {
+    gap: 12px;
+  }
+
+  .recent > .eyebrow,
+  .recent-empty {
     display: none;
   }
 
-  .file-grid {
-    grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
-    gap: 20px 16px;
+  .filter-chips {
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+    margin: 0 -16px;
+    padding: 0 16px 2px;
+    scrollbar-width: none;
   }
+
+  .filter-chips::-webkit-scrollbar {
+    display: none;
+  }
+
+  .filter-chip {
+    flex: none;
+    height: 36px;
+    padding: 0 16px;
+    border: 1px solid var(--color-neutral-300);
+    border-radius: 999px;
+    background: var(--color-neutral-100);
+    color: var(--color-text);
+    font-size: 14px;
+    font-weight: 500;
+  }
+
+  .filter-chip[aria-pressed="true"] {
+    border-color: var(--color-accent-300);
+    background: var(--color-accent-200);
+    color: var(--color-accent-800);
+    font-weight: 600;
+  }
+
+  .empty-state {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    padding: 36px 24px 8px;
+    text-align: center;
+  }
+
+  .empty-icon {
+    display: grid;
+    place-items: center;
+    width: 64px;
+    height: 64px;
+    margin-bottom: 6px;
+    border-radius: 20px;
+    background: var(--color-accent-100);
+    color: var(--color-accent-700);
+  }
+
+  .empty-title {
+    margin: 0;
+    font-size: 17px;
+    font-weight: 600;
+  }
+
+  .empty-text {
+    margin: 0 0 10px;
+    color: var(--color-neutral-700);
+    font-size: 14px;
+  }
+
+  /* Files as a list: a thumbnail, the name, and its buttons at the end. */
+  .file-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  .file-card {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    border-bottom: 1px solid var(--color-neutral-300);
+  }
+
+  .file-open {
+    display: grid;
+    grid-template-columns: 46px minmax(0, 1fr);
+    align-items: center;
+    gap: 2px 14px;
+    flex: 1;
+    min-width: 0;
+    padding: 10px 0;
+  }
+
+  .file-thumb {
+    grid-row: 1 / span 2;
+    width: 46px;
+    border-radius: 8px;
+  }
+
+  .file-open:hover .file-thumb,
+  .file-open:focus-visible .file-thumb {
+    transform: none;
+  }
+
+  .file-skeleton {
+    gap: 3px;
+    padding: 8px 7px;
+  }
+
+  .file-skeleton span {
+    height: 3px;
+  }
+
+  .file-skeleton span:first-child {
+    height: 5px;
+  }
+
+  .file-name {
+    align-self: end;
+    font-size: 15px;
+  }
+
+  .file-meta {
+    align-self: start;
+    margin-top: 0;
+    font-size: 13px;
+  }
+
+  .file-actions {
+    position: static;
+    padding: 0;
+    background: none;
+    box-shadow: none;
+    opacity: 1;
+  }
+
+  /* ---------------------------------------------------- the editor */
 
   .workspace {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr) auto;
   }
 
+  /* Two slim rows: back, the name, undo and redo, the search and Save; then
+     the pages and the zoom. */
   .topbar {
     flex-wrap: wrap;
-    gap: 8px;
-    padding: 10px 12px;
+    gap: 2px;
+    padding: 6px 10px 4px 6px;
   }
 
-  .panel-toggle {
-    display: inline-flex;
+  .topbar .btn-icon.btn-secondary,
+  .topbar .command-box {
+    width: 40px;
+    height: 40px;
+    border-color: transparent;
+    background: none;
+    box-shadow: none;
   }
 
-  /* The name and the pages take a second row of their own. */
+  /* The name takes what the buttons leave, and is cut short, rather than
+     pushing Save onto a line of its own. */
   .doc-title {
-    order: 9;
-    flex: 1 1 50%;
+    flex: 1 1 0;
+    min-width: 0;
+    margin-left: 4px;
   }
 
-  .pager {
-    order: 10;
-  }
-
-  .topbar .theme-toggle {
+  .topbar .theme-toggle,
+  .panel-toggle {
     display: none;
+  }
+
+  /* The break between the rows. */
+  .topbar-spacer {
+    order: 9;
+    flex: 1 0 100%;
+    height: 0;
+  }
+
+  .topbar .pager {
+    order: 10;
+    margin-left: -2px;
+  }
+
+  .zoom {
+    order: 11;
+    display: flex;
+    align-items: center;
+    margin-left: auto;
+    color: var(--color-neutral-700);
+  }
+
+  .zoom .btn-icon {
+    width: 40px;
+    height: 40px;
+  }
+
+  .command-box {
+    order: 1;
+  }
+
+  .topbar .btn-primary {
+    order: 2;
+    margin-left: 6px;
+    padding: 0 18px;
   }
 
   .canvas {
@@ -2754,6 +3667,8 @@ button.list-row-on:hover {
   }
 
   .side {
+    --side-pad: 16px;
+    --handle: 30px;
     grid-row: 3;
     grid-column: 1;
     max-height: 46vh;
@@ -2763,20 +3678,105 @@ button.list-row-on:hover {
     box-shadow: 0 -10px 30px rgb(0 0 0 / 12%);
   }
 
+  /* Dragged to a height of its own, though never so tall the page is gone. */
+  .side[data-sized] {
+    height: var(--sheet-height);
+    max-height: calc(100dvh - 160px);
+  }
+
+  /* Put away, the sheet is its handle alone: a bar to pull back up, or tap. */
   .side-hidden {
+    overflow: hidden;
+  }
+
+  .side-hidden > :not(.sheet-handle) {
     display: none;
   }
 
-  .side {
-    --side-pad: 16px;
+  .sheet-handle {
+    position: sticky;
+    top: 0;
+    z-index: 4;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    width: 100%;
+    height: var(--handle);
+    padding: 0;
+    border: 0;
+    background: var(--color-surface);
+    color: var(--color-neutral-700);
+    cursor: row-resize;
+    /* The drag is the handle's, not a scroll of the sheet. */
+    touch-action: none;
+  }
+
+  .sheet-handle::before {
+    content: "";
+    width: 40px;
+    height: 5px;
+    flex: none;
+    border-radius: 999px;
+    background: var(--color-neutral-500);
+  }
+
+  .sheet-handle-label {
+    display: none;
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .side-hidden .sheet-handle {
+    height: 44px;
+  }
+
+  .side-hidden .sheet-handle-label {
+    display: block;
   }
 
   .side-page {
-    padding-top: 18px;
+    min-height: calc(100% - var(--handle));
+    padding-top: 6px;
   }
 
+  /* "All tools" stays in sight under the handle as the sheet scrolls. */
   .side-bar {
-    margin-top: -18px;
+    top: var(--handle);
+    margin-top: -6px;
+  }
+
+  /*
+   * The button a page is for (Done, Cancel, Apply, Compress...) goes to the
+   * top of the sheet, under the handle, where it is in sight however the
+   * sheet is dragged or scrolled; the foot of a sheet is often off the screen.
+   */
+  .side-actions {
+    order: -1;
+    top: var(--handle);
+    bottom: auto;
+    margin: -6px calc(var(--side-pad) * -1) 0;
+    padding: 4px var(--side-pad) 12px;
+    border-top: 0;
+    border-bottom: 1px solid var(--color-neutral-300);
+  }
+
+  .side-actions.phone-actions {
+    display: grid;
+  }
+
+  /* The bar above holds the page's place under the handle: "All tools" is
+     the next thing down, and scrolls. */
+  .side-page:has(> .side-actions) > .side-bar {
+    position: static;
+    margin-top: 0;
+  }
+
+  /* Their places in the page, which the bar above has taken. */
+  .waiting-actions,
+  .redact-apply {
+    display: none;
   }
 
   .status {
@@ -2785,4 +3785,80 @@ button.list-row-on:hover {
     left: 16px;
     max-width: none;
   }
+
+  .zoom-label {
+    min-width: 46px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--color-neutral-700);
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+  }
+
+  .palette-scrim {
+    padding: 12px;
+  }
+
+  .palette {
+    max-height: calc(100dvh - 24px);
+  }
+}
+
+/*
+ * A finger, not a mouse. Nothing may wait for a hover it will never get, a
+ * key it does not have, or a target smaller than a fingertip; and iPhones zoom
+ * the whole page into any field set smaller than 16px when it is tapped.
+ */
+@media (hover: none) and (pointer: coarse) {
+  .file-actions {
+    opacity: 1;
+  }
+
+  kbd.tag,
+  .palette-enter {
+    display: none;
+  }
+
+  .field,
+  .tool-search input,
+  .doc-name-field {
+    font-size: 16px;
+  }
+
+  .pager .btn-icon {
+    width: 40px;
+    height: 40px;
+  }
+
+  .icon-button {
+    width: 40px;
+    height: 40px;
+  }
+}
+
+/* How much of OnePDF's storage the account uses (src/app/AccountMenu.tsx). */
+.account-usage {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.account-usage meter {
+  width: 100%;
+  height: 8px;
+}
+
+.account-delete-all {
+  color: var(--color-danger);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+/* Signed out: how long files stay, and how to keep them (src/app/Home.tsx). */
+.session-note {
+  margin: 0;
+  color: var(--color-neutral-700);
+  font-size: 13.5px;
 }

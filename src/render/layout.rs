@@ -63,6 +63,9 @@ pub struct TextStyle {
     /// visual direction; this records the run-level request for weak text.
     pub direction_rtl: Option<bool>,
     pub language: Option<String>,
+    /// An address this text links to: what a document's hyperlink becomes
+    /// when it is set as a PDF, a clickable area over these glyphs.
+    pub link: Option<String>,
 }
 
 impl Default for TextStyle {
@@ -86,6 +89,7 @@ impl Default for TextStyle {
             kerning_threshold: None,
             direction_rtl: None,
             language: None,
+            link: None,
         }
     }
 }
@@ -475,7 +479,8 @@ fn build_display_list(
                         && last.letter_spacing == style.letter_spacing
                         && last.horizontal_scale == style.horizontal_scale
                         && last.direction_rtl == style.direction_rtl
-                        && last.language == style.language =>
+                        && last.language == style.language
+                        && last.link == style.link =>
                 {
                     last.glyphs.push(positioned);
                 }
@@ -497,6 +502,8 @@ fn build_display_list(
                     horizontal_scale: style.horizontal_scale,
                     direction_rtl: style.direction_rtl,
                     language: style.language.clone(),
+                    link: style.link.clone(),
+                    glyph_text: None,
                     generated: false,
                     glyphs: vec![positioned],
                 }),

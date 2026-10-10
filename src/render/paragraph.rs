@@ -205,10 +205,29 @@ pub fn layout_paragraphs(
 
             let marker_x = (paragraph.style.left_indent - marker.hanging_indent).max(0.0);
             let mut generated_runs = Vec::new();
+            let marker_units: Vec<u16> = marker.text.encode_utf16().collect();
             if let Some(marker_line) = marker_list.lines.first() {
                 for mut run in marker_line.runs.clone() {
                     run.font += marker_font_base;
                     run.generated = true;
+                    // Each glyph's characters, from its cluster in the
+                    // marker's own text, before the clusters are pointed at
+                    // the document; the first glyph of a cluster carries it.
+                    let mut seen = u32::MAX;
+                    run.glyph_text = Some(
+                        run.glyphs
+                            .iter()
+                            .map(|glyph| {
+                                if glyph.cluster_start == seen {
+                                    return String::new();
+                                }
+                                seen = glyph.cluster_start;
+                                let start = (glyph.cluster_start as usize).min(marker_units.len());
+                                let end = (glyph.cluster_end as usize).clamp(start, marker_units.len());
+                                String::from_utf16_lossy(&marker_units[start..end])
+                            })
+                            .collect(),
+                    );
                     for glyph in &mut run.glyphs {
                         glyph.x += marker_x;
                         glyph.cluster_start = offset;

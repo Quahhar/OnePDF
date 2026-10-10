@@ -1,12 +1,18 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'src/ads.dart';
+import 'src/app/account.dart';
+import 'src/app/i18n.dart';
+import 'src/app/settings.dart';
+import 'src/app/shell.dart';
+import 'src/app/theme.dart';
 import 'src/billing.dart';
 import 'src/diagnostics.dart';
+import 'src/fallback_fonts.dart';
 import 'src/rust/frb_generated.dart';
-import 'src/ui/home_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -16,15 +22,20 @@ Future<void> main() async {
   await Diagnostics.run(() async {
     // The engine first: nothing in the UI can run without it.
     await RustLib.init();
+    // Before any document opens: the fonts new text falls back on.
+    await installFallbackFonts();
 
-    // Billing decides what the first screen may offer, so it is worth the
-    // wait. It degrades to "nothing is for sale" when no key is configured,
-    // which makes the app a complete editor rather than a broken one.
+    // Light or dark and the language, before the first frame draws in the
+    // wrong one; who is signed in, as last known, so the badge does not flash.
+    await AppSettings.instance.load();
+    await AccountStore.instance.load();
+
+    // Whether ads are off. It degrades to "nothing is for sale" when no key
+    // is configured.
     await Billing.instance.init();
 
-    // Ads are not. Starting the ad stack means a consent lookup over the
-    // network, and no part of opening a document depends on the answer, so it
-    // runs behind the first frame, and the app is usable while it does.
+    // Ads start behind the first frame: a consent lookup over the network
+    // that nothing about opening a document waits for.
     unawaited(Ads.start());
 
     runApp(const OnePdfApp());
@@ -34,36 +45,28 @@ Future<void> main() async {
 class OnePdfApp extends StatelessWidget {
   const OnePdfApp({super.key});
 
-  static const _seed = Color(0xFFB4262A);
-
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'OnePDF',
-      debugShowCheckedModeBanner: false,
-      theme: _theme(Brightness.light),
-      darkTheme: _theme(Brightness.dark),
-      home: const HomeScreen(),
-    );
-  }
-
-  static ThemeData _theme(Brightness brightness) {
-    final scheme = ColorScheme.fromSeed(
-      seedColor: _seed,
-      brightness: brightness,
-    );
-    return ThemeData(
-      colorScheme: scheme,
-      useMaterial3: true,
-      appBarTheme: AppBarTheme(
-        backgroundColor: scheme.surface,
-        surfaceTintColor: scheme.surfaceTint,
-        elevation: 0,
-        scrolledUnderElevation: 2,
-      ),
-      listTileTheme: const ListTileThemeData(dense: false),
-      snackBarTheme: const SnackBarThemeData(
-        behavior: SnackBarBehavior.floating,
+    return ListenableBuilder(
+      listenable: AppSettings.instance,
+      builder: (context, _) => MaterialApp(
+        title: 'OnePDF',
+        debugShowCheckedModeBanner: false,
+        theme: buildTheme(Brightness.light),
+        darkTheme: buildTheme(Brightness.dark),
+        themeMode: AppSettings.instance.theme,
+        locale: AppSettings.instance.effectiveLanguage.locale,
+        supportedLocales: [for (final l in AppLocale.values) l.locale],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        // Rebuilt from the top when the language changes, so every t() call
+        // reads the new catalog.
+        home: KeyedSubtree(
+          key: ValueKey(currentLocale),
+          child: const AppShell(),
+        ),
+        builder: (context, child) => Stack(
+          children: [child ?? const SizedBox.shrink(), const BusyScrim()],
+        ),
       ),
     );
   }

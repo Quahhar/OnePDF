@@ -2137,6 +2137,33 @@ pub fn install_library_font(face_id: String, bytes: Vec<u8>) -> Result<(), Strin
         .map_err(|error| error.to_string())
 }
 
+/// A font file text falls back on, as [`install_fallback_fonts`] takes it.
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct TitanFallbackFace {
+    /// The file on this device.
+    pub path: String,
+    /// The face's place in its file, for a collection.
+    pub index: u32,
+    /// The BCP-47 languages the face is for, most preferred first.
+    pub languages: Vec<String>,
+}
+
+/// Use `faces` as the fonts text falls back on, in the order given, for a
+/// device whose own fonts the engine does not read (anything but Android).
+///
+/// Says whether they were taken: fallback fonts are settled the first time the
+/// engine looks for one, so this has to come before any document is opened.
+#[frb(sync)]
+pub fn install_fallback_fonts(faces: Vec<TitanFallbackFace>) -> bool {
+    use crate::codec::pdf::fontset::SystemFonts;
+    SystemFonts::install(SystemFonts::from_faces(
+        faces
+            .into_iter()
+            .map(|face| (face.path.into(), face.index, face.languages)),
+    ))
+}
+
 /// Every face of one of the library's families, fetched or not: for an editor
 /// that shows text in a family as it is typed.
 #[frb(sync)]

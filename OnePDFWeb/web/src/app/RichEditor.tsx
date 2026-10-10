@@ -13,6 +13,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 
+import { msg, t } from "../i18n";
 import { modifierKey } from "./keys";
 
 import type {
@@ -76,10 +77,10 @@ const SIZES = [6, 8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 32, 36, 48, 60, 72, 
 const SIZE_STEP = 1.15;
 
 const ALIGNMENTS: { value: TitanPdfTextAlignment; label: string }[] = [
-  { value: "left", label: "Left" },
-  { value: "center", label: "Centred" },
-  { value: "right", label: "Right" },
-  { value: "justify", label: "Justified" },
+  { value: "left", label: msg("Left aligned") },
+  { value: "center", label: msg("Centred") },
+  { value: "right", label: msg("Right aligned") },
+  { value: "justify", label: msg("Justified") },
 ];
 
 /**
@@ -925,7 +926,7 @@ export function RichEditor({ block, scale, paper, caret, fonts, faces, disabled,
     <section
       className="text-controls"
       data-text-controls=""
-      aria-label="Text formatting"
+      aria-label={t("Text formatting")}
       onMouseDown={hold}
       // The controls sit in the side panel, but React delivers their events
       // up through the page they belong to. A click on a menu must not reach
@@ -942,17 +943,17 @@ export function RichEditor({ block, scale, paper, caret, fonts, faces, disabled,
       onBlur={leaving}
     >
       <header className="side-head">
-        <h4 className="side-title">Text</h4>
+        <h4 className="side-title">{t("Text")}</h4>
       </header>
 
-      <section className="side-section" aria-label="Type">
+      <section className="side-section" aria-label={t("Type")}>
         <h5 className="side-heading" aria-hidden="true">
-          Type
+          {t("Type")}
         </h5>
         <select
           className="field format-font"
-          aria-label="Font"
-          title="Font"
+          aria-label={t("Font")}
+          title={t("Font")}
           disabled={disabled}
           value={faces.some((face) => face.family === look.family) ? (look.family ?? "") : ""}
           onChange={(event) => {
@@ -966,11 +967,11 @@ export function RichEditor({ block, scale, paper, caret, fonts, faces, disabled,
             backToText();
           }}
         >
-          {!faces.some((face) => face.family === look.family) && <option value="">{look.family ?? "Font"}</option>}
+          {!faces.some((face) => face.family === look.family) && <option value="">{look.family ?? t("Font")}</option>}
           {(["document", "standard", "registered"] as const).map((source) => {
             const group = faces.filter((face) => face.source === source);
             if (group.length === 0) return null;
-            const label = source === "document" ? "In this document" : source === "standard" ? "Standard faces" : "Added here";
+            const label = source === "document" ? t("In this document") : source === "standard" ? t("Standard faces") : t("Added here");
             return (
               <optgroup key={source} label={label}>
                 {group.map((face) => (
@@ -986,28 +987,28 @@ export function RichEditor({ block, scale, paper, caret, fonts, faces, disabled,
           {[...new Set(faces.filter((face) => face.source === "library").map((face) => face.category ?? "Other"))]
             .sort()
             .map((category) => (
-              <optgroup key={`library-${category}`} label={`Font library: ${category}`}>
+              <optgroup key={`library-${category}`} label={t("Font library: {category}", { category: category === "Other" ? t("Other") : category })}>
                 {faces
                   .filter((face) => face.source === "library" && (face.category ?? "Other") === category)
                   .map((face) => (
-                    <option key={face.family} value={face.family} title={face.needsDownload ? "Downloaded when you use it" : undefined}>
+                    <option key={face.family} value={face.family} title={face.needsDownload ? t("Downloaded when you use it") : undefined}>
                       {face.needsDownload ? `${face.family} ↓` : face.family}
                     </option>
                   ))}
               </optgroup>
             ))}
-          {onAddFont && <option value={"\u0000add"}>Add a font…</option>}
+          {onAddFont && <option value={"\u0000add"}>{t("Add a font…")}</option>}
         </select>
 
         <div className="type-row">
-          <div className="size-group" role="group" aria-label="Size">
-            <button type="button" className="size-step" title="Smaller" aria-label="Smaller" disabled={disabled} onClick={() => setSize(look.size / SIZE_STEP)}>
+          <div className="size-group" role="group" aria-label={t("Size")}>
+            <button type="button" className="size-step" title={t("Smaller")} aria-label={t("Smaller")} disabled={disabled} onClick={() => setSize(look.size / SIZE_STEP)}>
               <Minus />
             </button>
             <select
               className="format-size"
-              aria-label="Font size"
-              title="Font size"
+              aria-label={t("Font size")}
+              title={t("Font size")}
               disabled={disabled}
               value={SIZES.some((size) => Math.abs(size - look.size) < 0.05) ? String(Math.round(look.size)) : ""}
               onChange={(event) => {
@@ -1022,15 +1023,15 @@ export function RichEditor({ block, scale, paper, caret, fonts, faces, disabled,
                 </option>
               ))}
             </select>
-            <button type="button" className="size-step" title="Bigger" aria-label="Bigger" disabled={disabled} onClick={() => setSize(look.size * SIZE_STEP)}>
+            <button type="button" className="size-step" title={t("Bigger")} aria-label={t("Bigger")} disabled={disabled} onClick={() => setSize(look.size * SIZE_STEP)}>
               <Plus />
             </button>
           </div>
-          <label className="format-color" title="Text colour">
+          <label className="format-color" title={t("Text colour")}>
             <span className="format-color-swatch" style={{ background: look.color ? rgbHex(look.color) : "#000000" }} aria-hidden="true" />
             <input
               type="color"
-              aria-label="Text colour"
+              aria-label={t("Text colour")}
               disabled={disabled}
               value={look.color ? rgbHex(look.color) : "#000000"}
               onChange={(event) => style({ color: event.target.value })}
@@ -1038,7 +1039,7 @@ export function RichEditor({ block, scale, paper, caret, fonts, faces, disabled,
           </label>
         </div>
 
-        <div className="segmented segmented-wide" role="group" aria-label="Style">
+        <div className="segmented segmented-wide" role="group" aria-label={t("Style")}>
           {TOGGLES.map((item) => (
             <button
               key={item.key}
@@ -1056,18 +1057,18 @@ export function RichEditor({ block, scale, paper, caret, fonts, faces, disabled,
         </div>
       </section>
 
-      <section className="side-section" aria-label="Paragraph">
+      <section className="side-section" aria-label={t("Paragraph")}>
         <h5 className="side-heading" aria-hidden="true">
-          Paragraph
+          {t("Paragraph")}
         </h5>
-        <div className="segmented segmented-wide" role="group" aria-label="Alignment">
+        <div className="segmented segmented-wide" role="group" aria-label={t("Alignment")}>
           {ALIGNMENTS.map((item) => (
             <button
               key={item.value}
               type="button"
               className={`format-align format-align-${item.value}`}
-              title={`${item.label} aligned`}
-              aria-label={`${item.label} aligned`}
+              title={t(item.label)}
+              aria-label={t(item.label)}
               aria-pressed={alignment === item.value}
               disabled={disabled}
               onClick={() => changeLayout({ alignment: item.value })}
@@ -1078,33 +1079,33 @@ export function RichEditor({ block, scale, paper, caret, fonts, faces, disabled,
         </div>
       </section>
 
-      <section className="side-section" aria-label="Spacing, case and effects">
+      <section className="side-section" aria-label={t("Spacing, case and effects")}>
         <h5 className="side-heading" aria-hidden="true">
-          Spacing, case and effects
+          {t("Spacing, case and effects")}
         </h5>
         <div className="format-more">
           <div className="format-row">
-            <span>On the line</span>
+            <span>{t("On the line")}</span>
             <span className="format-group">
-              <button type="button" title="Raised" onClick={() => setPlace("super")} aria-pressed={look.rise > 0.08 * look.size}>
+              <button type="button" title={t("Raised")} onClick={() => setPlace("super")} aria-pressed={look.rise > 0.08 * look.size}>
                 x²
               </button>
-              <button type="button" title="Lowered" onClick={() => setPlace("sub")} aria-pressed={look.rise < -0.08 * look.size}>
+              <button type="button" title={t("Lowered")} onClick={() => setPlace("sub")} aria-pressed={look.rise < -0.08 * look.size}>
                 x₂
               </button>
               <button type="button" onClick={() => setPlace("normal")}>
-                Normal
+                {t("Normal")}
               </button>
             </span>
           </div>
           <Stepper
-            label="Letter spacing"
+            label={t("Letter spacing")}
             value={`${points(look.letterSpacing)} pt`}
             onStep={(by) => style({ "letter-spacing": `${(look.letterSpacing + by * 0.2) * scale}px` })}
             onReset={() => style({ "letter-spacing": "0px" })}
           />
           <Stepper
-            label="Width"
+            label={t("Width")}
             value={`${Math.round(look.horizontalScale * 100)}%`}
             onStep={(by) => {
               const next = Math.min(4, Math.max(0.2, look.horizontalScale + by * 0.05));
@@ -1118,14 +1119,14 @@ export function RichEditor({ block, scale, paper, caret, fonts, faces, disabled,
             onReset={() => style({ [CUSTOM.scale]: "1", display: "inline", transform: "none" })}
           />
           <Stepper
-            label="Solidity"
+            label={t("Solidity")}
             value={`${Math.round(look.opacity * 100)}%`}
             onStep={(by) => style({ opacity: String(Math.min(1, Math.max(0.05, look.opacity + by * 0.1))) })}
             onReset={() => style({ opacity: "1" })}
           />
           <Stepper
-            label="Outline"
-            value={look.outlineWidth > 0 ? `${points(look.outlineWidth)} pt` : "None"}
+            label={t("Outline")}
+            value={look.outlineWidth > 0 ? `${points(look.outlineWidth)} pt` : t("None")}
             onStep={(by) => {
               const next = Math.min(10, Math.max(0, look.outlineWidth + by * 0.25));
               const color = look.outlineColor ?? look.color;
@@ -1138,27 +1139,27 @@ export function RichEditor({ block, scale, paper, caret, fonts, faces, disabled,
             onReset={() => style({ [CUSTOM.outline]: "0", "-webkit-text-stroke": "0" })}
           />
           <div className="format-row">
-            <span>Case</span>
+            <span>{t("Case")}</span>
             <span className="format-group">
               <button type="button" onClick={() => { transformSelection(editor.current, (text) => text.toUpperCase()); after(); }}>
-                UPPER
+                {t("UPPER")}
               </button>
               <button type="button" onClick={() => { transformSelection(editor.current, (text) => text.toLowerCase()); after(); }}>
-                lower
+                {t("lower")}
               </button>
               <button type="button" onClick={() => { transformSelection(editor.current, titleCase); after(); }}>
-                Title
+                {t("Title")}
               </button>
             </span>
           </div>
           <Stepper
-            label="Line spacing"
+            label={t("Line spacing")}
             value={`${(lineHeight / blockSize).toFixed(2)}×`}
             onStep={(by) => changeLayout({ lineHeight: Math.min(4 * blockSize, Math.max(0.5 * blockSize, lineHeight + by * 0.1 * blockSize)) })}
             onReset={() => changeLayout({ lineHeight: blockSize * 1.2 })}
           />
           <Stepper
-            label="First line"
+            label={t("First line")}
             value={`${points(firstLineIndent)} pt`}
             onStep={(by) => changeLayout({ firstLineIndent: Math.round((firstLineIndent + by * 6) * 10) / 10 })}
             onReset={() => changeLayout({ firstLineIndent: 0 })}
@@ -1168,10 +1169,10 @@ export function RichEditor({ block, scale, paper, caret, fonts, faces, disabled,
 
       <div className="side-actions">
         <button type="button" className="btn btn-primary" title={`${modifierKey}+Enter`} disabled={disabled} onClick={commit}>
-          {disabled ? "Saving…" : "Done"}
+          {disabled ? t("Saving…") : t("Done")}
         </button>
-        <button type="button" className="btn btn-secondary" title="Esc" disabled={disabled} onClick={cancel}>
-          Cancel
+        <button type="button" className="btn btn-secondary" title={t("Esc")} disabled={disabled} onClick={cancel}>
+          {t("Cancel")}
         </button>
       </div>
     </section>
@@ -1195,7 +1196,7 @@ export function RichEditor({ block, scale, paper, caret, fonts, faces, disabled,
         className="editor-text"
         role="textbox"
         aria-multiline="true"
-        aria-label="Paragraph text"
+        aria-label={t("Paragraph text")}
         contentEditable={!disabled}
         suppressContentEditableWarning
         spellCheck
@@ -1249,15 +1250,15 @@ function Stepper({ label, value, onStep, onReset }: { label: string; value: stri
     <div className="format-row">
       <span>{label}</span>
       <span className="format-group">
-        <button type="button" title={`Less ${label.toLowerCase()}`} onClick={() => onStep(-1)}>
+        <button type="button" title={t("Less: {what}", { what: label })} onClick={() => onStep(-1)}>
           <Minus />
         </button>
         <output>{value}</output>
-        <button type="button" title={`More ${label.toLowerCase()}`} onClick={() => onStep(1)}>
+        <button type="button" title={t("More: {what}", { what: label })} onClick={() => onStep(1)}>
           <Plus />
         </button>
       </span>
-      <button type="button" className="format-reset" title="Back to normal" aria-label={`${label}: back to normal`} onClick={onReset}>
+      <button type="button" className="format-reset" title={t("Back to normal")} aria-label={t("{what}: back to normal", { what: label })} onClick={onReset}>
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
           <path d="M3 3v5h5" />

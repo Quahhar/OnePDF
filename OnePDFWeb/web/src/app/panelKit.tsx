@@ -8,7 +8,9 @@ import { useCallback, type ReactNode } from "react";
 
 import type { Engine } from "../engine/client";
 import type { TitanPdfCanvasBounds } from "../engine/generated/api";
+import { t } from "../i18n";
 import type { Preset, Target } from "./catalog";
+import { asFiles, downloadFiles, handsOver, offer } from "./Handover";
 
 export interface PanelProps {
   engine: Engine;
@@ -103,20 +105,16 @@ export interface OutFile {
 }
 
 /**
- * Hand the browser a file.
+ * Hand the person a file: on a phone through the share sheet, from a tap of
+ * their own (Handover); elsewhere as a download.
  *
  * An object URL rather than a data one: a PDF is megabytes, and a data URL of
  * that size is a string the browser has to keep whole.
  */
-export function download({ name, data, type }: OutFile) {
-  const blob = new Blob([data as unknown as BlobPart], { type });
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = name;
-  anchor.click();
-  // Revoked later, not at once: the download reads the URL after this returns.
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+export function download(file: OutFile) {
+  const files = asFiles([file]);
+  if (handsOver(files)) void offer(files);
+  else downloadFiles(files);
 }
 
 type DirectoryPicker = (options?: { mode?: "readwrite" }) => Promise<FileSystemDirectoryHandle>;
@@ -130,9 +128,11 @@ type DirectoryPicker = (options?: { mode?: "readwrite" }) => Promise<FileSystemD
  * a number rather than being written over. Returns where they went, in words.
  */
 export async function saveFiles(files: OutFile[]): Promise<string> {
+  const handed = asFiles(files);
+  if (handsOver(handed)) return (await offer(handed)) ? t("Saved") : t("Not saved");
   if (files.length === 1) {
     download(files[0]!);
-    return "Downloaded";
+    return t("Downloaded");
   }
   const picker = (window as Window & { showDirectoryPicker?: DirectoryPicker }).showDirectoryPicker;
   if (picker) {
@@ -144,13 +144,13 @@ export async function saveFiles(files: OutFile[]): Promise<string> {
       await writable.write(file.data as Uint8Array<ArrayBuffer>);
       await writable.close();
     }
-    return `Saved to the folder “${folder.name}”`;
+    return t("Saved to the folder “{name}”", { name: folder.name });
   }
   for (const file of files) {
     download(file);
     await new Promise((resolve) => setTimeout(resolve, 250));
   }
-  return "Downloaded";
+  return t("Downloaded");
 }
 
 async function freeName(folder: FileSystemDirectoryHandle, name: string): Promise<string> {

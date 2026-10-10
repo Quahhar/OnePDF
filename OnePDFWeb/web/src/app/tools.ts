@@ -15,6 +15,7 @@
  */
 
 import type { TitanPdfMarkupKind, TitanPdfShapeKind } from "../engine/generated/api";
+import { msg } from "../i18n";
 
 export type Tool =
   | "select"
@@ -147,36 +148,36 @@ export const worthDrawing = (spec: ToolSpec, box: DragBox): boolean => {
  * list, so a tool cannot be added without a control to arm it.
  */
 export const tools: ToolSpec[] = [
-  { tool: "select", label: "Select", group: "edit", gesture: "select", markup: null, shape: null, color: "" },
-  { tool: "text", label: "Add text", group: "edit", gesture: "rectangle", markup: null, shape: null, color: "" },
+  { tool: "select", label: msg("Select"), group: "edit", gesture: "select", markup: null, shape: null, color: "" },
+  { tool: "text", label: msg("Add text"), group: "edit", gesture: "rectangle", markup: null, shape: null, color: "" },
 
-  { tool: "highlight", label: "Highlight", group: "comment", gesture: "markup", markup: "highlight", shape: null, color: MARK_YELLOW },
-  { tool: "underline", label: "Underline", group: "comment", gesture: "markup", markup: "underline", shape: null, color: MARK_RED },
-  { tool: "strikeOut", label: "Strike out", group: "comment", gesture: "markup", markup: "strikeOut", shape: null, color: MARK_RED },
-  { tool: "squiggly", label: "Squiggly", group: "comment", gesture: "markup", markup: "squiggly", shape: null, color: MARK_RED },
-  { tool: "note", label: "Note", group: "comment", gesture: "tap", markup: null, shape: null, color: "#ffd54f" },
-  { tool: "textBox", label: "Text box", group: "comment", gesture: "rectangle", markup: null, shape: null, color: MARK_RED },
+  { tool: "highlight", label: msg("Highlight"), group: "comment", gesture: "markup", markup: "highlight", shape: null, color: MARK_YELLOW },
+  { tool: "underline", label: msg("Underline"), group: "comment", gesture: "markup", markup: "underline", shape: null, color: MARK_RED },
+  { tool: "strikeOut", label: msg("Strike out"), group: "comment", gesture: "markup", markup: "strikeOut", shape: null, color: MARK_RED },
+  { tool: "squiggly", label: msg("Squiggly"), group: "comment", gesture: "markup", markup: "squiggly", shape: null, color: MARK_RED },
+  { tool: "note", label: msg("Note"), group: "comment", gesture: "tap", markup: null, shape: null, color: "#ffd54f" },
+  { tool: "textBox", label: msg("Text box"), group: "comment", gesture: "rectangle", markup: null, shape: null, color: MARK_RED },
 
-  { tool: "ink", label: "Freehand", group: "draw", gesture: "freehand", markup: null, shape: null, color: "" },
-  { tool: "rectangle", label: "Rectangle", group: "draw", gesture: "rectangle", markup: null, shape: "rectangle", color: "" },
-  { tool: "ellipse", label: "Ellipse", group: "draw", gesture: "rectangle", markup: null, shape: "ellipse", color: "" },
-  { tool: "line", label: "Line", group: "draw", gesture: "segment", markup: null, shape: "line", color: "" },
-  { tool: "arrow", label: "Arrow", group: "draw", gesture: "segment", markup: null, shape: "arrow", color: "" },
-  { tool: "polygon", label: "Polygon", group: "draw", gesture: "freehand", markup: null, shape: null, color: "" },
+  { tool: "ink", label: msg("Freehand"), group: "draw", gesture: "freehand", markup: null, shape: null, color: "" },
+  { tool: "rectangle", label: msg("Rectangle"), group: "draw", gesture: "rectangle", markup: null, shape: "rectangle", color: "" },
+  { tool: "ellipse", label: msg("Ellipse"), group: "draw", gesture: "rectangle", markup: null, shape: "ellipse", color: "" },
+  { tool: "line", label: msg("Line"), group: "draw", gesture: "segment", markup: null, shape: "line", color: "" },
+  { tool: "arrow", label: msg("Arrow"), group: "draw", gesture: "segment", markup: null, shape: "arrow", color: "" },
+  { tool: "polygon", label: msg("Polygon"), group: "draw", gesture: "freehand", markup: null, shape: null, color: "" },
 
-  { tool: "image", label: "Image", group: "insert", gesture: "rectangle", markup: null, shape: null, color: "" },
-  { tool: "link", label: "Link", group: "insert", gesture: "rectangle", markup: null, shape: null, color: "#1e88e5" },
-  { tool: "stamp", label: "Stamp", group: "insert", gesture: "rectangle", markup: null, shape: null, color: MARK_RED },
+  { tool: "image", label: msg("Image"), group: "insert", gesture: "rectangle", markup: null, shape: null, color: "" },
+  { tool: "link", label: msg("Link"), group: "insert", gesture: "rectangle", markup: null, shape: null, color: "#1e88e5" },
+  { tool: "stamp", label: msg("Stamp"), group: "insert", gesture: "rectangle", markup: null, shape: null, color: MARK_RED },
 
-  { tool: "redact", label: "Redact", group: "protect", gesture: "rectangle", markup: null, shape: null, color: "#000000" },
+  { tool: "redact", label: msg("Redact"), group: "protect", gesture: "rectangle", markup: null, shape: null, color: "#000000" },
 ];
 
 export const groups: { group: ToolGroup; label: string }[] = [
-  { group: "edit", label: "Edit" },
-  { group: "comment", label: "Comment" },
-  { group: "draw", label: "Draw" },
-  { group: "insert", label: "Insert" },
-  { group: "protect", label: "Protect" },
+  { group: "edit", label: msg("Edit") },
+  { group: "comment", label: msg("Comment") },
+  { group: "draw", label: msg("Draw") },
+  { group: "insert", label: msg("Insert") },
+  { group: "protect", label: msg("Protect") },
 ];
 
 export const specOf = (tool: Tool): ToolSpec => tools.find((spec) => spec.tool === tool) ?? tools[0]!;

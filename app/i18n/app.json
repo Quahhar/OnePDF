@@ -1,0 +1,1802 @@
+{
+ ".*": {
+  "de": ".*",
+  "es": ".*",
+  "fr": ".*",
+  "pt": ".*"
+ },
+ "1,3,5-7, or blank for all": {
+  "de": "1,3,5-7, oder leer für alle",
+  "es": "1,3,5-7, o vacío para todas",
+  "fr": "1,3,5-7, ou vide pour toutes",
+  "pt": "1,3,5-7, ou vazio para todas"
+ },
+ "A named destination": {
+  "de": "Ein benanntes Ziel",
+  "es": "Un destino con nombre",
+  "fr": "Une destination nommée",
+  "pt": "Um destino nomeado"
+ },
+ "A page in this document": {
+  "de": "Eine Seite dieses Dokuments",
+  "es": "Una página de este documento",
+  "fr": "Une page de ce document",
+  "pt": "Uma página deste documento"
+ },
+ "A web address": {
+  "de": "Eine Webadresse",
+  "es": "Una dirección web",
+  "fr": "Une adresse web",
+  "pt": "Um endereço web"
+ },
+ "A4 is 595x842": {
+  "de": "A4 = 595x842",
+  "es": "A4 es 595x842",
+  "fr": "A4 = 595x842",
+  "pt": "A4 é 595x842"
+ },
+ "Aa": {
+  "de": "Aa",
+  "es": "Aa",
+  "fr": "Aa",
+  "pt": "Aa"
+ },
+ "Accessibility": {
+  "de": "Barrierefreiheit",
+  "es": "Accesibilidad",
+  "fr": "Accessibilité",
+  "pt": "Acessibilidade"
+ },
+ "Accessibility extraction": {
+  "de": "Extraktion für Barrierefreiheit",
+  "es": "Extracción para accesibilidad",
+  "fr": "Extraction pour l’accessibilité",
+  "pt": "Extração para acessibilidade"
+ },
+ "Ad privacy": {
+  "de": "Werbe-Datenschutz",
+  "es": "Privacidad de anuncios",
+  "fr": "Confidentialité des annonces",
+  "pt": "Privacidade de anúncios"
+ },
+ "Add a font from this device…": {
+  "de": "Schrift von diesem Gerät hinzufügen…",
+  "es": "Añadir una fuente de este dispositivo…",
+  "fr": "Ajouter une police de cet appareil…",
+  "pt": "Adicionar uma fonte deste dispositivo…"
+ },
+ "Add image watermark": {
+  "de": "Bild-Wasserzeichen hinzufügen",
+  "es": "Añadir marca de agua de imagen",
+  "fr": "Ajouter un filigrane image",
+  "pt": "Adicionar marca d’água de imagem"
+ },
+ "Add text watermark": {
+  "de": "Text-Wasserzeichen hinzufügen",
+  "es": "Añadir marca de agua de texto",
+  "fr": "Ajouter un filigrane texte",
+  "pt": "Adicionar marca d’água de texto"
+ },
+ "Align": {
+  "de": "Ausrichten",
+  "es": "Alinear",
+  "fr": "Aligner",
+  "pt": "Alinhar"
+ },
+ "Already smallest": {
+  "de": "Bereits am kleinsten",
+  "es": "Ya es lo más pequeño",
+  "fr": "Déjà au plus petit",
+  "pt": "Já está no menor tamanho"
+ },
+ "Also in XMP": {
+  "de": "Auch in XMP",
+  "es": "También en XMP",
+  "fr": "Aussi en XMP",
+  "pt": "Também em XMP"
+ },
+ "Alt text": {
+  "de": "Alternativtext",
+  "es": "Texto alternativo",
+  "fr": "Texte alternatif",
+  "pt": "Texto alternativo"
+ },
+ "Alt text…": {
+  "de": "Alternativtext…",
+  "es": "Texto alternativo…",
+  "fr": "Texte alternatif…",
+  "pt": "Texto alternativo…"
+ },
+ "Annotate": {
+  "de": "Kommentieren",
+  "es": "Anotar",
+  "fr": "Annoter",
+  "pt": "Anotar"
+ },
+ "Appearance": {
+  "de": "Darstellung",
+  "es": "Apariencia",
+  "fr": "Apparence",
+  "pt": "Aparência"
+ },
+ "Apply redaction": {
+  "de": "Schwärzung anwenden",
+  "es": "Aplicar censura",
+  "fr": "Appliquer le caviardage",
+  "pt": "Aplicar ocultação"
+ },
+ "Apply redaction?": {
+  "de": "Schwärzung anwenden?",
+  "es": "¿Aplicar censura?",
+  "fr": "Appliquer le caviardage ?",
+  "pt": "Aplicar ocultação?"
+ },
+ "Assemble pages": {
+  "de": "Seiten zusammenstellen",
+  "es": "Organizar páginas",
+  "fr": "Assembler les pages",
+  "pt": "Organizar páginas"
+ },
+ "Auto": {
+  "de": "Auto",
+  "es": "Auto",
+  "fr": "Auto",
+  "pt": "Auto"
+ },
+ "Back": {
+  "de": "Zurück",
+  "es": "Atrás",
+  "fr": "Retour",
+  "pt": "Voltar"
+ },
+ "Background": {
+  "de": "Hintergrund",
+  "es": "Fondo",
+  "fr": "Arrière-plan",
+  "pt": "Fundo"
+ },
+ "Background cleared": {
+  "de": "Hintergrund entfernt",
+  "es": "Fondo eliminado",
+  "fr": "Arrière-plan supprimé",
+  "pt": "Fundo removido"
+ },
+ "Bates numbers": {
+  "de": "Bates-Nummern",
+  "es": "Números Bates",
+  "fr": "Numéros Bates",
+  "pt": "Números Bates"
+ },
+ "Blend mode": {
+  "de": "Mischmodus",
+  "es": "Modo de fusión",
+  "fr": "Mode de fusion",
+  "pt": "Modo de mesclagem"
+ },
+ "Bookmark": {
+  "de": "Lesezeichen",
+  "es": "Marcador",
+  "fr": "Signet",
+  "pt": "Marcador"
+ },
+ "Bookmark title": {
+  "de": "Titel des Lesezeichens",
+  "es": "Título del marcador",
+  "fr": "Titre du signet",
+  "pt": "Título do marcador"
+ },
+ "Border": {
+  "de": "Rahmen",
+  "es": "Borde",
+  "fr": "Bordure",
+  "pt": "Borda"
+ },
+ "Bring forward": {
+  "de": "Nach vorne",
+  "es": "Traer adelante",
+  "fr": "Avancer",
+  "pt": "Trazer para frente"
+ },
+ "Build PDF from images…": {
+  "de": "PDF aus Bildern erstellen…",
+  "es": "Crear PDF con imágenes…",
+  "fr": "Créer un PDF à partir d’images…",
+  "pt": "Criar PDF com imagens…"
+ },
+ "Built from {n} image": {
+  "de": "Aus {n} Bild erstellt",
+  "es": "Creado con {n} imagen",
+  "fr": "Créé à partir de {n} image",
+  "pt": "Criado com {n} imagem"
+ },
+ "Built from {n} images": {
+  "de": "Aus {n} Bildern erstellt",
+  "es": "Creado con {n} imágenes",
+  "fr": "Créé à partir de {n} images",
+  "pt": "Criado com {n} imagens"
+ },
+ "Can’t edit this text": {
+  "de": "Text nicht bearbeitbar",
+  "es": "No se puede editar este texto",
+  "fr": "Texte non modifiable",
+  "pt": "Não é possível editar este texto"
+ },
+ "Can’t save all of it": {
+  "de": "Nicht alles speicherbar",
+  "es": "No se puede guardar todo",
+  "fr": "Impossible de tout enregistrer",
+  "pt": "Não é possível salvar tudo"
+ },
+ "Certificate password": {
+  "de": "Zertifikatspasswort",
+  "es": "Contraseña del certificado",
+  "fr": "Mot de passe du certificat",
+  "pt": "Senha do certificado"
+ },
+ "Certified": {
+  "de": "Zertifiziert",
+  "es": "Certificado",
+  "fr": "Certifié",
+  "pt": "Certificado"
+ },
+ "Chinese": {
+  "de": "Chinesisch",
+  "es": "Chino",
+  "fr": "Chinois",
+  "pt": "Chinês"
+ },
+ "Choose a password": {
+  "de": "Passwort wählen",
+  "es": "Elige una contraseña",
+  "fr": "Choisissez un mot de passe",
+  "pt": "Escolha uma senha"
+ },
+ "Choose font": {
+  "de": "Schrift wählen",
+  "es": "Elegir fuente",
+  "fr": "Choisir une police",
+  "pt": "Escolher fonte"
+ },
+ "Clear background": {
+  "de": "Hintergrund entfernen",
+  "es": "Quitar fondo",
+  "fr": "Effacer l’arrière-plan",
+  "pt": "Remover fundo"
+ },
+ "Clear recognised text": {
+  "de": "Erkannten Text löschen",
+  "es": "Borrar texto reconocido",
+  "fr": "Effacer le texte reconnu",
+  "pt": "Limpar texto reconhecido"
+ },
+ "Clear search": {
+  "de": "Suche löschen",
+  "es": "Borrar búsqueda",
+  "fr": "Effacer la recherche",
+  "pt": "Limpar busca"
+ },
+ "Content": {
+  "de": "Inhalt",
+  "es": "Contenido",
+  "fr": "Contenu",
+  "pt": "Conteúdo"
+ },
+ "Contents": {
+  "de": "Inhalt",
+  "es": "Contenido",
+  "fr": "Contenu",
+  "pt": "Conteúdo"
+ },
+ "Continue": {
+  "de": "Weiter",
+  "es": "Continuar",
+  "fr": "Continuer",
+  "pt": "Continuar"
+ },
+ "Copy text": {
+  "de": "Text kopieren",
+  "es": "Copiar texto",
+  "fr": "Copier le texte",
+  "pt": "Copiar texto"
+ },
+ "Covers the whole document": {
+  "de": "Deckt das ganze Dokument ab",
+  "es": "Cubre todo el documento",
+  "fr": "Couvre tout le document",
+  "pt": "Cobre o documento inteiro"
+ },
+ "Create an identity": {
+  "de": "Identität erstellen",
+  "es": "Crear una identidad",
+  "fr": "Créer une identité",
+  "pt": "Criar uma identidade"
+ },
+ "Crop box": {
+  "de": "Beschnittrahmen",
+  "es": "Área de recorte",
+  "fr": "Zone de recadrage",
+  "pt": "Área de corte"
+ },
+ "Cropped page {n}": {
+  "de": "Seite {n} zugeschnitten",
+  "es": "Página {n} recortada",
+  "fr": "Page {n} recadrée",
+  "pt": "Página {n} recortada"
+ },
+ "Crop…": {
+  "de": "Zuschneiden…",
+  "es": "Recortar…",
+  "fr": "Recadrer…",
+  "pt": "Cortar…"
+ },
+ "Dark": {
+  "de": "Dunkel",
+  "es": "Oscuro",
+  "fr": "Sombre",
+  "pt": "Escuro"
+ },
+ "Delete from account": {
+  "de": "Aus dem Konto löschen",
+  "es": "Eliminar de la cuenta",
+  "fr": "Supprimer du compte",
+  "pt": "Excluir da conta"
+ },
+ "Delete page {n}?": {
+  "de": "Seite {n} löschen?",
+  "es": "¿Eliminar la página {n}?",
+  "fr": "Supprimer la page {n} ?",
+  "pt": "Excluir a página {n}?"
+ },
+ "Delete {name}?": {
+  "de": "{name} löschen?",
+  "es": "¿Eliminar {name}?",
+  "fr": "Supprimer {name} ?",
+  "pt": "Excluir {name}?"
+ },
+ "Describe this picture": {
+  "de": "Bild beschreiben",
+  "es": "Describe esta imagen",
+  "fr": "Décrivez cette image",
+  "pt": "Descreva esta imagem"
+ },
+ "Description": {
+  "de": "Beschreibung",
+  "es": "Descripción",
+  "fr": "Description",
+  "pt": "Descrição"
+ },
+ "Deselect": {
+  "de": "Auswahl aufheben",
+  "es": "Deseleccionar",
+  "fr": "Désélectionner",
+  "pt": "Desmarcar"
+ },
+ "Destination": {
+  "de": "Ziel",
+  "es": "Destino",
+  "fr": "Destination",
+  "pt": "Destino"
+ },
+ "Destination name": {
+  "de": "Name des Ziels",
+  "es": "Nombre del destino",
+  "fr": "Nom de la destination",
+  "pt": "Nome do destino"
+ },
+ "Destinations": {
+  "de": "Ziele",
+  "es": "Destinos",
+  "fr": "Destinations",
+  "pt": "Destinos"
+ },
+ "Details": {
+  "de": "Details",
+  "es": "Detalles",
+  "fr": "Détails",
+  "pt": "Detalhes"
+ },
+ "Devanagari": {
+  "de": "Devanagari",
+  "es": "Devanagari",
+  "fr": "Dévanagari",
+  "pt": "Devanágari"
+ },
+ "Device language": {
+  "de": "Gerätesprache",
+  "es": "Idioma del dispositivo",
+  "fr": "Langue de l’appareil",
+  "pt": "Idioma do dispositivo"
+ },
+ "Discard": {
+  "de": "Verwerfen",
+  "es": "Descartar",
+  "fr": "Abandonner",
+  "pt": "Descartar"
+ },
+ "Distribute horizontally": {
+  "de": "Horizontal verteilen",
+  "es": "Distribuir en horizontal",
+  "fr": "Répartir horizontalement",
+  "pt": "Distribuir na horizontal"
+ },
+ "Distribute vertically": {
+  "de": "Vertikal verteilen",
+  "es": "Distribuir en vertical",
+  "fr": "Répartir verticalement",
+  "pt": "Distribuir na vertical"
+ },
+ "Duplicated page {n}": {
+  "de": "Seite {n} dupliziert",
+  "es": "Página {n} duplicada",
+  "fr": "Page {n} dupliquée",
+  "pt": "Página {n} duplicada"
+ },
+ "Embedded {name}": {
+  "de": "{name} eingebettet",
+  "es": "{name} incrustada",
+  "fr": "{name} incorporée",
+  "pt": "{name} incorporada"
+ },
+ "Encryption": {
+  "de": "Verschlüsselung",
+  "es": "Cifrado",
+  "fr": "Chiffrement",
+  "pt": "Criptografia"
+ },
+ "Export pages as PNG…": {
+  "de": "Seiten als PNG exportieren…",
+  "es": "Exportar páginas como PNG…",
+  "fr": "Exporter les pages en PNG…",
+  "pt": "Exportar páginas como PNG…"
+ },
+ "Export the text": {
+  "de": "Text exportieren",
+  "es": "Exportar el texto",
+  "fr": "Exporter le texte",
+  "pt": "Exportar o texto"
+ },
+ "Export the text as": {
+  "de": "Text exportieren als",
+  "es": "Exportar el texto como",
+  "fr": "Exporter le texte en",
+  "pt": "Exportar o texto como"
+ },
+ "Extract to file": {
+  "de": "In Datei extrahieren",
+  "es": "Extraer a un archivo",
+  "fr": "Extraire dans un fichier",
+  "pt": "Extrair para arquivo"
+ },
+ "Files": {
+  "de": "Dateien",
+  "es": "Archivos",
+  "fr": "Fichiers",
+  "pt": "Arquivos"
+ },
+ "Fill forms": {
+  "de": "Formulare ausfüllen",
+  "es": "Rellenar formularios",
+  "fr": "Remplir les formulaires",
+  "pt": "Preencher formulários"
+ },
+ "Finishing": {
+  "de": "Abschluss",
+  "es": "Terminando",
+  "fr": "Finalisation",
+  "pt": "Finalizando"
+ },
+ "Fit to the picture": {
+  "de": "An Bild anpassen",
+  "es": "Ajustar a la imagen",
+  "fr": "Ajuster à l’image",
+  "pt": "Ajustar à imagem"
+ },
+ "Flatten": {
+  "de": "Reduzieren",
+  "es": "Aplanar",
+  "fr": "Aplatir",
+  "pt": "Achatar"
+ },
+ "Flatten annotations and forms": {
+  "de": "Anmerkungen und Formulare reduzieren",
+  "es": "Aplanar anotaciones y formularios",
+  "fr": "Aplatir annotations et formulaires",
+  "pt": "Achatar anotações e formulários"
+ },
+ "Flatten form": {
+  "de": "Formular reduzieren",
+  "es": "Aplanar formulario",
+  "fr": "Aplatir le formulaire",
+  "pt": "Achatar formulário"
+ },
+ "Flatten the document?": {
+  "de": "Dokument reduzieren?",
+  "es": "¿Aplanar el documento?",
+  "fr": "Aplatir le document ?",
+  "pt": "Achatar o documento?"
+ },
+ "Flatten the form?": {
+  "de": "Formular reduzieren?",
+  "es": "¿Aplanar el formulario?",
+  "fr": "Aplatir le formulaire ?",
+  "pt": "Achatar o formulário?"
+ },
+ "Flattened {n} page": {
+  "de": "{n} Seite reduziert",
+  "es": "{n} página aplanada",
+  "fr": "{n} page aplatie",
+  "pt": "{n} página achatada"
+ },
+ "Flattened {n} pages": {
+  "de": "{n} Seiten reduziert",
+  "es": "{n} páginas aplanadas",
+  "fr": "{n} pages aplaties",
+  "pt": "{n} páginas achatadas"
+ },
+ "Font library": {
+  "de": "Schriftbibliothek",
+  "es": "Biblioteca de fuentes",
+  "fr": "Bibliothèque de polices",
+  "pt": "Biblioteca de fontes"
+ },
+ "Font needed": {
+  "de": "Schrift benötigt",
+  "es": "Se necesita una fuente",
+  "fr": "Police requise",
+  "pt": "Fonte necessária"
+ },
+ "Footer centre": {
+  "de": "Fußzeile, Mitte",
+  "es": "Pie, centro",
+  "fr": "Pied de page, centre",
+  "pt": "Rodapé, centro"
+ },
+ "Form field": {
+  "de": "Formularfeld",
+  "es": "Campo de formulario",
+  "fr": "Champ de formulaire",
+  "pt": "Campo de formulário"
+ },
+ "Form flattened": {
+  "de": "Formular reduziert",
+  "es": "Formulario aplanado",
+  "fr": "Formulaire aplati",
+  "pt": "Formulário achatado"
+ },
+ "Geometry": {
+  "de": "Geometrie",
+  "es": "Geometría",
+  "fr": "Géométrie",
+  "pt": "Geometria"
+ },
+ "Go to page": {
+  "de": "Gehe zu Seite",
+  "es": "Ir a la página",
+  "fr": "Aller à la page",
+  "pt": "Ir para a página"
+ },
+ "Gradient": {
+  "de": "Verlauf",
+  "es": "Degradado",
+  "fr": "Dégradé",
+  "pt": "Gradiente"
+ },
+ "Group": {
+  "de": "Gruppieren",
+  "es": "Agrupar",
+  "fr": "Grouper",
+  "pt": "Agrupar"
+ },
+ "Header and footer…": {
+  "de": "Kopf- und Fußzeile…",
+  "es": "Encabezado y pie…",
+  "fr": "En-tête et pied de page…",
+  "pt": "Cabeçalho e rodapé…"
+ },
+ "Header centre": {
+  "de": "Kopfzeile, Mitte",
+  "es": "Encabezado, centro",
+  "fr": "En-tête, centre",
+  "pt": "Cabeçalho, centro"
+ },
+ "Header left": {
+  "de": "Kopfzeile, links",
+  "es": "Encabezado, izquierda",
+  "fr": "En-tête, gauche",
+  "pt": "Cabeçalho, esquerda"
+ },
+ "Headers, footers and numbering": {
+  "de": "Kopf-, Fußzeilen und Nummerierung",
+  "es": "Encabezados, pies y numeración",
+  "fr": "En-têtes, pieds de page et numérotation",
+  "pt": "Cabeçalhos, rodapés e numeração"
+ },
+ "Identity created": {
+  "de": "Identität erstellt",
+  "es": "Identidad creada",
+  "fr": "Identité créée",
+  "pt": "Identidade criada"
+ },
+ "Import pages from PDF…": {
+  "de": "Seiten aus PDF importieren…",
+  "es": "Importar páginas de un PDF…",
+  "fr": "Importer des pages d’un PDF…",
+  "pt": "Importar páginas de um PDF…"
+ },
+ "Imported {n} page": {
+  "de": "{n} Seite importiert",
+  "es": "{n} página importada",
+  "fr": "{n} page importée",
+  "pt": "{n} página importada"
+ },
+ "Imported {n} pages": {
+  "de": "{n} Seiten importiert",
+  "es": "{n} páginas importadas",
+  "fr": "{n} pages importées",
+  "pt": "{n} páginas importadas"
+ },
+ "In your account": {
+  "de": "In Ihrem Konto",
+  "es": "En tu cuenta",
+  "fr": "Dans votre compte",
+  "pt": "Na sua conta"
+ },
+ "Insert blank page": {
+  "de": "Leere Seite einfügen",
+  "es": "Insertar página en blanco",
+  "fr": "Insérer une page vierge",
+  "pt": "Inserir página em branco"
+ },
+ "Japanese": {
+  "de": "Japanisch",
+  "es": "Japonés",
+  "fr": "Japonais",
+  "pt": "Japonês"
+ },
+ "Korean": {
+  "de": "Koreanisch",
+  "es": "Coreano",
+  "fr": "Coréen",
+  "pt": "Coreano"
+ },
+ "Latin": {
+  "de": "Lateinisch",
+  "es": "Latino",
+  "fr": "Latin",
+  "pt": "Latino"
+ },
+ "Layers": {
+  "de": "Ebenen",
+  "es": "Capas",
+  "fr": "Calques",
+  "pt": "Camadas"
+ },
+ "Left": {
+  "de": "Links",
+  "es": "Izquierda",
+  "fr": "Gauche",
+  "pt": "Esquerda"
+ },
+ "Less": {
+  "de": "Weniger",
+  "es": "Menos",
+  "fr": "Moins",
+  "pt": "Menos"
+ },
+ "Link URL": {
+  "de": "Link-URL",
+  "es": "URL del enlace",
+  "fr": "URL du lien",
+  "pt": "URL do link"
+ },
+ "Link to page": {
+  "de": "Link zu Seite",
+  "es": "Enlace a página",
+  "fr": "Lien vers une page",
+  "pt": "Link para página"
+ },
+ "Location: {value}": {
+  "de": "Ort: {value}",
+  "es": "Lugar: {value}",
+  "fr": "Lieu : {value}",
+  "pt": "Local: {value}"
+ },
+ "Lock": {
+  "de": "Sperren",
+  "es": "Bloquear",
+  "fr": "Verrouiller",
+  "pt": "Bloquear"
+ },
+ "Locked": {
+  "de": "Gesperrt",
+  "es": "Bloqueado",
+  "fr": "Verrouillé",
+  "pt": "Bloqueado"
+ },
+ "Mark": {
+  "de": "Markierung",
+  "es": "Marca",
+  "fr": "Marque",
+  "pt": "Marca"
+ },
+ "Mask": {
+  "de": "Maske",
+  "es": "Máscara",
+  "fr": "Masque",
+  "pt": "Máscara"
+ },
+ "Matches its certificate": {
+  "de": "Passt zum Zertifikat",
+  "es": "Coincide con su certificado",
+  "fr": "Correspond à son certificat",
+  "pt": "Corresponde ao certificado"
+ },
+ "Merge another PDF…": {
+  "de": "Weiteres PDF zusammenführen…",
+  "es": "Combinar otro PDF…",
+  "fr": "Fusionner un autre PDF…",
+  "pt": "Juntar outro PDF…"
+ },
+ "Merged {name}": {
+  "de": "{name} zusammengeführt",
+  "es": "{name} combinado",
+  "fr": "{name} fusionné",
+  "pt": "{name} juntado"
+ },
+ "Mixed": {
+  "de": "Gemischt",
+  "es": "Mixto",
+  "fr": "Mixte",
+  "pt": "Misto"
+ },
+ "Modify": {
+  "de": "Ändern",
+  "es": "Modificar",
+  "fr": "Modifier",
+  "pt": "Modificar"
+ },
+ "More": {
+  "de": "Mehr",
+  "es": "Más",
+  "fr": "Plus",
+  "pt": "Mais"
+ },
+ "More text options": {
+  "de": "Weitere Textoptionen",
+  "es": "Más opciones de texto",
+  "fr": "Plus d’options de texte",
+  "pt": "Mais opções de texto"
+ },
+ "Move down": {
+  "de": "Nach unten",
+  "es": "Bajar",
+  "fr": "Descendre",
+  "pt": "Mover para baixo"
+ },
+ "Move up": {
+  "de": "Nach oben",
+  "es": "Subir",
+  "fr": "Monter",
+  "pt": "Mover para cima"
+ },
+ "Named destination": {
+  "de": "Benanntes Ziel",
+  "es": "Destino con nombre",
+  "fr": "Destination nommée",
+  "pt": "Destino nomeado"
+ },
+ "Next match": {
+  "de": "Nächster Treffer",
+  "es": "Siguiente coincidencia",
+  "fr": "Résultat suivant",
+  "pt": "Próxima ocorrência"
+ },
+ "No active subscription found.": {
+  "de": "Kein aktives Abo gefunden.",
+  "es": "No hay ninguna suscripción activa.",
+  "fr": "Aucun abonnement actif.",
+  "pt": "Nenhuma assinatura ativa."
+ },
+ "No ads": {
+  "de": "Keine Werbung",
+  "es": "Sin anuncios",
+  "fr": "Sans publicité",
+  "pt": "Sem anúncios"
+ },
+ "No bookmarks": {
+  "de": "Keine Lesezeichen",
+  "es": "Sin marcadores",
+  "fr": "Aucun signet",
+  "pt": "Sem marcadores"
+ },
+ "No comments": {
+  "de": "Keine Kommentare",
+  "es": "Sin comentarios",
+  "fr": "Aucun commentaire",
+  "pt": "Nenhum comentário"
+ },
+ "No connection": {
+  "de": "Keine Verbindung",
+  "es": "Sin conexión",
+  "fr": "Pas de connexion",
+  "pt": "Sem conexão"
+ },
+ "No destinations": {
+  "de": "Keine Ziele",
+  "es": "Sin destinos",
+  "fr": "Aucune destination",
+  "pt": "Sem destinos"
+ },
+ "No form fields": {
+  "de": "Keine Formularfelder",
+  "es": "Sin campos de formulario",
+  "fr": "Aucun champ de formulaire",
+  "pt": "Sem campos de formulário"
+ },
+ "No layers": {
+  "de": "Keine Ebenen",
+  "es": "Sin capas",
+  "fr": "Aucun calque",
+  "pt": "Sem camadas"
+ },
+ "No page {page}": {
+  "de": "Keine Seite {page}",
+  "es": "No existe la página {page}",
+  "fr": "Pas de page {page}",
+  "pt": "Não há página {page}"
+ },
+ "No scans": {
+  "de": "Keine Scans",
+  "es": "Sin escaneos",
+  "fr": "Aucun scan",
+  "pt": "Nenhuma digitalização"
+ },
+ "No signed files": {
+  "de": "Keine signierten Dateien",
+  "es": "Sin archivos firmados",
+  "fr": "Aucun fichier signé",
+  "pt": "Nenhum arquivo assinado"
+ },
+ "No starred files": {
+  "de": "Keine markierten Dateien",
+  "es": "Sin archivos destacados",
+  "fr": "Aucun fichier favori",
+  "pt": "Nenhum arquivo com estrela"
+ },
+ "No tagged content": {
+  "de": "Kein getaggter Inhalt",
+  "es": "Sin contenido etiquetado",
+  "fr": "Aucun contenu balisé",
+  "pt": "Nenhum conteúdo marcado"
+ },
+ "No text found": {
+  "de": "Kein Text gefunden",
+  "es": "No se encontró texto",
+  "fr": "Aucun texte trouvé",
+  "pt": "Nenhum texto encontrado"
+ },
+ "Not described": {
+  "de": "Nicht beschrieben",
+  "es": "Sin descripción",
+  "fr": "Non décrit",
+  "pt": "Sem descrição"
+ },
+ "Not signed": {
+  "de": "Nicht signiert",
+  "es": "Sin firmar",
+  "fr": "Non signé",
+  "pt": "Não assinado"
+ },
+ "Not tagged": {
+  "de": "Nicht getaggt",
+  "es": "Sin etiquetar",
+  "fr": "Non balisé",
+  "pt": "Sem marcação"
+ },
+ "Not uploaded": {
+  "de": "Nicht hochgeladen",
+  "es": "No subido",
+  "fr": "Non envoyé",
+  "pt": "Não enviado"
+ },
+ "Not uploaded yet": {
+  "de": "Noch nicht hochgeladen",
+  "es": "Aún no subido",
+  "fr": "Pas encore envoyé",
+  "pt": "Ainda não enviado"
+ },
+ "Nothing on this device can take it.": {
+  "de": "Keine App auf diesem Gerät kann es empfangen.",
+  "es": "Ninguna app de este dispositivo puede recibirlo.",
+  "fr": "Aucune app de cet appareil ne peut le recevoir.",
+  "pt": "Nenhum app deste dispositivo pode recebê-lo."
+ },
+ "Nothing selected": {
+  "de": "Nichts ausgewählt",
+  "es": "Nada seleccionado",
+  "fr": "Rien de sélectionné",
+  "pt": "Nada selecionado"
+ },
+ "OK": {
+  "de": "OK",
+  "es": "Aceptar",
+  "fr": "OK",
+  "pt": "OK"
+ },
+ "Object": {
+  "de": "Objekt",
+  "es": "Objeto",
+  "fr": "Objet",
+  "pt": "Objeto"
+ },
+ "Opacity": {
+  "de": "Deckkraft",
+  "es": "Opacidad",
+  "fr": "Opacité",
+  "pt": "Opacidade"
+ },
+ "Open a certificate file": {
+  "de": "Zertifikatsdatei öffnen",
+  "es": "Abrir un archivo de certificado",
+  "fr": "Ouvrir un fichier de certificat",
+  "pt": "Abrir um arquivo de certificado"
+ },
+ "Open file": {
+  "de": "Datei öffnen",
+  "es": "Abrir archivo",
+  "fr": "Ouvrir un fichier",
+  "pt": "Abrir arquivo"
+ },
+ "Open/close": {
+  "de": "Öffnen/schließen",
+  "es": "Abrir/cerrar",
+  "fr": "Ouvrir/fermer",
+  "pt": "Abrir/fechar"
+ },
+ "Optimise": {
+  "de": "Optimieren",
+  "es": "Optimizar",
+  "fr": "Optimiser",
+  "pt": "Otimizar"
+ },
+ "Organisation": {
+  "de": "Organisation",
+  "es": "Organización",
+  "fr": "Organisation",
+  "pt": "Organização"
+ },
+ "Outline colour": {
+  "de": "Konturfarbe",
+  "es": "Color del contorno",
+  "fr": "Couleur du contour",
+  "pt": "Cor do contorno"
+ },
+ "Overlaps other text": {
+  "de": "Überlappt anderen Text",
+  "es": "Se superpone a otro texto",
+  "fr": "Chevauche un autre texte",
+  "pt": "Sobrepõe outro texto"
+ },
+ "PRO": {
+  "de": "PRO",
+  "es": "PRO",
+  "fr": "PRO",
+  "pt": "PRO"
+ },
+ "Page not drawn": {
+  "de": "Seite nicht dargestellt",
+  "es": "Página no dibujada",
+  "fr": "Page non affichée",
+  "pt": "Página não desenhada"
+ },
+ "Page number": {
+  "de": "Seitenzahl",
+  "es": "Número de página",
+  "fr": "Numéro de page",
+  "pt": "Número da página"
+ },
+ "Page numbers…": {
+  "de": "Seitenzahlen…",
+  "es": "Números de página…",
+  "fr": "Numéros de page…",
+  "pt": "Números de página…"
+ },
+ "Page size in points": {
+  "de": "Seitengröße in Punkt",
+  "es": "Tamaño de página en puntos",
+  "fr": "Taille de page en points",
+  "pt": "Tamanho da página em pontos"
+ },
+ "Page {page} of {count}": {
+  "de": "Seite {page} von {count}",
+  "es": "Página {page} de {count}",
+  "fr": "Page {page} sur {count}",
+  "pt": "Página {page} de {count}"
+ },
+ "Pages?": {
+  "de": "Welche Seiten?",
+  "es": "¿Qué páginas?",
+  "fr": "Quelles pages ?",
+  "pt": "Quais páginas?"
+ },
+ "Paragraph boxes": {
+  "de": "Absatzrahmen",
+  "es": "Recuadros de párrafo",
+  "fr": "Cadres de paragraphe",
+  "pt": "Caixas de parágrafo"
+ },
+ "Permissions": {
+  "de": "Berechtigungen",
+  "es": "Permisos",
+  "fr": "Autorisations",
+  "pt": "Permissões"
+ },
+ "Persist the OCR layer": {
+  "de": "OCR-Ebene speichern",
+  "es": "Guardar la capa OCR",
+  "fr": "Conserver la couche OCR",
+  "pt": "Manter a camada de OCR"
+ },
+ "Plain text": {
+  "de": "Nur Text",
+  "es": "Texto sin formato",
+  "fr": "Texte brut",
+  "pt": "Texto simples"
+ },
+ "Prefix": {
+  "de": "Präfix",
+  "es": "Prefijo",
+  "fr": "Préfixe",
+  "pt": "Prefixo"
+ },
+ "Previous match": {
+  "de": "Vorheriger Treffer",
+  "es": "Coincidencia anterior",
+  "fr": "Résultat précédent",
+  "pt": "Ocorrência anterior"
+ },
+ "Print (high quality)": {
+  "de": "Drucken (hohe Qualität)",
+  "es": "Imprimir (alta calidad)",
+  "fr": "Imprimer (haute qualité)",
+  "pt": "Imprimir (alta qualidade)"
+ },
+ "Print (low quality)": {
+  "de": "Drucken (niedrige Qualität)",
+  "es": "Imprimir (baja calidad)",
+  "fr": "Imprimer (basse qualité)",
+  "pt": "Imprimir (baixa qualidade)"
+ },
+ "Privacy policy": {
+  "de": "Datenschutzerklärung",
+  "es": "Política de privacidad",
+  "fr": "Politique de confidentialité",
+  "pt": "Política de privacidade"
+ },
+ "Properties": {
+  "de": "Eigenschaften",
+  "es": "Propiedades",
+  "fr": "Propriétés",
+  "pt": "Propriedades"
+ },
+ "Protected": {
+  "de": "Geschützt",
+  "es": "Protegido",
+  "fr": "Protégé",
+  "pt": "Protegido"
+ },
+ "Protection removed": {
+  "de": "Schutz entfernt",
+  "es": "Protección eliminada",
+  "fr": "Protection supprimée",
+  "pt": "Proteção removida"
+ },
+ "Read-only": {
+  "de": "Schreibgeschützt",
+  "es": "Solo lectura",
+  "fr": "Lecture seule",
+  "pt": "Somente leitura"
+ },
+ "Reason": {
+  "de": "Grund",
+  "es": "Motivo",
+  "fr": "Motif",
+  "pt": "Motivo"
+ },
+ "Reason: {value}": {
+  "de": "Grund: {value}",
+  "es": "Motivo: {value}",
+  "fr": "Motif : {value}",
+  "pt": "Motivo: {value}"
+ },
+ "Recognise": {
+  "de": "Erkennen",
+  "es": "Reconocer",
+  "fr": "Reconnaître",
+  "pt": "Reconhecer"
+ },
+ "Recognised layers": {
+  "de": "Erkannte Ebenen",
+  "es": "Capas reconocidas",
+  "fr": "Couches reconnues",
+  "pt": "Camadas reconhecidas"
+ },
+ "Recognised text": {
+  "de": "Erkannter Text",
+  "es": "Texto reconocido",
+  "fr": "Texte reconnu",
+  "pt": "Texto reconhecido"
+ },
+ "Recognised text cleared": {
+  "de": "Erkannter Text gelöscht",
+  "es": "Texto reconocido borrado",
+  "fr": "Texte reconnu effacé",
+  "pt": "Texto reconhecido limpo"
+ },
+ "Recognised text saved": {
+  "de": "Erkannter Text gespeichert",
+  "es": "Texto reconocido guardado",
+  "fr": "Texte reconnu enregistré",
+  "pt": "Texto reconhecido salvo"
+ },
+ "Recognised {n} page": {
+  "de": "{n} Seite erkannt",
+  "es": "{n} página reconocida",
+  "fr": "{n} page reconnue",
+  "pt": "{n} página reconhecida"
+ },
+ "Recognised {n} pages": {
+  "de": "{n} Seiten erkannt",
+  "es": "{n} páginas reconocidas",
+  "fr": "{n} pages reconnues",
+  "pt": "{n} páginas reconhecidas"
+ },
+ "Recognising…": {
+  "de": "Wird erkannt…",
+  "es": "Reconociendo…",
+  "fr": "Reconnaissance…",
+  "pt": "Reconhecendo…"
+ },
+ "Redaction": {
+  "de": "Schwärzung",
+  "es": "Censura",
+  "fr": "Caviardage",
+  "pt": "Ocultação"
+ },
+ "Redaction applied": {
+  "de": "Schwärzung angewendet",
+  "es": "Censura aplicada",
+  "fr": "Caviardage appliqué",
+  "pt": "Ocultação aplicada"
+ },
+ "Redo form edit": {
+  "de": "Formularänderung wiederholen",
+  "es": "Rehacer cambio del formulario",
+  "fr": "Rétablir la modification du formulaire",
+  "pt": "Refazer edição do formulário"
+ },
+ "Redo structure edit": {
+  "de": "Strukturänderung wiederholen",
+  "es": "Rehacer cambio de estructura",
+  "fr": "Rétablir la modification de structure",
+  "pt": "Refazer edição da estrutura"
+ },
+ "Remove": {
+  "de": "Entfernen",
+  "es": "Quitar",
+  "fr": "Retirer",
+  "pt": "Remover"
+ },
+ "Remove ads": {
+  "de": "Werbung entfernen",
+  "es": "Quitar anuncios",
+  "fr": "Supprimer les publicités",
+  "pt": "Remover anúncios"
+ },
+ "Remove decorations": {
+  "de": "Dekorationen entfernen",
+  "es": "Quitar decoraciones",
+  "fr": "Retirer les décorations",
+  "pt": "Remover decorações"
+ },
+ "Remove protection?": {
+  "de": "Schutz entfernen?",
+  "es": "¿Quitar la protección?",
+  "fr": "Retirer la protection ?",
+  "pt": "Remover a proteção?"
+ },
+ "Remove {what}": {
+  "de": "{what} entfernen",
+  "es": "Quitar {what}",
+  "fr": "Supprimer {what}",
+  "pt": "Remover {what}"
+ },
+ "Removed {what}": {
+  "de": "{what} entfernt",
+  "es": "{what} quitado",
+  "fr": "{what} supprimé",
+  "pt": "{what} removido"
+ },
+ "Rename destination": {
+  "de": "Ziel umbenennen",
+  "es": "Renombrar destino",
+  "fr": "Renommer la destination",
+  "pt": "Renomear destino"
+ },
+ "Rename…": {
+  "de": "Umbenennen…",
+  "es": "Renombrar…",
+  "fr": "Renommer…",
+  "pt": "Renomear…"
+ },
+ "Renews automatically. Cancel anytime in your store.": {
+  "de": "Verlängert sich automatisch. Jederzeit im Store kündbar.",
+  "es": "Se renueva automáticamente. Cancela cuando quieras en tu tienda.",
+  "fr": "Renouvellement automatique. Résiliez à tout moment dans votre store.",
+  "pt": "Renovação automática. Cancele quando quiser na sua loja."
+ },
+ "Replace": {
+  "de": "Ersetzen",
+  "es": "Reemplazar",
+  "fr": "Remplacer",
+  "pt": "Substituir"
+ },
+ "Replace all": {
+  "de": "Alle ersetzen",
+  "es": "Reemplazar todo",
+  "fr": "Tout remplacer",
+  "pt": "Substituir tudo"
+ },
+ "Replace all?": {
+  "de": "Alle ersetzen?",
+  "es": "¿Reemplazar todo?",
+  "fr": "Tout remplacer ?",
+  "pt": "Substituir tudo?"
+ },
+ "Replace picture": {
+  "de": "Bild ersetzen",
+  "es": "Reemplazar imagen",
+  "fr": "Remplacer l’image",
+  "pt": "Substituir imagem"
+ },
+ "Replace text": {
+  "de": "Text ersetzen",
+  "es": "Reemplazar texto",
+  "fr": "Remplacer le texte",
+  "pt": "Substituir texto"
+ },
+ "Replace with": {
+  "de": "Ersetzen durch",
+  "es": "Reemplazar por",
+  "fr": "Remplacer par",
+  "pt": "Substituir por"
+ },
+ "Replaced {n}": {
+  "de": "{n} ersetzt",
+  "es": "{n} reemplazados",
+  "fr": "{n} remplacés",
+  "pt": "{n} substituídos"
+ },
+ "Reply": {
+  "de": "Antworten",
+  "es": "Responder",
+  "fr": "Répondre",
+  "pt": "Responder"
+ },
+ "Required": {
+  "de": "Pflichtfeld",
+  "es": "Obligatorio",
+  "fr": "Obligatoire",
+  "pt": "Obrigatório"
+ },
+ "Resize…": {
+  "de": "Größe ändern…",
+  "es": "Cambiar tamaño…",
+  "fr": "Redimensionner…",
+  "pt": "Redimensionar…"
+ },
+ "Resolution · {n} dpi": {
+  "de": "Auflösung · {n} dpi",
+  "es": "Resolución · {n} ppp",
+  "fr": "Résolution · {n} ppp",
+  "pt": "Resolução · {n} dpi"
+ },
+ "Restore": {
+  "de": "Wiederherstellen",
+  "es": "Restaurar",
+  "fr": "Restaurer",
+  "pt": "Restaurar"
+ },
+ "Restore purchases": {
+  "de": "Käufe wiederherstellen",
+  "es": "Restaurar compras",
+  "fr": "Restaurer les achats",
+  "pt": "Restaurar compras"
+ },
+ "Result": {
+  "de": "Ergebnis",
+  "es": "Resultado",
+  "fr": "Résultat",
+  "pt": "Resultado"
+ },
+ "Right": {
+  "de": "Rechts",
+  "es": "Derecha",
+  "fr": "Droite",
+  "pt": "Direita"
+ },
+ "Rotate 90°": {
+  "de": "Um 90° drehen",
+  "es": "Girar 90°",
+  "fr": "Pivoter de 90°",
+  "pt": "Girar 90°"
+ },
+ "Rotation": {
+  "de": "Drehung",
+  "es": "Rotación",
+  "fr": "Rotation",
+  "pt": "Rotação"
+ },
+ "Save anyway": {
+  "de": "Trotzdem speichern",
+  "es": "Guardar de todos modos",
+  "fr": "Enregistrer quand même",
+  "pt": "Salvar mesmo assim"
+ },
+ "Save recognised text in the file": {
+  "de": "Erkannten Text in der Datei speichern",
+  "es": "Guardar el texto reconocido en el archivo",
+  "fr": "Enregistrer le texte reconnu dans le fichier",
+  "pt": "Salvar o texto reconhecido no arquivo"
+ },
+ "Save to device": {
+  "de": "Auf dem Gerät speichern",
+  "es": "Guardar en el dispositivo",
+  "fr": "Enregistrer sur l’appareil",
+  "pt": "Salvar no dispositivo"
+ },
+ "Save your identity": {
+  "de": "Identität speichern",
+  "es": "Guarda tu identidad",
+  "fr": "Enregistrez votre identité",
+  "pt": "Salve sua identidade"
+ },
+ "Saved {name}": {
+  "de": "{name} gespeichert",
+  "es": "{name} guardado",
+  "fr": "{name} enregistré",
+  "pt": "{name} salvo"
+ },
+ "Saving to your account…": {
+  "de": "Wird im Konto gespeichert…",
+  "es": "Guardando en tu cuenta…",
+  "fr": "Enregistrement dans votre compte…",
+  "pt": "Salvando na sua conta…"
+ },
+ "Scan": {
+  "de": "Scan",
+  "es": "Escaneo",
+  "fr": "Numérisation",
+  "pt": "Digitalização"
+ },
+ "Scripts": {
+  "de": "Schriftsysteme",
+  "es": "Escrituras",
+  "fr": "Écritures",
+  "pt": "Escritas"
+ },
+ "Selected text": {
+  "de": "Ausgewählter Text",
+  "es": "Texto seleccionado",
+  "fr": "Texte sélectionné",
+  "pt": "Texto selecionado"
+ },
+ "Send back": {
+  "de": "Nach hinten",
+  "es": "Enviar atrás",
+  "fr": "Reculer",
+  "pt": "Enviar para trás"
+ },
+ "Send crash reports": {
+  "de": "Absturzberichte senden",
+  "es": "Enviar informes de errores",
+  "fr": "Envoyer les rapports de plantage",
+  "pt": "Enviar relatórios de falhas"
+ },
+ "Set background colour": {
+  "de": "Hintergrundfarbe",
+  "es": "Color de fondo",
+  "fr": "Couleur d’arrière-plan",
+  "pt": "Cor de fundo"
+ },
+ "Set background image": {
+  "de": "Hintergrundbild",
+  "es": "Imagen de fondo",
+  "fr": "Image d’arrière-plan",
+  "pt": "Imagem de fundo"
+ },
+ "Set page…": {
+  "de": "Seite festlegen…",
+  "es": "Elegir página…",
+  "fr": "Choisir la page…",
+  "pt": "Definir página…"
+ },
+ "Set password": {
+  "de": "Passwort festlegen",
+  "es": "Poner contraseña",
+  "fr": "Définir un mot de passe",
+  "pt": "Definir senha"
+ },
+ "Settings": {
+  "de": "Einstellungen",
+  "es": "Ajustes",
+  "fr": "Réglages",
+  "pt": "Configurações"
+ },
+ "Share": {
+  "de": "Teilen",
+  "es": "Compartir",
+  "fr": "Partager",
+  "pt": "Compartilhar"
+ },
+ "Sign in again": {
+  "de": "Erneut anmelden",
+  "es": "Vuelve a iniciar sesión",
+  "fr": "Reconnectez-vous",
+  "pt": "Entre novamente"
+ },
+ "Sign-in failed": {
+  "de": "Anmeldung fehlgeschlagen",
+  "es": "No se pudo iniciar sesión",
+  "fr": "Échec de la connexion",
+  "pt": "Falha ao entrar"
+ },
+ "Signatures on this document": {
+  "de": "Signaturen dieses Dokuments",
+  "es": "Firmas de este documento",
+  "fr": "Signatures de ce document",
+  "pt": "Assinaturas deste documento"
+ },
+ "Signed {time}": {
+  "de": "Signiert {time}",
+  "es": "Firmado {time}",
+  "fr": "Signé {time}",
+  "pt": "Assinado {time}"
+ },
+ "Split into single pages": {
+  "de": "In einzelne Seiten teilen",
+  "es": "Dividir en páginas sueltas",
+  "fr": "Diviser en pages séparées",
+  "pt": "Dividir em páginas individuais"
+ },
+ "Star": {
+  "de": "Markieren",
+  "es": "Destacar",
+  "fr": "Ajouter aux favoris",
+  "pt": "Marcar com estrela"
+ },
+ "Subscription": {
+  "de": "Abo",
+  "es": "Suscripción",
+  "fr": "Abonnement",
+  "pt": "Assinatura"
+ },
+ "Tags": {
+  "de": "Tags",
+  "es": "Etiquetas",
+  "fr": "Balises",
+  "pt": "Tags"
+ },
+ "Terms": {
+  "de": "Bedingungen",
+  "es": "Términos",
+  "fr": "Conditions",
+  "pt": "Termos"
+ },
+ "Terms of use": {
+  "de": "Nutzungsbedingungen",
+  "es": "Términos de uso",
+  "fr": "Conditions d’utilisation",
+  "pt": "Termos de uso"
+ },
+ "Text size": {
+  "de": "Textgröße",
+  "es": "Tamaño del texto",
+  "fr": "Taille du texte",
+  "pt": "Tamanho do texto"
+ },
+ "That copy couldn’t be restored.": {
+  "de": "Diese Kopie konnte nicht wiederhergestellt werden.",
+  "es": "No se pudo restaurar esa copia.",
+  "fr": "Impossible de restaurer cette copie.",
+  "pt": "Não foi possível restaurar essa cópia."
+ },
+ "That file couldn’t be opened.": {
+  "de": "Diese Datei konnte nicht geöffnet werden.",
+  "es": "No se pudo abrir ese archivo.",
+  "fr": "Impossible d’ouvrir ce fichier.",
+  "pt": "Não foi possível abrir esse arquivo."
+ },
+ "The selected text": {
+  "de": "Der markierte Text",
+  "es": "El texto seleccionado",
+  "fr": "Le texte sélectionné",
+  "pt": "O texto selecionado"
+ },
+ "The whole paragraph": {
+  "de": "Der ganze Absatz",
+  "es": "Todo el párrafo",
+  "fr": "Tout le paragraphe",
+  "pt": "O parágrafo inteiro"
+ },
+ "This form carries XFA": {
+  "de": "Dieses Formular enthält XFA",
+  "es": "Este formulario contiene XFA",
+  "fr": "Ce formulaire contient du XFA",
+  "pt": "Este formulário contém XFA"
+ },
+ "Try again": {
+  "de": "Erneut versuchen",
+  "es": "Reintentar",
+  "fr": "Réessayer",
+  "pt": "Tentar novamente"
+ },
+ "Unchanged since signing": {
+  "de": "Seit dem Signieren unverändert",
+  "es": "Sin cambios desde la firma",
+  "fr": "Inchangé depuis la signature",
+  "pt": "Inalterado desde a assinatura"
+ },
+ "Undo form edit": {
+  "de": "Formularänderung rückgängig",
+  "es": "Deshacer cambio del formulario",
+  "fr": "Annuler la modification du formulaire",
+  "pt": "Desfazer edição do formulário"
+ },
+ "Undo structure edit": {
+  "de": "Strukturänderung rückgängig",
+  "es": "Deshacer cambio de estructura",
+  "fr": "Annuler la modification de structure",
+  "pt": "Desfazer edição da estrutura"
+ },
+ "Ungroup": {
+  "de": "Gruppierung aufheben",
+  "es": "Desagrupar",
+  "fr": "Dissocier",
+  "pt": "Desagrupar"
+ },
+ "Unlock": {
+  "de": "Entsperren",
+  "es": "Desbloquear",
+  "fr": "Déverrouiller",
+  "pt": "Desbloquear"
+ },
+ "Unsaved": {
+  "de": "Nicht gespeichert",
+  "es": "Sin guardar",
+  "fr": "Non enregistré",
+  "pt": "Não salvo"
+ },
+ "Unsaved work": {
+  "de": "Ungespeicherte Arbeit",
+  "es": "Trabajo sin guardar",
+  "fr": "Travail non enregistré",
+  "pt": "Trabalho não salvo"
+ },
+ "Unstar": {
+  "de": "Markierung entfernen",
+  "es": "Quitar destacado",
+  "fr": "Retirer des favoris",
+  "pt": "Remover estrela"
+ },
+ "Untitled": {
+  "de": "Unbenannt",
+  "es": "Sin título",
+  "fr": "Sans titre",
+  "pt": "Sem título"
+ },
+ "Upgrade": {
+  "de": "Upgrade",
+  "es": "Mejorar",
+  "fr": "S’abonner",
+  "pt": "Assinar"
+ },
+ "Use a different identity": {
+  "de": "Andere Identität verwenden",
+  "es": "Usar otra identidad",
+  "fr": "Utiliser une autre identité",
+  "pt": "Usar outra identidade"
+ },
+ "User password": {
+  "de": "Benutzerpasswort",
+  "es": "Contraseña de usuario",
+  "fr": "Mot de passe utilisateur",
+  "pt": "Senha de usuário"
+ },
+ "Watermark text": {
+  "de": "Wasserzeichentext",
+  "es": "Texto de la marca de agua",
+  "fr": "Texte du filigrane",
+  "pt": "Texto da marca d’água"
+ },
+ "Web address": {
+  "de": "Webadresse",
+  "es": "Dirección web",
+  "fr": "Adresse web",
+  "pt": "Endereço web"
+ },
+ "What the text could not carry": {
+  "de": "Was der Text nicht enthalten konnte",
+  "es": "Lo que el texto no pudo conservar",
+  "fr": "Ce que le texte n’a pas pu garder",
+  "pt": "O que o texto não conseguiu manter"
+ },
+ "Which pages?": {
+  "de": "Welche Seiten?",
+  "es": "¿Qué páginas?",
+  "fr": "Quelles pages ?",
+  "pt": "Quais páginas?"
+ },
+ "Whole word": {
+  "de": "Ganzes Wort",
+  "es": "Palabra completa",
+  "fr": "Mot entier",
+  "pt": "Palavra inteira"
+ },
+ "Wrong password.": {
+  "de": "Falsches Passwort.",
+  "es": "Contraseña incorrecta.",
+  "fr": "Mot de passe incorrect.",
+  "pt": "Senha incorreta."
+ },
+ "as it should appear on the signature": {
+  "de": "wie er auf der Signatur stehen soll",
+  "es": "como debe aparecer en la firma",
+  "fr": "tel qu’il doit figurer sur la signature",
+  "pt": "como deve aparecer na assinatura"
+ },
+ "blank for none": {
+  "de": "leer für keinen",
+  "es": "vacío para ninguno",
+  "fr": "vide pour aucun",
+  "pt": "vazio para nenhum"
+ },
+ "blank to remove": {
+  "de": "leer zum Entfernen",
+  "es": "vacío para quitar",
+  "fr": "vide pour retirer",
+  "pt": "vazio para remover"
+ },
+ "https://": {
+  "de": "https://",
+  "es": "https://",
+  "fr": "https://",
+  "pt": "https://"
+ },
+ "https://…": {
+  "de": "https://…",
+  "es": "https://…",
+  "fr": "https://…",
+  "pt": "https://…"
+ },
+ "left,top,width,height in points": {
+  "de": "links,oben,Breite,Höhe in Punkt",
+  "es": "izquierda,arriba,ancho,alto en puntos",
+  "fr": "gauche,haut,largeur,hauteur en points",
+  "pt": "esquerda,topo,largura,altura em pontos"
+ },
+ "needed to change permissions": {
+  "de": "nötig, um Berechtigungen zu ändern",
+  "es": "necesaria para cambiar permisos",
+  "fr": "requis pour modifier les autorisations",
+  "pt": "necessária para alterar permissões"
+ },
+ "needed to open the file": {
+  "de": "nötig, um die Datei zu öffnen",
+  "es": "necesaria para abrir el archivo",
+  "fr": "requis pour ouvrir le fichier",
+  "pt": "necessária para abrir o arquivo"
+ },
+ "none": {
+  "de": "keiner",
+  "es": "ninguno",
+  "fr": "aucun",
+  "pt": "nenhum"
+ },
+ "protects the file this makes": {
+  "de": "schützt die erstellte Datei",
+  "es": "protege el archivo que se crea",
+  "fr": "protège le fichier créé",
+  "pt": "protege o arquivo criado"
+ },
+ "the password it was exported with": {
+  "de": "das Passwort beim Export",
+  "es": "la contraseña con que se exportó",
+  "fr": "le mot de passe d’exportation",
+  "pt": "a senha usada na exportação"
+ },
+ "{label} changed": {
+  "de": "{label} geändert",
+  "es": "{label} cambiado",
+  "fr": "{label} modifié",
+  "pt": "{label} alterado"
+ },
+ "{name} is too large to open here.": {
+  "de": "{name} ist zu groß, um es hier zu öffnen.",
+  "es": "{name} es demasiado grande para abrirlo aquí.",
+  "fr": "{name} est trop volumineux pour être ouvert ici.",
+  "pt": "{name} é grande demais para abrir aqui."
+ },
+ "{n} area marked": {
+  "de": "{n} Bereich markiert",
+  "es": "{n} zona marcada",
+  "fr": "{n} zone marquée",
+  "pt": "{n} área marcada"
+ },
+ "{n} areas marked": {
+  "de": "{n} Bereiche markiert",
+  "es": "{n} zonas marcadas",
+  "fr": "{n} zones marquées",
+  "pt": "{n} áreas marcadas"
+ },
+ "{n} file ready": {
+  "de": "{n} Datei bereit",
+  "es": "{n} archivo listo",
+  "fr": "{n} fichier prêt",
+  "pt": "{n} arquivo pronto"
+ },
+ "{n} files ready": {
+  "de": "{n} Dateien bereit",
+  "es": "{n} archivos listos",
+  "fr": "{n} fichiers prêts",
+  "pt": "{n} arquivos prontos"
+ },
+ "{n} object selected": {
+  "de": "{n} Objekt ausgewählt",
+  "es": "{n} objeto seleccionado",
+  "fr": "{n} objet sélectionné",
+  "pt": "{n} objeto selecionado"
+ },
+ "{n} objects selected": {
+  "de": "{n} Objekte ausgewählt",
+  "es": "{n} objetos seleccionados",
+  "fr": "{n} objets sélectionnés",
+  "pt": "{n} objetos selecionados"
+ },
+ "{n} scanned page": {
+  "de": "{n} gescannte Seite",
+  "es": "{n} página escaneada",
+  "fr": "{n} page scannée",
+  "pt": "{n} página digitalizada"
+ },
+ "{n} scanned pages": {
+  "de": "{n} gescannte Seiten",
+  "es": "{n} páginas escaneadas",
+  "fr": "{n} pages scannées",
+  "pt": "{n} páginas digitalizadas"
+ },
+ "{n} signature field": {
+  "de": "{n} Signaturfeld",
+  "es": "{n} campo de firma",
+  "fr": "{n} champ de signature",
+  "pt": "{n} campo de assinatura"
+ },
+ "{n} signature fields": {
+  "de": "{n} Signaturfelder",
+  "es": "{n} campos de firma",
+  "fr": "{n} champs de signature",
+  "pt": "{n} campos de assinatura"
+ },
+ "{n} word read": {
+  "de": "{n} Wort gelesen",
+  "es": "{n} palabra leída",
+  "fr": "{n} mot lu",
+  "pt": "{n} palavra lida"
+ },
+ "{n} words read": {
+  "de": "{n} Wörter gelesen",
+  "es": "{n} palabras leídas",
+  "fr": "{n} mots lus",
+  "pt": "{n} palavras lidas"
+ }
+}

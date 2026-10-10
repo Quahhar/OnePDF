@@ -517,22 +517,12 @@ fn a_navigation_edit_and_transparent_mark_share_one_catalog_update() {
 }
 
 #[test]
-fn removing_a_named_destination_unblocks_deleting_its_page() {
+fn deleting_a_page_takes_its_named_destination_with_it() {
     let source = fixture("titan-dests.pdf");
     let mut document = Document::open(&source, FormatId::Pdf).expect("open");
-    let error = document
-        .delete_pdf_canvas_page(1)
-        .expect_err("the live destination must block page deletion");
-    assert!(
-        error.to_string().contains("destination"),
-        "unexpected: {error}"
-    );
-    document
-        .delete_pdf_named_destination("Chapter2")
-        .expect("remove destination");
     document
         .delete_pdf_canvas_page(1)
-        .expect("delete the now-unreferenced page");
+        .expect("a destination into the page goes with it, rather than blocking it");
     assert_eq!(page_ids(document.pdf_canvas_pages().expect("pages")), [0]);
 
     let saved = document.encode().expect("save");

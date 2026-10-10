@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../rust/api/document.dart' as doc;
 import '../../session.dart';
 import '../common.dart';
+import '../../app/i18n.dart';
 
 /// Passwords, permissions, signature reporting and redaction.
 class SecurityPanel extends StatefulWidget {
@@ -72,7 +73,7 @@ class _SecurityPanelState extends State<SecurityPanel> {
   Widget build(BuildContext context) {
     if (_loading) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Protect')),
+        appBar: AppBar(title: Text(t('Password'))),
         body: const Center(child: CircularProgressIndicator()),
       );
     }
@@ -80,49 +81,29 @@ class _SecurityPanelState extends State<SecurityPanel> {
     final signatures = _signatures;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Protect')),
+      appBar: AppBar(title: Text(t('Protect'))),
       body: ListView(
         children: [
-          const SectionHeader('Encryption'),
+          SectionHeader(t('Encryption')),
           ListTile(
             leading: Icon(
               security?.encrypted == true ? Icons.lock : Icons.lock_open,
             ),
             title: Text(
-              security?.encrypted == true ? 'Protected' : 'Not protected',
-            ),
-            subtitle: Text(
-              security?.authentication == null
-                  ? 'No password was needed to open this file.'
-                  : 'Opened with the ${security!.authentication!.name} password.',
+              security?.encrypted == true ? t('Protected') : t('Not protected'),
             ),
           ),
 
-          const SectionHeader('Signatures'),
+          SectionHeader(t('Signatures')),
           ListTile(
             leading: const Icon(Icons.verified_outlined),
-            title: Text('${signatures?.count ?? 0} signature fields'),
-            subtitle: Text(
-              [
-                if (signatures?.certified == true) 'certified',
-                if (signatures?.unsignedFields == true) 'has unsigned fields',
-                if (signatures?.saveWillReportAChange == true)
-                  'saving will show as a change',
-              ].join(' · ').isEmpty
-                  ? 'Detected, never verified. This engine makes no '
-                        'validity claim.'
-                  : '${[
-                      if (signatures?.certified == true) 'certified',
-                      if (signatures?.unsignedFields == true)
-                        'has unsigned fields',
-                      if (signatures?.saveWillReportAChange == true)
-                        'saving will show as a change',
-                    ].join(" · ")}\nDetected, never verified.',
-              maxLines: 3,
-            ),
+            title: Text(tn('{n} signature field', '{n} signature fields', signatures?.count ?? 0)),
+            subtitle: signatures?.certified == true
+                ? Text(t('Certified'))
+                : null,
           ),
 
-          const SectionHeader('Permissions'),
+          SectionHeader(t('Permissions')),
           ..._permissionSwitches(),
 
           Padding(
@@ -133,7 +114,7 @@ class _SecurityPanelState extends State<SecurityPanel> {
                   child: FilledButton.icon(
                     onPressed: _setPassword,
                     icon: const Icon(Icons.password),
-                    label: const Text('Set password'),
+                    label: Text(t('Set password')),
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -141,29 +122,24 @@ class _SecurityPanelState extends State<SecurityPanel> {
                   child: OutlinedButton.icon(
                     onPressed: security?.encrypted == true ? _removePassword : null,
                     icon: const Icon(Icons.lock_open),
-                    label: const Text('Remove'),
+                    label: Text(t('Remove')),
                   ),
                 ),
               ],
             ),
           ),
 
-          const SectionHeader('Redaction'),
+          SectionHeader(t('Redaction')),
           ListTile(
             leading: const Icon(Icons.block_flipped),
-            title: Text('${widget.redactionRegions.length} regions marked'),
-            subtitle: const Text(
-              'Content under each region is deleted, then covered. A region '
-              'must cover an object completely or the engine refuses rather '
-              'than discarding anything outside it.',
-            ),
+            title: Text(tn('{n} area marked', '{n} areas marked', widget.redactionRegions.length)),
           ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: FilledButton.icon(
               onPressed: widget.redactionRegions.isEmpty ? null : _redact,
               icon: const Icon(Icons.delete_forever_outlined),
-              label: const Text('Apply redaction'),
+              label: Text(t('Apply redaction')),
               style: FilledButton.styleFrom(
                 backgroundColor: Theme.of(context).colorScheme.error,
               ),
@@ -205,7 +181,7 @@ class _SecurityPanelState extends State<SecurityPanel> {
       for (final entry in entries.entries)
         SwitchListTile(
           dense: true,
-          title: Text(entry.key),
+          title: Text(t(entry.key)),
           value: entry.value.$1,
           onChanged: (value) =>
               setState(() => _permissions = entry.value.$2(value)),
@@ -236,14 +212,14 @@ class _SecurityPanelState extends State<SecurityPanel> {
   Future<void> _setPassword() async {
     final user = await promptText(
       context,
-      title: 'User password',
-      hint: 'needed to open the file',
+      title: t('User password'),
+      hint: t('needed to open the file'),
     );
     if (user == null || !mounted) return;
     final owner = await promptText(
       context,
-      title: 'Owner password',
-      hint: 'needed to change permissions',
+      title: t('Owner password'),
+      hint: t('needed to change permissions'),
     );
     if (!mounted) return;
     await _rewrite(user.isEmpty ? null : user, owner?.isEmpty ?? true ? null : owner);
@@ -252,9 +228,8 @@ class _SecurityPanelState extends State<SecurityPanel> {
   Future<void> _removePassword() async {
     if (!await confirm(
       context,
-      title: 'Remove protection?',
-      message: 'Anyone will be able to open this file.',
-      confirmLabel: 'Remove',
+      title: t('Remove protection?'),
+      confirmLabel: t('Remove'),
       destructive: true,
     )) {
       return;
@@ -280,7 +255,7 @@ class _SecurityPanelState extends State<SecurityPanel> {
     if (result != null) {
       await widget.onReplaceBytes(
         result,
-        user == null ? 'Protection removed' : 'Password set',
+        user == null ? t('Protection removed') : t('Password set'),
       );
     }
   }
@@ -288,13 +263,8 @@ class _SecurityPanelState extends State<SecurityPanel> {
   Future<void> _redact() async {
     if (!await confirm(
       context,
-      title: 'Apply redaction?',
-      message:
-          'The content under ${widget.redactionRegions.length} regions is '
-          'deleted from the page. It cannot be selected, copied or searched '
-          'afterwards. Optimise the file next to remove the earlier revision '
-          'the append-only save leaves behind.',
-      confirmLabel: 'Redact',
+      title: t('Apply redaction?'),
+      confirmLabel: t('Redact'),
       destructive: true,
     )) {
       return;
@@ -320,16 +290,15 @@ class _SecurityPanelState extends State<SecurityPanel> {
         if (!'$error'.contains('signature') || !mounted) rethrow;
         final agreed = await confirm(
           context,
-          title: 'This file is signed',
-          message: 'Redacting breaks the signature.',
-          confirmLabel: 'Redact anyway',
+          title: t('This file is signed'),
+          confirmLabel: t('Redact anyway'),
           destructive: true,
         );
         return agreed ? redact(true) : null;
       }
     });
     if (result != null) {
-      await widget.onReplaceBytes(result.bytes, 'Redaction applied');
+      await widget.onReplaceBytes(result.bytes, t('Redaction applied'));
     }
   }
 }

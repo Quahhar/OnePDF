@@ -6,21 +6,23 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:one_pdf_editor/src/app/catalog.dart';
 import 'package:one_pdf_editor/src/pro.dart';
 import 'package:one_pdf_editor/src/rust/api/pdf_canvas.dart';
 import 'package:one_pdf_editor/src/ui/common.dart';
-import 'package:one_pdf_editor/src/ui/home_screen.dart';
 import 'package:one_pdf_editor/src/ui/paywall.dart';
 import 'package:one_pdf_editor/src/ui/tools.dart';
 
 void main() {
-  testWidgets('the home screen offers every way in', (tester) async {
-    await tester.pumpWidget(const MaterialApp(home: HomeScreen()));
-
-    expect(find.text('Open a PDF'), findsOneWidget);
-    expect(find.text('Start a blank document'), findsOneWidget);
-    expect(find.text('Build one from images'), findsOneWidget);
-    expect(find.text('Build one from text or Markdown'), findsOneWidget);
+  test('the tools sheet reaches every tool and every panel once', () {
+    // The sheet, its search and the Tools tab are all built from `catalog`,
+    // so a tool or panel missing from it is one nobody can reach.
+    final tools = [for (final e in catalog) if (e.target.tool != null) e.target.tool];
+    final panels = [for (final e in catalog) if (e.target.panel != null) e.target.panel];
+    expect(tools.toSet(), Tool.values.toSet());
+    expect(tools, hasLength(Tool.values.length));
+    expect(panels.toSet(), PanelName.values.toSet());
+    expect(panels, hasLength(PanelName.values.length));
   });
 
   group('the tools', () {
@@ -199,29 +201,16 @@ void main() {
       expect(Pro.locked(ProFeature.redact), isFalse);
     });
 
-    testWidgets('are every one of them named on the paywall', (tester) async {
+    testWidgets('are never sold: the paywall only removes ads', (tester) async {
+      // The live Pricing page says the app's subscription removes ads and
+      // nothing else, so no tool may be advertised as part of it.
       await tester.pumpWidget(const MaterialApp(home: Paywall()));
       await tester.pumpAndSettle();
 
-      // The bug this guards is the one that shipped: a paywall advertising
-      // features nothing actually gated. Both sides read ProFeature now, and
-      // this fails if a feature is ever added to the gate but not the sale.
+      expect(find.text('Remove ads'), findsOneWidget);
       for (final feature in ProFeature.values) {
-        expect(
-          find.text(feature.title),
-          findsOneWidget,
-          reason: '${feature.title} is gated but never advertised',
-        );
+        expect(find.text(feature.title), findsNothing, reason: feature.title);
       }
-    });
-
-    testWidgets('open the paywall on the one that was blocked', (tester) async {
-      await tester.pumpWidget(
-        const MaterialApp(home: Paywall(highlight: ProFeature.ocr)),
-      );
-      await tester.pumpAndSettle();
-
-      expect(find.text('Scan & OCR is part of OnePDF Pro'), findsOneWidget);
     });
   });
 

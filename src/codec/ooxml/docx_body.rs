@@ -166,6 +166,10 @@ struct PictureInProgress {
 }
 
 /// Read `word/document.xml`.
+/// What a run's `link` starts with while it still names a relationship
+/// rather than an address: `rel:rId7`.
+pub const HYPERLINK_RELATIONSHIP: &str = "rel:";
+
 pub fn parse_body(document_xml: &[u8]) -> Result<WordBody> {
     let mut reader = Reader::from_reader(document_xml);
     reader.config_mut().trim_text(false);
@@ -192,6 +196,9 @@ pub fn parse_body(document_xml: &[u8]) -> Result<WordBody> {
     // fallback half of an alternate-content pair, a field's instructions.
     let mut skipping = 0usize;
     let mut picture: Option<PictureInProgress> = None;
+    // The relationship a `w:hyperlink` around these runs points through, as
+    // `rel:<id>`; the converter turns it into the address (word.rs).
+    let mut hyperlink: Option<String> = None;
 
     loop {
         let event = reader.read_event_into(&mut buffer);
@@ -369,9 +376,15 @@ pub fn parse_body(document_xml: &[u8]) -> Result<WordBody> {
                         }
                     }
                     _ if in_paragraph_properties => {}
+                    b"hyperlink" if !empty => {
+                        hyperlink = attribute_string(element, b"id").map(|id| format!("{HYPERLINK_RELATIONSHIP}{id}"));
+                    }
                     b"r" if !empty => {
                         in_run = true;
-                        run_format = RunFormat::default();
+                        run_format = RunFormat {
+                            link: hyperlink.clone(),
+                            ..RunFormat::default()
+                        };
                         run_text.clear();
                     }
                     _ if in_run_properties => apply_run_property(&mut run_format, &name, element),
@@ -434,6 +447,7 @@ pub fn parse_body(document_xml: &[u8]) -> Result<WordBody> {
                         flush_run(&mut paragraph, &mut run_text, &run_format);
                         in_run = false;
                     }
+                    b"hyperlink" => hyperlink = None,
                     b"sectPr" => {
                         in_section = false;
                         if paragraph.is_some() {

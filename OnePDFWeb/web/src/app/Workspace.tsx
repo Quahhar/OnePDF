@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 
 import type { Engine } from "../engine/client";
 import { EngineError } from "../engine/errors";
 import type { TitanPdfCanvasBounds, TitanPdfRedactionRegion } from "../engine/generated/api";
-import { catalog, pageFor, type Preset, type SidePage, type Target } from "./catalog";
+import { t, tn } from "../i18n";
+import { catalog, pageFor, type PanelName, type Preset, type SidePage, type Target } from "./catalog";
 import { CommandPalette, type PaletteItem } from "./CommandPalette";
 import { Dialog } from "./Dialog";
 import { Icon } from "./icons";
@@ -43,6 +44,8 @@ export interface OpenDocument {
    * reopen.
    */
   recognitionBlocked: string | null;
+  /** Recognise text has been pressed for this file (see `scanLocked`). */
+  recognitionTried: boolean;
   /** What it was opened with, for the calls that re-read the file. */
   password: string | null;
   /** Its entry in the file library, when it has one. */
@@ -77,6 +80,37 @@ interface Props {
 const SUGGESTED = ["tool:select", "tool:highlight", "tool:ink", "panel:compress", "panel:merge", "panel:sign", "panel:find"];
 
 /**
+ * The tools sheet on a phone: a height under `SHEET_CLOSE_AT` when the handle
+ * is let go puts the sheet away, and it may not cover the page below
+ * `SHEET_PAGE_MIN` of it. A handle that moves less than `SHEET_SLOP` was tapped.
+ */
+const SHEET_CLOSE_AT = 96;
+const SHEET_PAGE_MIN = 80;
+const SHEET_SLOP = 6;
+
+/**
+ * Pages a scan can open straight onto from a tool's page before its text is
+ * read: they work on the file as it is. Every other tool waits for Recognise
+ * text, and opens once it has run.
+ */
+const WITHOUT_TEXT: ReadonlySet<PanelName> = new Set(["ocr", "compress", "merge", "split", "pages", "protect", "properties", "sign", "comments", "outline"]);
+
+/**
+ * A scan whose words are not read yet: at least half its pages are pictures
+ * of text, and Recognise text, which the engine can run, has not been
+ * pressed. Its tools wait for that, since none of them can reach the words.
+ */
+export const scanLocked = (doc: OpenDocument): boolean =>
+  doc.scannedPages > 0 && doc.scannedPages * 2 >= doc.pageCount && doc.recognitionBlocked === null && !doc.recognitionTried;
+
+/** The zooms the control steps through: 1 is the page fitted to the window's width. */
+const ZOOMS = [1, 1.5, 2, 3];
+
+/** The next zoom in `direction` from `at`. */
+const stepZoom = (at: number, direction: 1 | -1): number =>
+  (direction > 0 ? ZOOMS.find((zoom) => zoom > at) : ZOOMS.findLast((zoom) => zoom < at)) ?? at;
+
+/**
  * The file's name across the top. A click makes it a field to rename the file
  * in, with the name before ".pdf" selected; Enter or clicking away keeps what
  * was typed, Escape the name it had.
@@ -96,7 +130,7 @@ function DocName({ name, onRename }: { name: string; onRename: (name: string) =>
 
   if (!editing) {
     return (
-      <button type="button" className="doc-name" title="Rename" onClick={() => setEditing(true)}>
+      <button type="button" className="doc-name" title={t("Rename")} onClick={() => setEditing(true)}>
         {name}
       </button>
     );
@@ -113,7 +147,7 @@ function DocName({ name, onRename }: { name: string; onRename: (name: string) =>
     <input
       ref={field}
       className="doc-name doc-name-field"
-      aria-label="File name"
+      aria-label={t("File name")}
       defaultValue={name}
       spellCheck={false}
       autoComplete="off"
@@ -199,6 +233,12 @@ export function Workspace({
   const theme = useTheme();
   // On a narrow window the panel is a sheet that can be put away.
   const [panelShown, setPanelShown] = useState(true);
+  // Dragged by its handle, the sheet keeps the height it was left at.
+  const [sheetHeight, setSheetHeight] = useState<number | null>(null);
+  const sheetDrag = useRef<{ y: number; height: number; at: number; moved: boolean } | null>(null);
+  const sheetDragged = useRef(false);
+  // How many times the fitted width the page is drawn (the control shows on a phone only).
+  const [zoom, setZoom] = useState(1);
   const side = useRef<HTMLElement>(null);
   // A page of the panel opens at its top, not wherever the last one was scrolled to.
   const pageKey = page.kind === "family" ? `family:${page.group}` : page.kind === "panel" ? `panel:${page.name}` : page.kind;
@@ -225,11 +265,21 @@ export function Workspace({
     setFound(null);
   }, []);
 
+  // A tool chosen on its page before the file opened. On a scan still to be
+  // read, one that needs the words waits until recognition has run.
+  const locked = scanLocked(doc);
+  const [heldTarget, setHeldTarget] = useState<Target | null>(null);
   useEffect(() => {
     if (!initialTarget) return;
-    openTarget(initialTarget);
+    if (locked && !(initialTarget.kind === "panel" && WITHOUT_TEXT.has(initialTarget.name))) setHeldTarget(initialTarget);
+    else openTarget(initialTarget);
     onInitialTargetUsed();
-  }, [initialTarget, onInitialTargetUsed, openTarget]);
+  }, [initialTarget, locked, onInitialTargetUsed, openTarget]);
+  useEffect(() => {
+    if (!heldTarget || locked || busy !== null) return;
+    openTarget(heldTarget);
+    setHeldTarget(null);
+  }, [busy, heldTarget, locked, openTarget]);
 
   // A new document id is a rewritten file (compress, merge, sign…): marks and
   // results about the old one's pages no longer point anywhere.
@@ -287,14 +337,14 @@ export function Workspace({
       setRedactions([]);
       await onReplaceBytes(
         output,
-        `Removed ${regionsApplied} region${regionsApplied === 1 ? "" : "s"}` + (rewrite ? "" : ". Still in the file's history"),
+        tn("Removed {n} region", "Removed {n} regions", regionsApplied) + (rewrite ? "" : t(". Still in the file's history")),
       );
     } catch (error) {
       if (!signed && error instanceof EngineError && error.message.includes("signature")) {
         setSignedRedaction({ rewrite });
         return;
       }
-      onError(error instanceof EngineError ? error.message : `Not redacted: ${error instanceof Error ? error.message : String(error)}`);
+      onError(error instanceof EngineError ? error.message : t("Not redacted: {reason}", { reason: error instanceof Error ? error.message : String(error) }));
     } finally {
       setApplying(false);
     }
@@ -353,42 +403,51 @@ export function Workspace({
   }, [busy, doc.pageCount, onHistory, onPage, onSave, page.kind, pageIndex, palette, toTools, waiting]);
 
   const paletteItems = useMemo((): PaletteItem[] => {
-    const tools = catalog.map((entry) => ({
+    // A scan to be read first offers that in place of its tools.
+    const recognise: PaletteItem = {
+      id: "recognise",
+      title: t("Recognise text"),
+      detail: t("Read the words on the scanned pages"),
+      group: "Actions",
+      keywords: ["ocr", "scan", "scanned", "read text"],
+      run: () => void onRecognize(),
+    };
+    const tools = (locked ? [] : catalog).map((entry) => ({
       id: entry.id,
-      title: entry.label,
-      detail: entry.description,
-      group: "Tools",
-      keywords: entry.keywords,
+      title: t(entry.label),
+      detail: t(entry.description),
+      group: "Tools" as const,
+      keywords: [...entry.keywords, entry.label],
       run: () => openTarget(entry.target),
     }));
     const actions: PaletteItem[] = [
-      { id: "save", title: "Save", detail: `${modifierKey}+S`, group: "Actions", keywords: ["write", "keep"], run: onSave },
-      { id: "download", title: "Download a copy", detail: "As it is now, edits included", group: "Actions", keywords: ["export", "copy"], run: () => void downloadCopy() },
-      { id: "undo", title: "Undo", detail: `${modifierKey}+Z`, group: "Actions", keywords: [], run: () => onHistory("undo") },
-      { id: "redo", title: "Redo", detail: `${modifierKey}+Shift+Z`, group: "Actions", keywords: [], run: () => onHistory("redo") },
+      { id: "save", title: t("Save"), detail: `${modifierKey}+S`, group: "Actions", keywords: ["write", "keep"], run: onSave },
+      { id: "download", title: t("Download a copy"), detail: t("As it is now, edits included"), group: "Actions", keywords: ["export", "copy"], run: () => void downloadCopy() },
+      { id: "undo", title: t("Undo"), detail: `${modifierKey}+Z`, group: "Actions", keywords: [], run: () => onHistory("undo") },
+      { id: "redo", title: t("Redo"), detail: `${modifierKey}+Shift+Z`, group: "Actions", keywords: [], run: () => onHistory("redo") },
       {
         id: "theme",
-        title: theme === "dark" ? "Light mode" : "Dark mode",
+        title: theme === "dark" ? t("Light mode") : t("Dark mode"),
         detail: "",
         group: "Actions",
-        keywords: ["night", "theme", "invert", "dark reader"],
+        keywords: ["night", "theme", "dark reader"],
         run: () => setTheme(theme === "dark" ? "light" : "dark"),
       },
-      { id: "open", title: "Open another file…", detail: "From this computer", group: "Actions", keywords: ["file", "browse"], run: onOpenFile },
-      { id: "close", title: "Close this file", detail: "Back to the file list", group: "Actions", keywords: ["home", "exit"], run: onClose },
+      { id: "open", title: t("Open another file…"), detail: t("From this computer"), group: "Actions", keywords: ["file", "browse"], run: onOpenFile },
+      { id: "close", title: t("Close this file"), detail: t("Back to the file list"), group: "Actions", keywords: ["home", "exit"], run: onClose },
     ];
     const files = library
       .filter((entry) => entry.id !== doc.libraryId)
       .map((entry) => ({
         id: `file:${entry.id}`,
         title: entry.name,
-        detail: `${entry.pages} page${entry.pages === 1 ? "" : "s"} · ${sizeOf(entry.size)} · ${whenOpened(entry.openedAt)}`,
-        group: "Files",
+        detail: `${tn("{n} page", "{n} pages", entry.pages)} · ${sizeOf(entry.size)} · ${whenOpened(entry.openedAt)}`,
+        group: "Files" as const,
         keywords: [],
         run: () => onOpenEntry(entry),
       }));
-    return [...tools, ...actions, ...files];
-  }, [doc.libraryId, downloadCopy, library, onClose, onHistory, onOpenEntry, onOpenFile, onSave, openTarget, theme]);
+    return [...(locked ? [recognise] : []), ...tools, ...actions, ...files];
+  }, [doc.libraryId, downloadCopy, library, locked, onClose, onHistory, onOpenEntry, onOpenFile, onRecognize, onSave, openTarget, theme]);
 
   // Before anything is typed: the tools most reached for, then the actions.
   const suggested = useMemo(
@@ -404,7 +463,16 @@ export function Workspace({
       const wanted = /^(?:p(?:age)?\s*)?(\d+)$/i.exec(query);
       const number = wanted ? Number(wanted[1]) : NaN;
       if (!(number >= 1 && number <= doc.pageCount)) return [];
-      return [{ id: `page:${number}`, title: `Go to page ${number}`, detail: `of ${doc.pageCount}`, group: "Pages", keywords: [], run: () => onPage(number - 1) }];
+      return [
+        {
+          id: `page:${number}`,
+          title: t("Go to page {n}", { n: number }),
+          detail: t("of {count}", { count: doc.pageCount }),
+          group: "Pages",
+          keywords: [],
+          run: () => onPage(number - 1),
+        },
+      ];
     },
     [doc.pageCount, onPage],
   );
@@ -431,16 +499,52 @@ export function Workspace({
     preset,
   };
 
+  const grabSheet = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    const aside = side.current;
+    if (!aside || event.button !== 0) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    // A mouse's drag ends in a click, a finger's does not: so the flag is
+    // cleared here, not by the click it may never get.
+    sheetDragged.current = false;
+    const height = aside.getBoundingClientRect().height;
+    sheetDrag.current = { y: event.clientY, height, at: height, moved: false };
+  };
+  const dragSheet = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    const held = sheetDrag.current;
+    const aside = side.current;
+    if (!held || !aside) return;
+    const travelled = held.y - event.clientY;
+    if (!held.moved && Math.abs(travelled) < SHEET_SLOP) return;
+    held.moved = true;
+    const top = aside.parentElement?.querySelector<HTMLElement>(".topbar")?.offsetHeight ?? 0;
+    const most = (aside.parentElement?.clientHeight ?? window.innerHeight) - top - SHEET_PAGE_MIN;
+    held.at = Math.max(0, Math.min(most, held.height + travelled));
+    // Low enough to put away, it shows as put away before it is let go.
+    setPanelShown(held.at >= SHEET_CLOSE_AT);
+    setSheetHeight(held.at);
+  };
+  const dropSheet = () => {
+    const held = sheetDrag.current;
+    sheetDrag.current = null;
+    if (!held?.moved) return;
+    // The click that follows a drag is not a tap.
+    sheetDragged.current = true;
+    if (held.at < SHEET_CLOSE_AT) {
+      setPanelShown(false);
+      setSheetHeight(null);
+    }
+  };
+
   return (
     <div className="workspace">
       <header className="topbar">
-        <button type="button" className="btn btn-icon btn-secondary" aria-label="Close file" title="Close file" onClick={onClose}>
+        <button type="button" className="btn btn-icon btn-secondary" aria-label={t("Close file")} title={t("Close file")} onClick={onClose}>
           <Icon name="back" />
         </button>
         <button
           type="button"
           className="btn btn-icon btn-secondary panel-toggle"
-          aria-label={panelShown ? "Hide tools" : "Show tools"}
+          aria-label={panelShown ? t("Hide tools") : t("Show tools")}
           aria-pressed={panelShown}
           onClick={() => setPanelShown((shown) => !shown)}
         >
@@ -449,53 +553,87 @@ export function Workspace({
         <div className="doc-title">
           <DocName name={doc.name} onRename={onRename} />
           {doc.dirty && (
-            <span className="dirty-dot" role="img" aria-label="Unsaved changes" title="Unsaved changes">
+            <span className="dirty-dot" role="img" aria-label={t("Unsaved changes")} title={t("Unsaved changes")}>
               •
             </span>
           )}
         </div>
-        <nav className="pager" aria-label="Pages">
-          <button type="button" className="btn btn-icon btn-ghost" aria-label="Previous page" onClick={() => onPage(Math.max(0, pageIndex - 1))} disabled={pageIndex === 0}>
+        <nav className="pager" aria-label={t("Pages")}>
+          <button type="button" className="btn btn-icon btn-ghost" aria-label={t("Previous page")} onClick={() => onPage(Math.max(0, pageIndex - 1))} disabled={pageIndex === 0}>
             <Icon name="back" size={16} />
           </button>
-          <span className="pager-label">
-            Page {pageIndex + 1} of {doc.pageCount}
-          </span>
+          <span className="pager-label">{t("Page {n} of {count}", { n: pageIndex + 1, count: doc.pageCount })}</span>
           <button
             type="button"
             className="btn btn-icon btn-ghost"
-            aria-label="Next page"
+            aria-label={t("Next page")}
             onClick={() => onPage(Math.min(doc.pageCount - 1, pageIndex + 1))}
             disabled={pageIndex + 1 >= doc.pageCount}
           >
             <Icon name="forward" size={16} />
           </button>
         </nav>
+        {/* A phone's zoom: the page fitted to the width is too small to read. */}
+        <div className="zoom" role="group" aria-label={t("Zoom")}>
+          <button type="button" className="btn btn-icon btn-ghost" aria-label={t("Zoom out")} onClick={() => setZoom((at) => stepZoom(at, -1))} disabled={zoom <= ZOOMS[0]!}>
+            <Icon name="minus" size={16} />
+          </button>
+          <button type="button" className="zoom-label" aria-label={t("Fit to width")} title={t("Fit to width")} onClick={() => setZoom(1)}>
+            {Math.round(zoom * 100)}%
+          </button>
+          <button type="button" className="btn btn-icon btn-ghost" aria-label={t("Zoom in")} onClick={() => setZoom((at) => stepZoom(at, 1))} disabled={zoom >= ZOOMS[ZOOMS.length - 1]!}>
+            <Icon name="plus" size={16} />
+          </button>
+        </div>
         <div className="topbar-spacer" />
-        <button type="button" className="command-box" onClick={() => setPalette(true)} aria-label="Do something with this file">
+        <button type="button" className="command-box" onClick={() => setPalette(true)} aria-label={t("Do something with this file")}>
           <Icon name="search" size={16} />
-          <span className="command-box-text">Do something with this file…</span>
+          <span className="command-box-text">{t("Do something with this file…")}</span>
           <kbd className="tag">{modifierKey} K</kbd>
         </button>
-        <div className="history" role="group" aria-label="History">
-          <button type="button" className="btn btn-icon btn-secondary" aria-label="Undo" title={`Undo (${modifierKey}+Z)`} onClick={() => onHistory("undo")} disabled={!doc.canUndo || busy !== null}>
+        <div className="history" role="group" aria-label={t("History")}>
+          <button type="button" className="btn btn-icon btn-secondary" aria-label={t("Undo")} title={`${t("Undo")} (${modifierKey}+Z)`} onClick={() => onHistory("undo")} disabled={!doc.canUndo || busy !== null}>
             <Icon name="undo" />
           </button>
-          <button type="button" className="btn btn-icon btn-secondary" aria-label="Redo" title={`Redo (${modifierKey}+Shift+Z)`} onClick={() => onHistory("redo")} disabled={!doc.canRedo || busy !== null}>
+          <button type="button" className="btn btn-icon btn-secondary" aria-label={t("Redo")} title={`${t("Redo")} (${modifierKey}+Shift+Z)`} onClick={() => onHistory("redo")} disabled={!doc.canRedo || busy !== null}>
             <Icon name="redo" />
           </button>
         </div>
         <ThemeToggle />
         <button type="button" className="btn btn-primary" onClick={onSave} disabled={busy !== null}>
-          Save
+          {t("Save")}
         </button>
       </header>
 
-      <aside ref={side} className={panelShown ? "side" : "side side-hidden"} aria-label="Tools panel">
+      <aside
+        ref={side}
+        className={panelShown ? "side" : "side side-hidden"}
+        aria-label={t("Tools panel")}
+        data-sized={panelShown && sheetHeight !== null ? "" : undefined}
+        style={sheetHeight !== null ? ({ "--sheet-height": `${sheetHeight}px` } as CSSProperties) : undefined}
+      >
+        <button
+          type="button"
+          className="sheet-handle"
+          aria-label={panelShown ? t("Hide tools") : t("Show tools")}
+          aria-expanded={panelShown}
+          title={t("Drag to resize")}
+          onPointerDown={grabSheet}
+          onPointerMove={dragSheet}
+          onPointerUp={dropSheet}
+          onPointerCancel={() => (sheetDrag.current = null)}
+          onClick={() => {
+            if (!sheetDragged.current) setPanelShown((shown) => !shown);
+            sheetDragged.current = false;
+          }}
+        >
+          <span className="sheet-handle-label">{t("Tools")}</span>
+        </button>
         {page.kind === "tools" && (
           <ToolsHome
             scannedPages={doc.scannedPages}
             recognitionBlocked={doc.recognitionBlocked}
+            locked={locked}
             busy={busy !== null}
             onRecognize={onRecognize}
             onOpen={openTarget}
@@ -532,7 +670,7 @@ export function Workspace({
         {page.kind === "text" && textSlot === null && <BackLink onClick={toTools} />}
       </aside>
 
-      <main className="canvas" data-scroller="">
+      <main className="canvas" data-scroller="" style={{ "--zoom": zoom } as CSSProperties}>
         <PageView
           key={doc.id}
           engine={engine}
@@ -558,15 +696,14 @@ export function Workspace({
           found={found && found.pageIndex === pageIndex ? found.bounds : null}
         />
       </main>
-
       {signedRedaction && (
         <Dialog
-          title="This file is signed"
+          title={t("This file is signed")}
           onDismiss={() => setSignedRedaction(null)}
           actions={
             <>
               <button type="button" className="btn btn-secondary" onClick={() => setSignedRedaction(null)}>
-                Cancel
+                {t("Cancel")}
               </button>
               <button
                 type="button"
@@ -577,12 +714,12 @@ export function Workspace({
                   void applyRedactions(rewrite, true);
                 }}
               >
-                Redact anyway
+                {t("Redact anyway")}
               </button>
             </>
           }
         >
-          <p className="dialog-note">Redacting breaks the signature.</p>
+          <p className="dialog-note">{t("Redacting breaks the signature.")}</p>
         </Dialog>
       )}
 
@@ -591,7 +728,7 @@ export function Workspace({
           items={paletteItems}
           initial={suggested}
           extra={goToPage}
-          placeholder="Do something with this file…"
+          placeholder={t("Do something with this file…")}
           onClose={() => setPalette(false)}
         />
       )}

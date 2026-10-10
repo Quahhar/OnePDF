@@ -121,6 +121,11 @@ export class WorkerClient {
     });
   }
 
+  /** Start the worker now, if it is not running, so it is loaded before the first call. */
+  warm(): void {
+    this.ensure();
+  }
+
   /** Listen for crashes; returns the function that stops listening. */
   onCrash(listener: (error: WorkerCrashedError) => void): () => void {
     this.crashListeners.add(listener);

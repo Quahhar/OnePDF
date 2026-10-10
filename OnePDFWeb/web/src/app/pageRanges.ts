@@ -1,3 +1,4 @@
+import { t, tn } from "../i18n";
 /**
  * Pages written the way people write them, "1-3, 5, 8-", read into
  * zero-based page indices, in the order written, each once.
@@ -20,24 +21,24 @@ export function parsePageRanges(written: string, pageCount: number): { pages: nu
     .split(/[,;]/)
     .map((part) => part.trim())
     .filter((part) => part !== "");
-  if (parts.length === 0) return { error: "Type the pages to keep, for example 1-3, 5." };
+  if (parts.length === 0) return { error: t("Type the pages to keep, for example 1-3, 5.") };
   for (const part of parts) {
     const range = /^(\d*)\s*[-–—]\s*(\d*)$/.exec(part);
     const single = /^\d+$/.exec(part);
     if (single) {
       const page = Number(part);
-      if (page < 1 || page > pageCount) return { error: `There is no page ${page}: this file has ${pageCount}.` };
+      if (page < 1 || page > pageCount) return { error: t("There is no page {page}: this file has {count}.", { page, count: pageCount }) };
       add(page - 1);
     } else if (range && (range[1] !== "" || range[2] !== "")) {
       let from = range[1] === "" ? 1 : Number(range[1]);
       let to = range[2] === "" ? pageCount : Number(range[2]);
       if (from > to) [from, to] = [to, from];
       if (from < 1 || to > pageCount) {
-        return { error: `${part} reaches past the file's ${pageCount} page${pageCount === 1 ? "" : "s"}.` };
+        return { error: tn("{part} reaches past the file's {n} page.", "{part} reaches past the file's {n} pages.", pageCount, { part }) };
       }
       for (let page = from; page <= to; page++) add(page - 1);
     } else {
-      return { error: `“${part}” is not a page or a range of pages.` };
+      return { error: t("“{part}” is not a page or a range of pages.", { part }) };
     }
   }
   return { pages };

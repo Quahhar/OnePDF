@@ -69,7 +69,10 @@ class Pro {
   /// nothing, but every call site naming what it is gating is what lets the
   /// paywall open on the right feature, and what would make a per-feature rule
   /// a change in one place rather than thirty.
-  static bool allows(ProFeature feature) => !selling || subscribed;
+  ///
+  /// Every tool is free, as the Pricing page says (OnePDFWeb/web/src/site/
+  /// pages.ts): the subscription removes ads and gates nothing.
+  static bool allows(ProFeature feature) => true;
 
   /// True when the feature should be badged as pro in the UI: the build sells
   /// it and this user has not bought it.

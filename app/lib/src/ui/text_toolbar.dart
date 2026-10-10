@@ -17,6 +17,7 @@ import 'package:flutter/material.dart';
 import '../rust/api/pdf_canvas.dart' as pdf;
 import 'common.dart';
 import 'rich_text.dart';
+import '../app/i18n.dart';
 
 /// The sizes the size control offers without being asked. A shortlist: every
 /// other size is reached with the two steppers beside it.
@@ -138,7 +139,7 @@ class TextToolbar extends StatelessWidget {
           for (final format in TextFormat.values)
             _FormatToggle(
               icon: format.icon,
-              label: format.label,
+              label: t(format.label),
               on: target.shows(format),
               onPressed: () =>
                   target.change((controller) => controller.toggle(format)),
@@ -149,7 +150,7 @@ class TextToolbar extends StatelessWidget {
           _Divider(scheme: scheme),
           _FormatToggle(
             icon: Icons.tune,
-            label: 'More text options',
+            label: t('More text options'),
             on: false,
             onPressed: () => showTextOptions(context, live),
           ),
@@ -248,7 +249,7 @@ class _FontButton extends StatelessWidget {
         MenuItemButton(
           leadingIcon: const Icon(Icons.add, size: 18),
           onPressed: target.addFont,
-          child: const Text('Add a font from this device…'),
+          child: Text(t('Add a font from this device…')),
         ),
       ],
       builder: (context, controller, child) => TextButton.icon(
@@ -258,7 +259,7 @@ class _FontButton extends StatelessWidget {
         label: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 108),
           child: Text(
-            family ?? 'Font',
+            family ?? t('Font'),
             overflow: TextOverflow.ellipsis,
             softWrap: false,
             style: TextStyle(
@@ -271,10 +272,10 @@ class _FontButton extends StatelessWidget {
   }
 
   static String _sourceLabel(pdf.TitanPdfFontSource source) => switch (source) {
-    pdf.TitanPdfFontSource.document => 'In this document',
-    pdf.TitanPdfFontSource.standard => 'Standard faces',
-    pdf.TitanPdfFontSource.registered => 'Added here',
-    pdf.TitanPdfFontSource.library_ => 'Font library',
+    pdf.TitanPdfFontSource.document => t('In this document'),
+    pdf.TitanPdfFontSource.standard => t('Standard faces'),
+    pdf.TitanPdfFontSource.registered => t('Added here'),
+    pdf.TitanPdfFontSource.library_ => t('Font library'),
   };
 }
 
@@ -311,7 +312,7 @@ class _SizeControl extends StatelessWidget {
       children: [
         _FormatToggle(
           icon: Icons.remove,
-          label: 'Smaller',
+          label: t('Smaller'),
           on: false,
           onPressed: () => target.change(
             (controller) => controller.scaleSize(1 / _sizeStep),
@@ -335,12 +336,12 @@ class _SizeControl extends StatelessWidget {
           builder: (context, controller, child) => TextButton(
             onPressed: () =>
                 controller.isOpen ? controller.close() : controller.open(),
-            child: Text(size == null ? 'Mixed' : _points(size)),
+            child: Text(size == null ? t('Mixed') : _points(size)),
           ),
         ),
         _FormatToggle(
           icon: Icons.add,
-          label: 'Bigger',
+          label: t('Bigger'),
           on: false,
           onPressed: () =>
               target.change((controller) => controller.scaleSize(_sizeStep)),
@@ -366,7 +367,7 @@ class _ColorButton extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final color = target.uniform<Color?>((style) => style.color);
     return IconButton(
-      tooltip: 'Text colour',
+      tooltip: t('Text colour'),
       visualDensity: VisualDensity.compact,
       icon: Column(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -435,12 +436,12 @@ class _AlignButton extends StatelessWidget {
               firstLineIndent: layout.firstLineIndent,
             ),
           ),
-          child: Text(_labels[entry.key]!),
+          child: Text(t(_labels[entry.key]!)),
         ),
     ],
     builder: (context, controller, child) => IconButton(
       icon: Icon(_icons[target.alignment], size: 20),
-      tooltip: 'Alignment',
+      tooltip: t('Alignment'),
       visualDensity: VisualDensity.compact,
       onPressed: () =>
           controller.isOpen ? controller.close() : controller.open(),
@@ -492,9 +493,9 @@ Future<void> showTextOptions(
             shrinkWrap: true,
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
             children: [
-              _SheetHeading(label: 'The selected text'),
+              _SheetHeading(label: t('The selected text')),
               _Labelled(
-                label: 'On the line',
+                label: t('On the line'),
                 child: SegmentedButton<BaselinePlace>(
                   showSelectedIcon: false,
                   style: const ButtonStyle(
@@ -502,7 +503,7 @@ Future<void> showTextOptions(
                   ),
                   segments: [
                     for (final place in BaselinePlace.values)
-                      ButtonSegment(value: place, label: Text(place.label)),
+                      ButtonSegment(value: place, label: Text(t(place.label))),
                   ],
                   selected: {baseline ?? BaselinePlace.normal},
                   onSelectionChanged: (chosen) =>
@@ -510,7 +511,7 @@ Future<void> showTextOptions(
                 ),
               ),
               _Stepper(
-                label: 'Letter spacing',
+                label: t('Letter spacing'),
                 value: spacing,
                 format: (value) => '${_points(value)} pt',
                 onChanged: (by) => change(
@@ -527,7 +528,7 @@ Future<void> showTextOptions(
                 ),
               ),
               _Stepper(
-                label: 'Width',
+                label: t('Width'),
                 value: stretch,
                 format: (value) => '${(value * 100).round()}%',
                 onChanged: (by) => change(
@@ -545,7 +546,7 @@ Future<void> showTextOptions(
                 ),
               ),
               _Stepper(
-                label: 'Solidity',
+                label: t('Solidity'),
                 value: opacity,
                 format: (value) => '${(value * 100).round()}%',
                 onChanged: (by) => change(
@@ -559,9 +560,9 @@ Future<void> showTextOptions(
                     change((c) => c.apply((_) => const Formatting(opacity: 1))),
               ),
               _Stepper(
-                label: 'Outline',
+                label: t('Outline'),
                 value: outline,
-                format: (value) => value <= 0 ? 'None' : '${_points(value)} pt',
+                format: (value) => value <= 0 ? t('None') : '${_points(value)} pt',
                 onChanged: (by) => change(
                   (c) => c.apply(
                     (now) => Formatting(
@@ -592,10 +593,10 @@ Future<void> showTextOptions(
                   );
                 },
                 resetIcon: Icons.palette_outlined,
-                resetLabel: 'Outline colour',
+                resetLabel: t('Outline colour'),
               ),
               _Labelled(
-                label: 'Case',
+                label: t('Case'),
                 child: Wrap(
                   spacing: 8,
                   children: [
@@ -604,19 +605,19 @@ Future<void> showTextOptions(
                         (c) =>
                             c.transformSelection((text) => text.toUpperCase()),
                       ),
-                      child: const Text('UPPER'),
+                      child: Text(t('UPPER')),
                     ),
                     OutlinedButton(
                       onPressed: () => change(
                         (c) =>
                             c.transformSelection((text) => text.toLowerCase()),
                       ),
-                      child: const Text('lower'),
+                      child: Text(t('lower')),
                     ),
                     OutlinedButton(
                       onPressed: () =>
                           change((c) => c.transformSelection(titleCase)),
-                      child: const Text('Title'),
+                      child: Text(t('Title')),
                     ),
                   ],
                 ),
@@ -628,14 +629,14 @@ Future<void> showTextOptions(
                   child: TextButton.icon(
                     onPressed: () => change((c) => c.clearFormatting()),
                     icon: const Icon(Icons.format_clear, size: 18),
-                    label: const Text('Clear formatting'),
+                    label: Text(t('Clear formatting')),
                   ),
                 ),
               ),
               Divider(height: 24, color: scheme.outlineVariant),
-              _SheetHeading(label: 'The whole paragraph'),
+              _SheetHeading(label: t('The whole paragraph')),
               _Stepper(
-                label: 'Line spacing',
+                label: t('Line spacing'),
                 value: target.lineHeight / size,
                 format: (value) => '${value.toStringAsFixed(2)}×',
                 onChanged: (by) => changeLayout(
@@ -651,7 +652,7 @@ Future<void> showTextOptions(
                 ),
               ),
               _Stepper(
-                label: 'First line',
+                label: t('First line'),
                 value: target.firstLineIndent,
                 format: (value) => '${_points(value)} pt',
                 onChanged: (by) => changeLayout(
@@ -751,7 +752,7 @@ class _Stepper extends StatelessWidget {
     required this.onChanged,
     required this.onReset,
     this.resetIcon = Icons.restart_alt,
-    this.resetLabel = 'Back to normal',
+    this.resetLabel,
   });
 
   final String label;
@@ -760,7 +761,7 @@ class _Stepper extends StatelessWidget {
   final void Function(int step) onChanged;
   final VoidCallback onReset;
   final IconData resetIcon;
-  final String resetLabel;
+  final String? resetLabel;
 
   @override
   Widget build(BuildContext context) => _Labelled(
@@ -771,26 +772,26 @@ class _Stepper extends StatelessWidget {
         IconButton(
           icon: const Icon(Icons.remove, size: 18),
           visualDensity: VisualDensity.compact,
-          tooltip: 'Less',
+          tooltip: t('Less'),
           onPressed: () => onChanged(-1),
         ),
         SizedBox(
           width: 66,
           child: Text(
-            value == null ? 'Mixed' : format(value!),
+            value == null ? t('Mixed') : format(value!),
             textAlign: TextAlign.center,
           ),
         ),
         IconButton(
           icon: const Icon(Icons.add, size: 18),
           visualDensity: VisualDensity.compact,
-          tooltip: 'More',
+          tooltip: t('More'),
           onPressed: () => onChanged(1),
         ),
         IconButton(
           icon: Icon(resetIcon, size: 18),
           visualDensity: VisualDensity.compact,
-          tooltip: resetLabel,
+          tooltip: resetLabel ?? t('Back to normal'),
           onPressed: onReset,
         ),
       ],

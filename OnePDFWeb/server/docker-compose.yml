@@ -1,0 +1,97 @@
+# OnePDF's server, at tensoractivity.com/onepdf/api/ through nginx.
+#
+#   docker compose --profile setup run --rm keygen   # once: the master key
+#   bash /var/TensorActivity/deploy/zitadel/onepdf.sh # its provider credentials
+#   docker compose up -d --build                      # then, and after changes
+#
+# README.md has the why of each.
+
+name: onepdf
+
+services:
+  server:
+    build: .
+    image: tensoractivity/onepdf-server:latest
+    restart: unless-stopped
+    # Capped, as TensorActivity's stack is (its deploy/docker-compose.yml):
+    # Docker otherwise keeps a container's log as long as the container.
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    # Loopback only: nginx is the way in. A port on 0.0.0.0 would skip the
+    # TLS and headers nginx adds, and Docker's published ports bypass the
+    # host firewall (TensorActivity's 08-implementation-log.md §16.5).
+    ports:
+      - "127.0.0.1:8095:8080"
+    environment:
+      ONEPDF_PUBLIC_ORIGIN: https://tensoractivity.com
+      ONEPDF_APP_PATH: /onepdf/
+      ONEPDF_API_PATH: /onepdf/api/
+      ONEPDF_ISSUER: https://accounts.tensoractivity.com
+      # "OnePDF Web", registered by TensorActivity's bootstrap.sh.
+      ONEPDF_CLIENT_ID: "393367170249195523"
+      ONEPDF_CLIENT_SECRET_FILE: /run/onepdf/oidc_client_secret
+      ONEPDF_USAGE_CLIENT_ID_FILE: /run/onepdf/usage_client_id
+      ONEPDF_USAGE_CLIENT_SECRET_FILE: /run/onepdf/usage_client_secret
+      # The TensorActivity project, whose audience Base checks.
+      ONEPDF_BASE_PROJECT_ID: "389017373887168516"
+      # Through the provider's host, as the account page reaches it.
+      ONEPDF_DIRECTORY_URL: https://accounts.tensoractivity.com/api/directory
+      ONEPDF_DATA_DIR: /data
+      ONEPDF_MASTER_KEY_FILE: /run/onepdf-key/master.key
+      ONEPDF_SITE_COOKIE_DOMAIN: tensoractivity.com
+      # The provider's passwordCheckLifetime, in days: a year since 2026-10-03
+      # (TensorActivity's bootstrap.sh). Stated here as well as defaulted in
+      # src/config.rs, so recreating the container is enough to change it.
+      ONEPDF_SIGN_IN_LIFETIME_DAYS: "365"
+      ONEPDF_MAX_FILE_BYTES: "100000000"
+      # Files and thumbnails in Backblaze B2 since 2026-10-08 (src/blobs.rs,
+      # TensorActivity's 08-implementation-log.md §23). The key reaches this
+      # bucket only, with listFiles, readFiles, writeFiles and deleteFiles:
+      # "onepdf-server" in Backblaze's list of application keys.
+      ONEPDF_STORAGE: s3
+      ONEPDF_S3_ENDPOINT: https://s3.us-east-005.backblazeb2.com
+      ONEPDF_S3_REGION: us-east-005
+      ONEPDF_S3_BUCKET: tensoractivity-cloud
+      ONEPDF_S3_PREFIX: onepdf/
+      ONEPDF_S3_KEY_ID_FILE: /run/onepdf/s3_key_id
+      ONEPDF_S3_SECRET_FILE: /run/onepdf/s3_secret
+      RUST_LOG: info
+    volumes:
+      - data:/data
+      - secrets:/run/onepdf:ro
+      - key:/run/onepdf-key:ro
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /healthz HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q ' 204 ' <&3"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  # Writes the master key, once. Never over an existing one: a new key would
+  # make every stored file unreadable (src/main.rs, keygen).
+  keygen:
+    image: tensoractivity/onepdf-server:latest
+    build: .
+    profiles: ["setup"]
+    command: ["keygen", "/run/onepdf-key/master.key"]
+    volumes:
+      - key:/run/onepdf-key
+    network_mode: none
+
+volumes:
+  # The database and the encrypted files.
+  data:
+  # The provider credentials, written by TensorActivity's onepdf.sh.
+  secrets:
+  # The master key, apart from everything else so it can be backed up apart.
+  # Lose it and no stored file can be read again.
+  key:

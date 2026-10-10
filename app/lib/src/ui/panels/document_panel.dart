@@ -5,10 +5,9 @@ import 'package:flutter/material.dart';
 import '../../files.dart';
 import '../../rust/api/document.dart' as doc;
 import '../../rust/api/pdf_canvas.dart' as pdf;
-import '../../pro.dart';
 import '../../session.dart';
 import '../common.dart';
-import '../paywall.dart';
+import '../../app/i18n.dart';
 
 /// Document-wide decoration and clean-up: watermarks, headers and footers,
 /// page numbers, backgrounds, flattening and optimisation.
@@ -30,8 +29,6 @@ class _DocumentPanelState extends State<DocumentPanel> {
   Color _color = const Color(0xFF9E9E9E);
   doc.TitanPdfMetadata? _metadata;
   double _opacity = 0.3;
-  double _fontSize = 48;
-  double _rotation = 45;
 
   List<int> get _allPages => [
     for (var index = 0; index < widget.session.pageCount; index++) index,
@@ -77,7 +74,7 @@ class _DocumentPanelState extends State<DocumentPanel> {
       context,
       title: label,
       initial: current ?? '',
-      hint: 'blank to remove',
+      hint: t('blank to remove'),
     );
     if (typed == null || !mounted) return;
     // An edit of the open document, like any other: it can be undone, the
@@ -86,7 +83,7 @@ class _DocumentPanelState extends State<DocumentPanel> {
     final done = guardSync(context, () {
       doc.setPdfCanvasMetadata(id: widget.session.id, edit: build(typed.trim()));
       return true;
-    }, success: '$label changed');
+    }, success: t('{label} changed', {'label': label}));
     if (done == null || !mounted) return;
     widget.session.refreshAfterEdit();
     await _loadMetadata();
@@ -100,7 +97,7 @@ class _DocumentPanelState extends State<DocumentPanel> {
     dense: true,
     title: Text(label),
     subtitle: Text(
-      value?.isNotEmpty == true ? value! : 'Not set',
+      value?.isNotEmpty == true ? value! : t('Not set'),
       style: value?.isNotEmpty == true
           ? null
           : TextStyle(color: Theme.of(context).disabledColor),
@@ -113,15 +110,15 @@ class _DocumentPanelState extends State<DocumentPanel> {
   Widget build(BuildContext context) {
     final metadata = _metadata;
     return Scaffold(
-      appBar: AppBar(title: const Text('Document')),
+      appBar: AppBar(title: Text(t('Document info'))),
       body: ListView(
         children: [
-          const SectionHeader('Properties'),
+          SectionHeader(t('Properties')),
           if (metadata == null)
-            const ListTile(dense: true, title: Text('Reading…'))
+            ListTile(dense: true, title: Text(t('Reading…')))
           else ...[
             _metadataTile(
-              'Title',
+              t('Title'),
               metadata.title,
               (value) => doc.TitanPdfMetadataEdit(
                 title: value,
@@ -130,7 +127,7 @@ class _DocumentPanelState extends State<DocumentPanel> {
               ),
             ),
             _metadataTile(
-              'Author',
+              t('Author'),
               metadata.author,
               (value) => doc.TitanPdfMetadataEdit(
                 author: value,
@@ -139,7 +136,7 @@ class _DocumentPanelState extends State<DocumentPanel> {
               ),
             ),
             _metadataTile(
-              'Subject',
+              t('Subject'),
               metadata.subject,
               (value) => doc.TitanPdfMetadataEdit(
                 subject: value,
@@ -148,7 +145,7 @@ class _DocumentPanelState extends State<DocumentPanel> {
               ),
             ),
             _metadataTile(
-              'Keywords',
+              t('Keywords'),
               metadata.keywords,
               (value) => doc.TitanPdfMetadataEdit(
                 keywords: value,
@@ -158,18 +155,18 @@ class _DocumentPanelState extends State<DocumentPanel> {
             ),
             ListTile(
               dense: true,
-              title: const Text('Created'),
-              subtitle: Text(metadata.created ?? 'Not recorded'),
+              title: Text(t('Created')),
+              subtitle: Text(metadata.created ?? t('Not recorded')),
             ),
             ListTile(
               dense: true,
-              title: const Text('Modified'),
-              subtitle: Text(metadata.modified ?? 'Not recorded'),
+              title: Text(t('Modified')),
+              subtitle: Text(metadata.modified ?? t('Not recorded')),
             ),
             ListTile(
               dense: true,
-              title: const Text('Produced by'),
-              subtitle: Text(metadata.producer ?? 'Not recorded'),
+              title: Text(t('Produced by')),
+              subtitle: Text(metadata.producer ?? t('Not recorded')),
             ),
             for (final entry in metadata.custom)
               ListTile(
@@ -179,18 +176,14 @@ class _DocumentPanelState extends State<DocumentPanel> {
                 subtitle: Text(entry.value),
               ),
             if (metadata.hasXmp)
-              const ListTile(
+              ListTile(
                 dense: true,
                 leading: Icon(Icons.info_outline, size: 18),
-                title: Text('This document also carries XMP metadata'),
-                subtitle: Text(
-                  'Readers prefer it, so it is what is shown here, and '
-                  'an edit changes both.',
-                ),
+                title: Text(t('Also in XMP')),
               ),
           ],
 
-          const SectionHeader('Watermark'),
+          SectionHeader(t('Background')),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: ColorRow(
@@ -199,88 +192,15 @@ class _DocumentPanelState extends State<DocumentPanel> {
             ),
           ),
           _slider(
-            'Opacity',
+            t('Opacity'),
             _opacity,
             0,
             1,
             (value) => setState(() => _opacity = value),
           ),
-          _slider(
-            'Size',
-            _fontSize,
-            8,
-            144,
-            (value) => setState(() => _fontSize = value),
-          ),
-          _slider(
-            'Angle',
-            _rotation,
-            -90,
-            90,
-            (value) => setState(() => _rotation = value),
-          ),
-          ListTile(
-            leading: const Icon(Icons.branding_watermark_outlined),
-            title: const Text('Add text watermark'),
-            onTap: () async {
-              final text = await promptText(context, title: 'Watermark text');
-              if (text == null || text.isEmpty || !mounted) return;
-              _apply(
-                () => pdf.addPdfTextWatermark(
-                  id: widget.session.id,
-                  options: pdf.TitanPdfTextWatermarkOptions(
-                    pageIndices: Uint32List.fromList(_allPages),
-                    text: text,
-                    fontSize: _fontSize,
-                    color: fromColor(_color),
-                    opacity: _opacity,
-                    rotationDegrees: _rotation,
-                  ),
-                ),
-                'Watermark added',
-              );
-            },
-          ),
-          ListTile(
-            leading: const Icon(Icons.image_outlined),
-            title: const Text('Add image watermark'),
-            onTap: () async {
-              final picked = await Files.pickImage();
-              if (picked == null || !context.mounted) return;
-              final outcome = await guard(
-                context,
-                () => pdf.addPdfImageWatermark(
-                  id: widget.session.id,
-                  options: pdf.TitanPdfImageWatermarkOptions(
-                    pageIndices: Uint32List.fromList(_allPages),
-                    bytes: picked.bytes,
-                    opacity: _opacity,
-                    rotationDegrees: _rotation,
-                    widthFraction: 0.5,
-                  ),
-                ),
-                success: 'Watermark added',
-              );
-              if (outcome != null) widget.session.applyDocumentEdit(outcome);
-            },
-          ),
-
-          const SectionHeader('Headers, footers and numbering'),
-          ListTile(
-            leading: const Icon(Icons.vertical_align_top),
-            title: const Text('Header and footer…'),
-            onTap: _headerFooter,
-          ),
-          ListTile(
-            leading: const Icon(Icons.numbers),
-            title: const Text('Page numbers…'),
-            onTap: _pageNumbers,
-          ),
-
-          const SectionHeader('Background'),
           ListTile(
             leading: const Icon(Icons.format_color_fill),
-            title: const Text('Set background colour'),
+            title: Text(t('Set background colour')),
             onTap: () => _apply(
               () => pdf.setPdfPageBackgroundColor(
                 id: widget.session.id,
@@ -292,7 +212,7 @@ class _DocumentPanelState extends State<DocumentPanel> {
           ),
           ListTile(
             leading: const Icon(Icons.wallpaper_outlined),
-            title: const Text('Set background image'),
+            title: Text(t('Set background image')),
             onTap: () async {
               final picked = await Files.pickImage();
               if (picked == null || !context.mounted) return;
@@ -311,58 +231,37 @@ class _DocumentPanelState extends State<DocumentPanel> {
           ),
           ListTile(
             leading: const Icon(Icons.layers_clear_outlined),
-            title: const Text('Clear background'),
+            title: Text(t('Clear background')),
             onTap: () => _apply(
               () => pdf.clearPdfPageBackground(
                 id: widget.session.id,
                 pageIndices: _allPages,
               ),
-              'Background cleared',
+              t('Background cleared'),
             ),
           ),
 
-          const SectionHeader('Remove decorations'),
+          SectionHeader(t('Remove decorations')),
           for (final kind in pdf.TitanPdfDocumentDecorationKind.values)
             ListTile(
               dense: true,
               leading: const Icon(Icons.remove_circle_outline),
-              title: Text('Remove ${kind.name}'),
+              title: Text(t('Remove {what}', {'what': _decoration(kind)})),
               onTap: () => _apply(
                 () => pdf.removePdfDocumentDecorations(
                   id: widget.session.id,
                   pageIndices: _allPages,
                   kind: kind,
                 ),
-                'Removed ${kind.name}',
+                t('Removed {what}', {'what': _decoration(kind)}),
               ),
             ),
 
-          const SectionHeader('Finishing'),
-          ListTile(
-            leading: Badge(
-              isLabelVisible: Pro.locked(ProFeature.optimise),
-              label: const Text('PRO'),
-              child: const Icon(Icons.compress),
-            ),
-            title: const Text('Optimise'),
-            subtitle: const Text(
-              'Rebuild the file smaller, or keep the original',
-            ),
-            onTap: _optimize,
-          ),
+          SectionHeader(t('Finishing')),
           ListTile(
             leading: const Icon(Icons.layers_outlined),
-            title: const Text('Flatten annotations and forms'),
-            subtitle: const Text('Makes interactive objects part of the page'),
+            title: Text(t('Flatten annotations and forms')),
             onTap: _flatten,
-          ),
-          ListTile(
-            leading: const Icon(Icons.text_snippet_outlined),
-            title: const Text('Export the text'),
-            subtitle: const Text(
-              'What the pages say, as Markdown or plain text',
-            ),
-            onTap: _exportText,
           ),
         ],
       ),
@@ -380,193 +279,11 @@ class _DocumentPanelState extends State<DocumentPanel> {
     subtitle: Slider(value: value, min: min, max: max, onChanged: onChanged),
   );
 
-  Future<void> _headerFooter() async {
-    final left = await promptText(
-      context,
-      title: 'Header left',
-      hint: 'blank for none',
-    );
-    if (!mounted) return;
-    final center = await promptText(context, title: 'Header centre');
-    if (!mounted) return;
-    final footer = await promptText(context, title: 'Footer centre');
-    if (!mounted) return;
-    _apply(
-      () => pdf.addPdfHeadersAndFooters(
-        id: widget.session.id,
-        options: pdf.TitanPdfHeaderFooterOptions(
-          pageIndices: Uint32List.fromList(_allPages),
-          header: pdf.TitanPdfHeaderFooterRow(
-            left: _blankToNull(left),
-            center: _blankToNull(center),
-          ),
-          footer: pdf.TitanPdfHeaderFooterRow(center: _blankToNull(footer)),
-          fontSize: 10,
-          color: fromColor(Colors.black),
-          opacity: 1,
-          margin: 24,
-        ),
-      ),
-      'Header and footer added',
-    );
-  }
-
-  Future<void> _pageNumbers() async {
-    final prefix = await promptText(context, title: 'Prefix', initial: 'Page ');
-    if (prefix == null || !mounted) return;
-    _apply(
-      () => pdf.addPdfPageNumbers(
-        id: widget.session.id,
-        options: pdf.TitanPdfPageNumberOptions(
-          pageIndices: Uint32List.fromList(_allPages),
-          startNumber: BigInt.one,
-          prefix: prefix,
-          suffix: '',
-          zeroPad: 0,
-          position: pdf.TitanPdfPageTextPosition.bottomCenter,
-          fontSize: 10,
-          color: fromColor(Colors.black),
-          opacity: 1,
-          margin: 24,
-        ),
-      ),
-      'Page numbers added',
-    );
-  }
-
-  Future<void> _optimize() async {
-    if (!await requirePro(context, ProFeature.optimise) || !mounted) return;
-    final bytes = await widget.session.bytes();
-    if (!mounted) return;
-    final result = await guard(
-      context,
-      () => doc.optimizePdfDocument(
-        bytes: bytes,
-        password: widget.session.password,
-        options: const doc.TitanPdfOptimizeOptions(
-          maxImageDimension: 2000,
-          jpegQuality: 82,
-          subsetFonts: true,
-          deduplicateObjects: true,
-          dropOrphans: true,
-          allowSignatureInvalidation: false,
-        ),
-      ),
-    );
-    if (result == null || !mounted) return;
-    final report = result.report;
-    if (!report.rewritten) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Already as small as it goes, so the original is kept.'),
-        ),
-      );
-      return;
-    }
-    await widget.onReplaceBytes(
-      result.bytes,
-      'Optimised: ${formatBytes(report.originalBytes)} → '
-      '${formatBytes(report.optimizedBytes)}',
-    );
-  }
-
-  /// Pull the document's text out as Markdown or plain text.
-  ///
-  /// A page is a picture of a document; this is the document. The engine
-  /// carries both directions of the conversion, and a PDF whose text you cannot
-  /// get back out of it is a PDF you have to retype.
-  Future<void> _exportText() async {
-    final format = await showDialog<doc.TitanFormat>(
-      context: context,
-      builder: (context) => SimpleDialog(
-        title: const Text('Export the text as'),
-        children: [
-          SimpleDialogOption(
-            onPressed: () => Navigator.pop(context, doc.TitanFormat.markdown),
-            child: const ListTile(
-              leading: Icon(Icons.notes),
-              title: Text('Markdown'),
-              subtitle: Text('Keeps headings and lists'),
-            ),
-          ),
-          SimpleDialogOption(
-            onPressed: () => Navigator.pop(context, doc.TitanFormat.plainText),
-            child: const ListTile(
-              leading: Icon(Icons.text_fields),
-              title: Text('Plain text'),
-              subtitle: Text('The words and nothing else'),
-            ),
-          ),
-        ],
-      ),
-    );
-    if (format == null || !mounted) return;
-
-    final bytes = await widget.session.bytes();
-    if (!mounted) return;
-    final converted = await guard(
-      context,
-      () => doc.convertDocument(
-        bytes: bytes,
-        from: doc.TitanFormat.pdf,
-        to: format,
-      ),
-    );
-    if (converted == null || !mounted) return;
-
-    // A conversion is allowed to lose things, and has to say what it lost.
-    if (converted.notes.isNotEmpty) {
-      await showDialog<void>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('What the text could not carry'),
-          content: SingleChildScrollView(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                for (final note in converted.notes)
-                  ListTile(
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    leading: const Icon(Icons.info_outline, size: 18),
-                    title: Text(note),
-                  ),
-              ],
-            ),
-          ),
-          actions: [
-            FilledButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Continue'),
-            ),
-          ],
-        ),
-      );
-      if (!mounted) return;
-    }
-
-    final markdown = format == doc.TitanFormat.markdown;
-    final stem = widget.session.fileName.replaceAll(
-      RegExp(r'\.pdf$', caseSensitive: false),
-      '',
-    );
-    await Files.save(
-      '$stem.${markdown ? "md" : "txt"}',
-      converted.bytes,
-      mimeType: markdown ? 'text/markdown' : 'text/plain',
-      extension: markdown ? 'md' : 'txt',
-    );
-  }
-
   Future<void> _flatten() async {
     if (!await confirm(
       context,
-      title: 'Flatten the document?',
-      message:
-          'Annotations and form fields become part of the page drawing and '
-          'stop being interactive.',
-      confirmLabel: 'Flatten',
+      title: t('Flatten the document?'),
+      confirmLabel: t('Flatten'),
       destructive: true,
     )) {
       return;
@@ -584,10 +301,18 @@ class _DocumentPanelState extends State<DocumentPanel> {
     if (result == null) return;
     await widget.onReplaceBytes(
       result.bytes,
-      'Flattened ${result.report.pagesChanged} pages',
+      tn('Flattened {n} page', 'Flattened {n} pages', result.report.pagesChanged),
     );
   }
 
-  static String? _blankToNull(String? value) =>
-      value == null || value.isEmpty ? null : value;
+
+  static String _decoration(pdf.TitanPdfDocumentDecorationKind kind) => switch (kind) {
+    pdf.TitanPdfDocumentDecorationKind.watermark => t('Watermark'),
+    pdf.TitanPdfDocumentDecorationKind.header => t('Header'),
+    pdf.TitanPdfDocumentDecorationKind.footer => t('Footer'),
+    pdf.TitanPdfDocumentDecorationKind.pageNumber => t('Page numbers'),
+    pdf.TitanPdfDocumentDecorationKind.batesNumber => t('Bates numbers'),
+    pdf.TitanPdfDocumentDecorationKind.background => t('Background'),
+    pdf.TitanPdfDocumentDecorationKind.ocrLayer => t('Recognised text'),
+  };
 }

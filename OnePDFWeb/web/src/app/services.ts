@@ -5,19 +5,22 @@
  */
 
 import { createEngine, type Engine } from "../engine/client";
-import { createTextRecognizer, type TextRecognizer } from "../ocr/client";
-import type { ModelManifest } from "../ocr/models";
+import { createTextRecognizer, type RecognizerKind, type TextRecognizer } from "../ocr/client";
 
 let engine: Engine | undefined;
-let recognizer: TextRecognizer | undefined;
+const recognizers = new Map<RecognizerKind, TextRecognizer>();
 
 export function getEngine(): Engine {
   engine ??= createEngine();
   return engine;
 }
 
-export function getRecognizer(): TextRecognizer {
-  recognizer ??= createTextRecognizer();
+export function getRecognizer(kind: RecognizerKind): TextRecognizer {
+  let recognizer = recognizers.get(kind);
+  if (!recognizer) {
+    recognizer = createTextRecognizer(kind);
+    recognizers.set(kind, recognizer);
+  }
   return recognizer;
 }
 
@@ -25,20 +28,32 @@ export function getRecognizer(): TextRecognizer {
 export const modelsManifestUrl = (): string =>
   new URL(`${import.meta.env.BASE_URL}models/manifest.json`, window.location.href).href;
 
-export async function loadModelsManifest(): Promise<ModelManifest> {
-  const response = await fetch(modelsManifestUrl());
-  if (!response.ok) throw new Error(`text recognition is not available on this site (${response.status})`);
-  return (await response.json()) as ModelManifest;
-}
-
 /**
- * Where recognition runs: `auto` (the GPU where WebGPU works), or forced with
+ * Where recognition runs: `auto` (ocr/run.ts says where), or forced with
  * `?ocr-backend=webgpu` or `?ocr-backend=wasm` in the address, for checking
  * one against the other.
  */
 export function ocrBackend(): "auto" | "webgpu" | "wasm" {
   const asked = new URLSearchParams(window.location.search).get("ocr-backend");
   return asked === "webgpu" || asked === "wasm" ? asked : "auto";
+}
+
+/**
+ * ONNX Runtime's threads when the address sets them (`?ocr-threads=4`), else
+ * its own choice. For tests: a two-core machine is given one thread, and
+ * every phone and computer people use is given more.
+ */
+export function ocrThreads(): number | undefined {
+  const asked = Number(new URLSearchParams(window.location.search).get("ocr-threads"));
+  return Number.isInteger(asked) && asked > 0 && asked <= 16 ? asked : undefined;
+}
+
+/** A phone or tablet, where memory is short and the browser closes a tab that takes too much. */
+export function isPhone(): boolean {
+  const hints = (navigator as Navigator & { userAgentData?: { mobile?: boolean } }).userAgentData;
+  if (hints?.mobile) return true;
+  // iPadOS asks for the desktop site, and says Macintosh; it has a touch screen.
+  return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 }
 
 /**

@@ -21,9 +21,11 @@ import type {
   TitanPdfTextFormat,
   TitanPdfTextLayout,
 } from "../engine/generated/api";
+import { locale, localeInfo, msg, t } from "../i18n";
 import { collisions, named } from "./collisions";
 import { documentFonts } from "./documentFonts";
 import { prepareLibraryFonts, showLibraryFamily } from "./libraryFonts";
+import { trackEdit } from "./pendingEdits";
 import { dragEdge, dropPlace, edgePush, type DropPlace, type Edge } from "./drag";
 import { markupRegions } from "./markup";
 import { colorOf } from "./palette";
@@ -228,6 +230,32 @@ function scrollerOf(element: HTMLElement | null): HTMLElement | null {
 }
 
 /**
+ * A pointer handler that only hears the first finger. A second finger is the
+ * start of a two-finger scroll, never a second stroke or the end of the first.
+ */
+function primaryOnly(handler: ((event: ReactPointerEvent<HTMLElement>) => void) | undefined) {
+  return (
+    handler &&
+    ((event: ReactPointerEvent<HTMLElement>) => {
+      if (event.isPrimary) handler(event);
+    })
+  );
+}
+
+/** The midpoint of the first two fingers on the screen. */
+const midpoint = (touches: TouchList) => ({
+  x: (touches[0]!.clientX + touches[1]!.clientX) / 2,
+  y: (touches[0]!.clientY + touches[1]!.clientY) / 2,
+});
+
+/**
+ * The most pixels a page is drawn in. A phone zoomed in at three times its
+ * screen's density would ask for more than iOS lets a canvas hold (about
+ * 16.7 million), and would draw nothing at all.
+ */
+const MAX_PIXELS = 12_000_000;
+
+/**
  * The largest box of `aspect` (width ÷ height) that fits inside `box`, centred
  * in it. A null aspect leaves the box alone.
  *
@@ -417,7 +445,7 @@ function Drafting({
     <span className="drawing-box" aria-hidden="true" style={pixels(frame)}>
       {isPlaceholder(spec) && (
         <span className="drawing-label">
-          {spec.label} {Math.round(rect.width)} × {Math.round(rect.height)} pt
+          {t(spec.label)} {Math.round(rect.width)} × {Math.round(rect.height)} pt
         </span>
       )}
     </span>
@@ -596,8 +624,10 @@ export function PageView({
           const edited = pageBlocks.find((block) => block.text === check.text);
           if (hit.length > 0 && edited) {
             onError(
-              `${named(edited)} now runs into ${hit.map(named).join(" and ")}. ` +
-                "Shorten it, set it smaller, or drag it where there is room.",
+              `${t("{paragraph} now runs into {others}.", {
+                paragraph: named(edited),
+                others: new Intl.ListFormat(localeInfo[locale()].tag, { type: "conjunction" }).format(hit.map(named)),
+              })} ${t("Shorten it, set it smaller, or drag it where there is room.")}`,
             );
           }
         }
@@ -646,7 +676,8 @@ export function PageView({
   useEffect(() => {
     if (!page || cssScale === 0) return;
     let current = true;
-    const pixelRatio = window.devicePixelRatio || 1;
+    const area = page.width * cssScale * page.height * cssScale;
+    const pixelRatio = Math.min(window.devicePixelRatio || 1, Math.sqrt(MAX_PIXELS / area));
     engine
       .renderPage(documentId, pageIndex, cssScale * pixelRatio)
       .then((bitmap) => {
@@ -720,22 +751,29 @@ export function PageView({
   }, [engine, documentId, onError]);
 
   const commit = useCallback(
-    async (text: string, formats: TitanPdfTextFormat[], layout: TitanPdfTextLayout | null) => {
-      if (!editing || editing.saving) return;
+    (text: string, formats: TitanPdfTextFormat[], layout: TitanPdfTextLayout | null) => {
+      if (!editing || editing.saving) return Promise.resolve();
       setEditing({ ...editing, saving: true, refusal: null });
-      try {
-        // Faces of the font library the edit is set in, fetched first; one
-        // that cannot be fetched leaves the text as it was set before.
-        await prepareLibraryFonts(engine, documentId, editing.block.elementIds, text, formats);
-        await engine.replacePdfCanvasTextBlockFormatted(documentId, editing.block.elementIds, text, formats, layout);
-        written.current = { before: editing.block, text };
-        setEditing(null);
-        onEdited();
-      } catch (error) {
-        // A refused edit keeps what was typed.
-        const refusal = error instanceof EngineError ? error.message : String(error instanceof Error ? error.message : error);
-        setEditing({ ...editing, saving: false, refusal });
-      }
+      // Tracked until it reaches the engine: a save or a conversion started
+      // while the faces are fetched waits for it (pendingEdits.ts).
+      return trackEdit(
+        documentId,
+        (async () => {
+          try {
+            // Faces of the font library the edit is set in, fetched first; one
+            // that cannot be fetched leaves the text as it was set before.
+            await prepareLibraryFonts(engine, documentId, editing.block.elementIds, text, formats);
+            await engine.replacePdfCanvasTextBlockFormatted(documentId, editing.block.elementIds, text, formats, layout);
+            written.current = { before: editing.block, text };
+            setEditing(null);
+            onEdited();
+          } catch (error) {
+            // A refused edit keeps what was typed.
+            const refusal = error instanceof EngineError ? error.message : String(error instanceof Error ? error.message : error);
+            setEditing({ ...editing, saving: false, refusal });
+          }
+        })(),
+      );
     },
     [editing, engine, documentId, onEdited],
   );
@@ -1178,6 +1216,50 @@ export function PageView({
    * of print, not by boxing a region, which would mark the paper between two
    * columns as readily as the words.
    */
+  // A stroke or box under way is dropped, not kept.
+  const dropGesture = useCallback(() => {
+    mark.current = null;
+    setMarking([]);
+    draw.current = null;
+    stroke.current = [];
+    setDrawn(null);
+    setStrokePath([]);
+  }, []);
+
+  // With a drawing tool in hand one finger draws (styles.css takes the page's
+  // scrolling from the browser), so two fingers scroll it here. A stroke the
+  // first finger had begun was the start of the scroll, and is dropped.
+  const drawsWithFinger = spec.gesture !== "select" && spec.gesture !== "tap";
+  useEffect(() => {
+    const element = sheet.current;
+    if (!element || !drawsWithFinger) return;
+    let last: { x: number; y: number } | null = null;
+    const start = (event: TouchEvent) => {
+      if (event.touches.length !== 2) return;
+      dropGesture();
+      last = midpoint(event.touches);
+    };
+    const move = (event: TouchEvent) => {
+      if (event.touches.length !== 2 || !last) return;
+      const at = midpoint(event.touches);
+      (scrollerOf(element) ?? document.scrollingElement)?.scrollBy(last.x - at.x, last.y - at.y);
+      last = at;
+    };
+    const end = (event: TouchEvent) => {
+      if (event.touches.length < 2) last = null;
+    };
+    element.addEventListener("touchstart", start, { passive: true });
+    element.addEventListener("touchmove", move, { passive: true });
+    element.addEventListener("touchend", end);
+    element.addEventListener("touchcancel", end);
+    return () => {
+      element.removeEventListener("touchstart", start);
+      element.removeEventListener("touchmove", move);
+      element.removeEventListener("touchend", end);
+      element.removeEventListener("touchcancel", end);
+    };
+  }, [drawsWithFinger, dropGesture]);
+
   const markFrom = useCallback(
     (event: ReactPointerEvent<HTMLElement>) => {
       const element = sheet.current;
@@ -1400,8 +1482,8 @@ export function PageView({
                   ...placed(block),
                   visibility: carriedId === block.id ? "hidden" : undefined,
                 }}
-                title={block.refusal ?? "Click to edit, drag to move"}
-                aria-label={block.refusal ? `Locked: ${summarise(block.text)}` : `Edit: ${summarise(block.text)}`}
+                title={block.refusal ?? t("Click to edit, drag to move")}
+                aria-label={block.refusal ? t("Locked: {text}", { text: summarise(block.text) }) : t("Edit: {text}", { text: summarise(block.text) })}
                 data-text={block.text}
                 disabled={block.refusal !== null}
                 onPointerEnter={() => setShowing(block.id)}
@@ -1447,17 +1529,10 @@ export function PageView({
         // The cursor says what the armed tool will do. Without this the page
         // still offered Select's grab hand while a pen was in hand.
         data-gesture={reading ? "read" : spec.gesture}
-        onPointerDown={spec.markup !== null ? markFrom : placing ? placingDown : undefined}
-        onPointerMove={spec.markup !== null ? markTo : placing ? placingMove : undefined}
-        onPointerUp={spec.markup !== null ? () => void markDone() : placing ? placingUp : undefined}
-        onPointerCancel={() => {
-          mark.current = null;
-          setMarking([]);
-          draw.current = null;
-          stroke.current = [];
-          setDrawn(null);
-          setStrokePath([]);
-        }}
+        onPointerDown={primaryOnly(spec.markup !== null ? markFrom : placing ? placingDown : undefined)}
+        onPointerMove={primaryOnly(spec.markup !== null ? markTo : placing ? placingMove : undefined)}
+        onPointerUp={primaryOnly(spec.markup !== null ? () => void markDone() : placing ? placingUp : undefined)}
+        onPointerCancel={dropGesture}
         onClick={(event) => {
           // A press that began on a paragraph and ended on a handle that
           // appeared over it belongs to neither, so the browser delivers the
@@ -1481,7 +1556,7 @@ export function PageView({
         style={page ? { aspectRatio: `${page.width} / ${page.height}` } : undefined}
         aria-busy={drawnVersion !== version}
       >
-        <canvas ref={canvas} className="page-canvas" aria-label={`Page ${pageIndex + 1}`} />
+        <canvas ref={canvas} className="page-canvas" aria-label={t("Page {n}", { n: pageIndex + 1 })} />
         {overlay}
         {/* What has been marked for redaction, drawn as what applying it will
             leave. These are held outside the document until they are applied,
@@ -1566,15 +1641,15 @@ export function PageView({
                 paragraph under it, so a small box stays editable. */}
             {(
               [
-                ["move", "grip grip-move", "Drag to move this paragraph"],
-                ["left", "grip grip-side grip-left", "Drag to lengthen the box to the left"],
-                ["right", "grip grip-side grip-right", "Drag to lengthen the box to the right"],
+                ["move", "grip grip-move", msg("Drag to move this paragraph")],
+                ["left", "grip grip-side grip-left", msg("Drag to lengthen the box to the left")],
+                ["right", "grip grip-side grip-right", msg("Drag to lengthen the box to the right")],
               ] as const
             ).map(([grip, className, title]) => (
               <span
                 key={grip}
                 className={className}
-                title={title}
+                title={t(title)}
                 onPointerDown={(event) => takeHold(event, framed, grip)}
                 onClick={() => {
                   if (swallowClick.current) {

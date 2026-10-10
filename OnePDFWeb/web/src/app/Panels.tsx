@@ -29,6 +29,7 @@ import type {
   TitanPdfSecurityInfo,
   TitanSignatureCheck,
 } from "../engine/generated/api";
+import { msg, t, tn } from "../i18n";
 import type { PanelName } from "./catalog";
 import { PageNumbersPanel, WatermarkPanel } from "./DecorationPanels";
 import { CompressPanel, ConvertPanel, FindPanel, MergePanel, OcrPanel, SplitPanel } from "./FilePanels";
@@ -85,15 +86,15 @@ function PagesPanel({ engine, documentId, bytes, password, pageCount, pageIndex,
 
   return (
     <>
-      <Section title={`Page ${pageIndex + 1} of ${pageCount}`}>
+      <Section title={t("Page {n} of {count}", { n: pageIndex + 1, count: pageCount })}>
         <div className="action-grid">
           <button type="button" className="action" onClick={() => void run(() => engine.rotatePdfCanvasPage(documentId, pageIndex, -90), onEdited)}>
             <Icon name="rotateLeft" size={18} />
-            Rotate left
+            {t("Rotate left")}
           </button>
           <button type="button" className="action" onClick={() => void run(() => engine.rotatePdfCanvasPage(documentId, pageIndex, 90), onEdited)}>
             <Icon name="rotate" size={18} />
-            Rotate right
+            {t("Rotate right")}
           </button>
           <button
             type="button"
@@ -107,7 +108,7 @@ function PagesPanel({ engine, documentId, bytes, password, pageCount, pageIndex,
             }
           >
             <Icon name="up" size={18} />
-            Move earlier
+            {t("Move earlier")}
           </button>
           <button
             type="button"
@@ -121,7 +122,7 @@ function PagesPanel({ engine, documentId, bytes, password, pageCount, pageIndex,
             }
           >
             <Icon name="down" size={18} />
-            Move later
+            {t("Move later")}
           </button>
           <button
             type="button"
@@ -135,7 +136,7 @@ function PagesPanel({ engine, documentId, bytes, password, pageCount, pageIndex,
             })}
           >
             <Icon name="filePlus" size={18} />
-            Blank page after
+            {t("Blank page after")}
           </button>
           <button
             type="button"
@@ -145,11 +146,11 @@ function PagesPanel({ engine, documentId, bytes, password, pageCount, pageIndex,
               // document that comes back replaces the open one.
               const source = await bytes();
               const copy = await run(() => engine.duplicatePdfPage(source, pageIndex, pageIndex + 1, password));
-              if (copy) await onReplaceBytes(copy, "Page duplicated");
+              if (copy) await onReplaceBytes(copy, t("Page duplicated"));
             })}
           >
             <Icon name="copy" size={18} />
-            Duplicate
+            {t("Duplicate")}
           </button>
           <button
             type="button"
@@ -161,7 +162,7 @@ function PagesPanel({ engine, documentId, bytes, password, pageCount, pageIndex,
             })}
           >
             <Icon name="download" size={18} />
-            Save as a file
+            {t("Save as a file")}
           </button>
           <button
             type="button"
@@ -175,24 +176,24 @@ function PagesPanel({ engine, documentId, bytes, password, pageCount, pageIndex,
             }}
           >
             <Icon name="trash" size={18} />
-            Delete page
+            {t("Delete page")}
           </button>
         </div>
       </Section>
 
-      <Section title="Whole file">
+      <Section title={t("Whole file")}>
         <button
           type="button"
           className="btn btn-secondary btn-block"
-          title="Comments and form fields become part of the page and can no longer be changed"
+          title={t("Comments and form fields become part of the page and can no longer be changed")}
           onClick={guard(async () => {
             const source = await bytes();
             const flat = await run(() => engine.flattenPdfDocument(source, password));
-            if (flat) await onReplaceBytes(flat.bytes, "Comments and fields flattened into the pages");
+            if (flat) await onReplaceBytes(flat.bytes, t("Comments and fields flattened into the pages"));
           })}
         >
           <Icon name="layers" size={16} />
-          Flatten comments and fields
+          {t("Flatten comments and fields")}
         </button>
       </Section>
     </>
@@ -202,10 +203,10 @@ function PagesPanel({ engine, documentId, bytes, password, pageCount, pageIndex,
 // ---------------------------------------------------------------------------
 
 const detailFields = [
-  ["Title", "title"],
-  ["Author", "author"],
-  ["Subject", "subject"],
-  ["Keywords", "keywords"],
+  [msg("Title"), "title"],
+  [msg("Author"), "author"],
+  [msg("Subject"), "subject"],
+  [msg("Keywords"), "keywords"],
 ] as const;
 
 function PropertiesPanel({ engine, documentId, bytes, password, version, onEdited, onError }: PanelProps) {
@@ -222,7 +223,7 @@ function PropertiesPanel({ engine, documentId, bytes, password, version, onEdite
     // Read again after any change, undo included.
   }, [load, version]);
 
-  if (!metadata) return <p className="side-note">Reading…</p>;
+  if (!metadata) return <p className="side-note">{t("Reading…")}</p>;
 
   // Only the fields changed are sent; everything else stays absent in the
   // edit, which is what tells the engine to leave it alone.
@@ -265,27 +266,27 @@ function PropertiesPanel({ engine, documentId, bytes, password, version, onEdite
       <form className="stack side-section" onSubmit={(event) => void save(event)} onChange={() => setSaved(false)}>
         {detailFields.map(([label, field]) => (
           <label key={`${field}-${metadata[field] ?? ""}`} className="field-block">
-            <span className="control-label">{label}</span>
-            <input className="field" name={field} defaultValue={metadata[field] ?? ""} placeholder="Not set" />
+            <span className="control-label">{t(label)}</span>
+            <input className="field" name={field} defaultValue={metadata[field] ?? ""} placeholder={t("Not set")} />
           </label>
         ))}
         <button type="submit" className="btn btn-primary btn-block">
-          {saved ? "Details changed" : "Change details"}
+          {saved ? t("Details changed") : t("Change details")}
         </button>
       </form>
-      <Section title="Recorded in the file">
+      <Section title={t("Recorded in the file")}>
         <dl className="facts">
           <div>
-            <dt>Created</dt>
-            <dd>{metadata.created ?? "Not recorded"}</dd>
+            <dt>{t("Created")}</dt>
+            <dd>{metadata.created ?? t("Not recorded")}</dd>
           </div>
           <div>
-            <dt>Modified</dt>
-            <dd>{metadata.modified ?? "Not recorded"}</dd>
+            <dt>{t("Modified")}</dt>
+            <dd>{metadata.modified ?? t("Not recorded")}</dd>
           </div>
           <div>
-            <dt>Produced by</dt>
-            <dd>{metadata.producer ?? "Not recorded"}</dd>
+            <dt>{t("Produced by")}</dt>
+            <dd>{metadata.producer ?? t("Not recorded")}</dd>
           </div>
           {metadata.custom.map((entry) => (
             <div key={entry.key}>
@@ -333,9 +334,9 @@ function CommentsPanel({ engine, documentId, pageCount, version, onGoToPage, onE
     };
   }, [engine, documentId, pageCount, run, version]);
 
-  if (marks === null) return <p className="side-note">Reading…</p>;
+  if (marks === null) return <p className="side-note">{t("Reading…")}</p>;
   if (marks.length === 0) {
-    return <p className="side-note">No comments yet.</p>;
+    return <p className="side-note">{t("No comments yet.")}</p>;
   }
   return (
     <ul className="list side-section">
@@ -349,9 +350,9 @@ function CommentsPanel({ engine, documentId, pageCount, version, onGoToPage, onE
               onFound({ pageIndex: page, bounds: element.bounds });
             }}
           >
-            <strong>{element.annotationKind ?? "Drawing"}</strong>
+            <strong>{element.annotationKind ?? t("Drawing")}</strong>
             <span>
-              {element.text && element.text.length > 0 ? element.text : "No text"} · page {page + 1}
+              {element.text && element.text.length > 0 ? element.text : t("No text")} · {t("page {n}", { n: page + 1 })}
             </span>
           </button>
         </li>
@@ -376,62 +377,137 @@ function FormsPanel({ engine, documentId, onEdited, onError }: PanelProps) {
     void load();
   }, [load]);
 
-  if (!fields) return <p className="side-note">Reading…</p>;
-  if (fields.length === 0) return <p className="side-note">No form fields.</p>;
+  /** Hand a change to the engine, then read the form back. */
+  const change = useCallback(
+    (call: () => Promise<unknown>) =>
+      void run(call, () => {
+        onEdited();
+        void load();
+      }),
+    [run, onEdited, load],
+  );
+
+  if (!fields) return <p className="side-note">{t("Reading…")}</p>;
+  if (fields.length === 0) return <p className="side-note">{t("No form fields.")}</p>;
+
+  // What can be filled in here. A field the file gives no type (a form made
+  // for XFA readers often has none), a push button and a signature field get
+  // no box to type in: typing into one only ever ended in the engine's
+  // refusal, after the words had been typed (2026-10-03 audit).
+  const fillable = fields.filter((field) => ["text", "checkbox", "radio", "dropdown", "list"].includes(field.kind));
+  const signatures = fields.filter((field) => field.kind === "signature").length;
+  const untyped = fields.filter((field) => field.kind === "unknown").length;
+  const label = (field: TitanPdfFormField) => field.alternateName ?? field.name;
 
   return (
     <>
-      {hasXfa && (
-        <p className="callout">Saving removes this form's older XFA copy.</p>
-      )}
+      {hasXfa && <p className="callout">{t("Saving removes this form's older XFA copy.")}</p>}
+      {fillable.length === 0 && <p className="side-note">{t("Nothing in this form can be filled in here.")}</p>}
       <ul className="list form-list side-section">
-        {fields.map((field) => (
+        {fillable.map((field) => (
           <li key={field.id} className="form-field">
-            {field.kind === "checkbox" || field.kind === "radio" ? (
+            {field.kind === "checkbox" ? (
               <label className="check">
                 <input
                   type="checkbox"
+                  disabled={field.readOnly}
                   checked={(field.value.text ?? "Off") !== "Off"}
-                  onChange={(event) => {
-                    void run(() => engine.setPdfFormChecked(documentId, field.id, event.target.checked), () => {
-                      onEdited();
-                      void load();
-                    });
-                  }}
+                  onChange={(event) => change(() => engine.setPdfFormChecked(documentId, field.id, event.target.checked))}
                 />
-                <span>{field.alternateName ?? field.name}</span>
+                <span>{label(field)}</span>
+              </label>
+            ) : field.kind === "radio" ? (
+              <fieldset className="field-block radio-group" disabled={field.readOnly}>
+                <legend className="control-label">{label(field)}</legend>
+                {field.options.length === 0 ? (
+                  <label className="check">
+                    <input
+                      type="checkbox"
+                      checked={(field.value.text ?? "Off") !== "Off"}
+                      onChange={(event) => change(() => engine.setPdfFormChecked(documentId, field.id, event.target.checked))}
+                    />
+                    <span>{label(field)}</span>
+                  </label>
+                ) : (
+                  field.options.map((option) => (
+                    <label key={option.exportValue} className="check">
+                      <input
+                        type="radio"
+                        name={`field-${field.id}`}
+                        checked={field.value.text === option.exportValue}
+                        onChange={() => change(() => engine.setPdfFormButtonValue(documentId, field.id, option.exportValue))}
+                      />
+                      <span>{option.label || option.exportValue}</span>
+                    </label>
+                  ))
+                )}
+              </fieldset>
+            ) : field.kind === "dropdown" || field.kind === "list" ? (
+              <label className="field-block">
+                <span className="control-label">{label(field)}</span>
+                <select
+                  className="field"
+                  disabled={field.readOnly}
+                  multiple={field.kind === "list" && field.multiSelect}
+                  value={field.kind === "list" && field.multiSelect ? field.value.choices : (field.value.choices[0] ?? field.value.text ?? "")}
+                  onChange={(event) => {
+                    const values = [...event.target.selectedOptions].map((option) => option.value).filter((value) => value !== "");
+                    change(() => engine.setPdfFormChoices(documentId, field.id, values));
+                  }}
+                >
+                  {!(field.kind === "list" && field.multiSelect) && <option value="">—</option>}
+                  {field.options.map((option) => (
+                    <option key={option.exportValue} value={option.exportValue}>
+                      {option.label || option.exportValue}
+                    </option>
+                  ))}
+                </select>
               </label>
             ) : (
               <label className="field-block">
-                <span className="control-label">{field.alternateName ?? field.name}</span>
-                <input
-                  className="field"
-                  type="text"
-                  defaultValue={field.value.text ?? ""}
-                  onBlur={(event) => {
-                    if (event.target.value === (field.value.text ?? "")) return;
-                    void run(() => engine.setPdfFormText(documentId, field.id, event.target.value), () => {
-                      onEdited();
-                      void load();
-                    });
-                  }}
-                />
+                <span className="control-label">{label(field)}</span>
+                {field.multiline ? (
+                  <textarea
+                    className="field"
+                    rows={3}
+                    disabled={field.readOnly}
+                    defaultValue={field.value.text ?? ""}
+                    onBlur={(event) => {
+                      if (event.target.value === (field.value.text ?? "")) return;
+                      const value = event.target.value;
+                      change(() => engine.setPdfFormText(documentId, field.id, value));
+                    }}
+                  />
+                ) : (
+                  <input
+                    className="field"
+                    type="text"
+                    disabled={field.readOnly}
+                    defaultValue={field.value.text ?? ""}
+                    onBlur={(event) => {
+                      if (event.target.value === (field.value.text ?? "")) return;
+                      const value = event.target.value;
+                      change(() => engine.setPdfFormText(documentId, field.id, value));
+                    }}
+                  />
+                )}
               </label>
             )}
           </li>
         ))}
       </ul>
-      <button
-        type="button"
-        className="btn btn-secondary btn-block"
-        onClick={() =>
-          void run(() => engine.flattenPdfForm(documentId), () => {
-            onEdited();
-            void load();
-          })
-        }
-      >
-        Flatten the form
+      {signatures > 0 && (
+        <p className="side-note">
+          {tn("{n} signature field: sign it with Sign.", "{n} signature fields: sign them with Sign.", signatures)}
+        </p>
+      )}
+      {untyped > 0 && (
+        <p className="side-note">
+          {untyped === 1 ? "1 field" : `${untyped} fields`} can only be filled in the program the form was made for.
+        </p>
+      )}
+      <button type="button" className="btn btn-secondary btn-block" onClick={() => change(() => engine.flattenPdfForm(documentId))}>
+        {t("Flatten the form")}
       </button>
     </>
   );
@@ -454,7 +530,7 @@ function OutlinePanel({ engine, documentId, pageIndex, onGoToPage, onEdited, onE
 
   const add = (event: FormEvent) => {
     event.preventDefault();
-    const name = title.trim() || `Page ${pageIndex + 1}`;
+    const name = title.trim() || t("Page {n}", { n: pageIndex + 1 });
     void run(
       () =>
         engine.addPdfBookmark(
@@ -485,18 +561,18 @@ function OutlinePanel({ engine, documentId, pageIndex, onGoToPage, onEdited, onE
       <form className="stack side-section" onSubmit={add}>
         <label className="field-block">
           <span className="control-label">Bookmark page {pageIndex + 1} as</span>
-          <input className="field" value={title} onChange={(event) => setTitle(event.target.value)} placeholder={`Page ${pageIndex + 1}`} />
+          <input className="field" value={title} onChange={(event) => setTitle(event.target.value)} placeholder={t("Page {n}", { n: pageIndex + 1 })} />
         </label>
         <button type="submit" className="btn btn-primary btn-block">
           <Icon name="bookmark" size={16} />
-          Add bookmark
+          {t("Add bookmark")}
         </button>
       </form>
-      <Section title="In this document">
+      <Section title={t("In this document")}>
         {!bookmarks ? (
-          <p className="side-note">Reading…</p>
+          <p className="side-note">{t("Reading…")}</p>
         ) : bookmarks.length === 0 ? (
-          <p className="side-note">No bookmarks.</p>
+          <p className="side-note">{t("No bookmarks.")}</p>
         ) : (
           <ul className="list">
             {bookmarks.map((bookmark) => (
@@ -515,7 +591,7 @@ function OutlinePanel({ engine, documentId, pageIndex, onGoToPage, onEdited, onE
                 <button
                   type="button"
                   className="icon-button"
-                  aria-label={`Delete ${bookmark.title}`}
+                  aria-label={t("Delete {name}", { name: bookmark.title })}
                   onClick={() =>
                     void run(() => engine.deletePdfBookmark(documentId, bookmark.id), () => {
                       onEdited();
@@ -602,7 +678,7 @@ function SignPanel({ engine, bytes, password, version, onReplaceBytes, onError, 
       } as never),
     );
     if (signed) {
-      await onReplaceBytes(signed, certify ? "Document certified" : "Document signed");
+      await onReplaceBytes(signed, certify ? t("Document certified") : t("Document signed"));
       await load();
     }
   };
@@ -614,26 +690,26 @@ function SignPanel({ engine, bytes, password, version, onReplaceBytes, onError, 
         <p>
           Sign by hand with{" "}
           <button type="button" className="link" onClick={() => onOpen({ kind: "tool", tool: "ink" })}>
-            Freehand
+            {t("Freehand")}
           </button>{" "}
           or{" "}
           <button type="button" className="link" onClick={() => onOpen({ kind: "tool", tool: "image" })}>
-            Image
+            {t("Image")}
           </button>
           .
         </p>
       </div>
 
-      <Section title="Signatures">
+      <Section title={t("Signatures")}>
         {!checks ? (
-          <p className="side-note">Checking…</p>
+          <p className="side-note">{t("Checking…")}</p>
         ) : checks.length === 0 ? (
-          <p className="side-note">Not signed.</p>
+          <p className="side-note">{t("Not signed.")}</p>
         ) : (
           <ul className="list signatures">
             {checks.map((check, index) => (
               <li key={check.fieldName ?? index}>
-                <strong>{check.name ?? check.fieldName ?? "Signature"}</strong>
+                <strong>{check.name ?? check.fieldName ?? t("Signature")}</strong>
                 <span>{check.summary}</span>
                 {/* Three separate findings, because they are three separate claims. */}
                 <ul>
@@ -654,38 +730,38 @@ function SignPanel({ engine, bytes, password, version, onReplaceBytes, onError, 
         )}
       </Section>
 
-      <Section title="Sign with">
+      <Section title={t("Sign with")}>
         {!identity ? (
           <>
             <form className="stack sub-card" onSubmit={(event) => guard(() => openIdentity(event))()}>
-              <strong>Your certificate</strong>
+              <strong>{t("Your certificate")}</strong>
               <label className="file-field">
                 <input type="file" accept=".p12,.pfx" onChange={(event) => setCertificateFile(event.target.files?.[0] ?? null)} />
                 <span className="btn btn-secondary">
                   <Icon name="upload" size={16} />
-                  {certificateFile ? certificateFile.name : "Choose .p12 or .pfx"}
+                  {certificateFile ? certificateFile.name : t("Choose .p12 or .pfx")}
                 </span>
               </label>
               <label className="field-block">
-                <span className="control-label">Password</span>
+                <span className="control-label">{t("Password")}</span>
                 <input className="field" name="passphrase" type="password" autoComplete="off" />
               </label>
               <button type="submit" className="btn btn-primary btn-block" disabled={!certificateFile}>
-                Use this certificate
+                {t("Use this certificate")}
               </button>
             </form>
             <form className="stack sub-card" onSubmit={(event) => guard(() => createIdentity(event))()}>
-              <strong>New certificate</strong>
+              <strong>{t("New certificate")}</strong>
               <label className="field-block">
-                <span className="control-label">Your name</span>
+                <span className="control-label">{t("Your name")}</span>
                 <input className="field" name="name" autoComplete="name" required />
               </label>
               <label className="field-block">
-                <span className="control-label">Password</span>
+                <span className="control-label">{t("Password")}</span>
                 <input className="field" name="passphrase" type="password" autoComplete="new-password" required />
               </label>
               <button type="submit" className="btn btn-secondary btn-block">
-                Create and download
+                {t("Create and download")}
               </button>
             </form>
           </>
@@ -697,23 +773,23 @@ function SignPanel({ engine, bytes, password, version, onReplaceBytes, onError, 
                 {identity.certificate.subject}
                 <br />
                 {identity.certificate.selfSigned
-                  ? "Self-signed"
-                  : `Issued by ${identity.certificate.issuer}`}
+                  ? t("Self-signed")
+                  : t("Issued by {issuer}", { issuer: identity.certificate.issuer })}
               </span>
             </p>
             <label className="field-block">
-              <span className="control-label">Reason (optional)</span>
-              <input className="field" value={reason} onChange={(event) => setReason(event.target.value)} placeholder="I approve this document" />
+              <span className="control-label">{t("Reason (optional)")}</span>
+              <input className="field" value={reason} onChange={(event) => setReason(event.target.value)} placeholder={t("I approve this document")} />
             </label>
             <button type="button" className="btn btn-primary btn-block" onClick={() => void sign(false)}>
-              Sign
+              {t("Sign")}
             </button>
             <div className="button-grid">
               <button type="button" className="btn btn-secondary" disabled={(checks?.length ?? 0) > 0} onClick={() => void sign(true)}>
-                Certify
+                {t("Certify")}
               </button>
               <button type="button" className="btn btn-secondary" onClick={() => setIdentity(null)}>
-                Use another
+                {t("Use another")}
               </button>
             </div>
           </div>
@@ -758,9 +834,16 @@ function ProtectPanel({ engine, bytes, password, version, onReplaceBytes, onErro
    * change anything.
    */
   const [controlling, setControlling] = useState("");
+  // Someone's signature on the file, which a new password ends: said before
+  // the button is pressed, rather than refused after.
+  const [signed, setSigned] = useState(false);
 
   useEffect(() => {
     void run(async () => engine.pdfSecurityInfo(await bytes(), password), setSecurity);
+    void bytes()
+      .then((data) => engine.pdfSignatureInfo(data, password))
+      .then((info) => setSigned(info.count > 0))
+      .catch(() => setSigned(false));
   }, [engine, bytes, password, run, version]);
 
   const encrypted = security?.encrypted ?? false;
@@ -769,12 +852,12 @@ function ProtectPanel({ engine, bytes, password, version, onReplaceBytes, onErro
 
   const write = (next: string | null) =>
     guard(async () => {
-      const written = await run(async () => engine.setPdfSecurity(await bytes(), current, next, null, EVERYTHING_ALLOWED, false));
+      const written = await run(async () => engine.setPdfSecurity(await bytes(), current, next, null, EVERYTHING_ALLOWED, signed));
       if (!written) return;
       setChosen("");
       setAgain("");
       setControlling("");
-      await onReplaceBytes(written, next === null ? "Password removed" : "Password set", next);
+      await onReplaceBytes(written, next === null ? t("Password removed") : t("Password set"), next);
     });
 
   const mismatch = again !== "" && again !== chosen;
@@ -785,15 +868,15 @@ function ProtectPanel({ engine, bytes, password, version, onReplaceBytes, onErro
         <Icon name={encrypted ? "lock" : "unlock"} size={18} />
         <span>
           {security === null
-            ? "Checking…"
+            ? t("Checking…")
             : encrypted
-              ? "Password protected"
-              : "Not protected"}
+              ? t("Password protected")
+              : t("Not protected")}
         </span>
       </p>
       {needsControlling && (
         <label className="field-block">
-          <span className="control-label">Owner password</span>
+          <span className="control-label">{t("Owner password")}</span>
           <input
             className="field"
             type="password"
@@ -811,11 +894,11 @@ function ProtectPanel({ engine, bytes, password, version, onReplaceBytes, onErro
         }}
       >
         <label className="field-block">
-          <span className="control-label">{encrypted ? "New password" : "Password"}</span>
+          <span className="control-label">{encrypted ? t("New password") : t("Password")}</span>
           <input className="field" type="password" autoComplete="new-password" value={chosen} onChange={(event) => setChosen(event.target.value)} />
         </label>
         <label className="field-block">
-          <span className="control-label">Confirm password</span>
+          <span className="control-label">{t("Confirm password")}</span>
           <input
             className="field"
             type="password"
@@ -825,19 +908,20 @@ function ProtectPanel({ engine, bytes, password, version, onReplaceBytes, onErro
             onChange={(event) => setAgain(event.target.value)}
           />
         </label>
-        {mismatch && <p className="field-error">The two passwords are not the same.</p>}
+        {mismatch && <p className="field-error">{t("The two passwords are not the same.")}</p>}
         <button type="submit" className="btn btn-primary btn-block" disabled={!ready}>
           <Icon name="lock" size={16} />
-          {encrypted ? "Change the password" : "Set the password"}
+          {encrypted ? t("Change the password") : t("Set the password")}
         </button>
       </form>
       {encrypted && (
         <button type="button" className="btn btn-secondary btn-block" disabled={needsControlling && controlling === ""} onClick={write(null)}>
           <Icon name="unlock" size={16} />
-          Remove the password
+          {t("Remove the password")}
         </button>
       )}
-      <p className="side-note">Keep it safe: it can't be recovered.</p>
+      {signed && <p className="side-note">{t("This file is signed. Changing its password rewrites it, so the signature will no longer verify.")}</p>}
+      <p className="side-note">{t("Keep it safe: it can't be recovered.")}</p>
     </>
   );
 }

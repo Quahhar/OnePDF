@@ -120,7 +120,27 @@ pub fn import_pages(
     if let Some(reason) = super::edit::page_restructure_refusal(&target_document) {
         return Err(CoreError::Encode(reason));
     }
-    let source_document = PdfDocument::parse_with_password(source, source_password)?;
+    let mut source_bytes = std::borrow::Cow::Borrowed(source);
+    let mut source_document = PdfDocument::parse_with_password(&source_bytes, source_password)?;
+    if source_document.recovered || source_document.last_xref_offset.is_none() {
+        // A damaged file is repaired first, as one opened to be edited is
+        // (`Document::open_with_password`), and its pages come from the repair.
+        if let Ok(Some(repaired)) = super::optimize::repair_pdf(&source_bytes, source_password) {
+            source_document = PdfDocument::parse_with_password(&repaired, source_password)?;
+            source_bytes = std::borrow::Cow::Owned(repaired);
+        }
+    }
+    // A form's fields live in its catalogue, which pages copied into another
+    // file cannot bring. Its pages come flattened instead, the fields drawn as
+    // they are filled in, rather than not at all.
+    let has_widgets = pages(&source_document)
+        .iter()
+        .any(|page| validate_importable_page(&source_document, page).is_err());
+    if has_widgets {
+        if let Ok(flat) = super::flatten::flatten_pdf_with_password(&source_bytes, source_password) {
+            source_document = PdfDocument::parse_with_password(&flat.bytes, source_password)?;
+        }
+    }
     if source_document.recovered || source_document.last_xref_offset.is_none() {
         return Err(CoreError::Encode(
             "pages cannot be imported from a damaged PDF opened through object recovery"
@@ -311,6 +331,22 @@ pub fn import_pages(
             if let Some(value) = patch.catalog_value {
                 catalog.set("StructTreeRoot", value);
             }
+        }
+    }
+    // The target's pages keep their labels; the pages brought in continue the
+    // numbering of the page before them (page_labels.rs).
+    if catalog.contains("PageLabels") {
+        if let Some(before) = super::page_labels::read(&target_document, target_pages.len()) {
+            let at = at as usize;
+            let order: Vec<Option<usize>> = (0..at)
+                .map(Some)
+                .chain(std::iter::repeat_n(None, imported_page_ids.len()))
+                .chain((at..target_pages.len()).map(Some))
+                .collect();
+            catalog.set(
+                "PageLabels",
+                super::page_labels::tree(&super::page_labels::moved(&before, &order)),
+            );
         }
     }
     objects.push((root_id, Object::Dictionary(catalog)));

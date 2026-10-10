@@ -4,6 +4,9 @@ use one_pdf::codec::pdf::canvas::{PdfCanvasBounds, PdfCanvasElementKind};
 use one_pdf::codec::pdf::page_ops::{
     crop_page, duplicate_page, import_pages, merge_documents, merge_documents_with_passwords,
 };
+use one_pdf::codec::pdf::document::PdfDocument;
+use one_pdf::codec::pdf::object::Object;
+use one_pdf::codec::pdf::page::pages;
 use one_pdf::codec::pdf::writer::write_text_pdf;
 use one_pdf::codec::FormatId;
 use one_pdf::core::document::Document;
@@ -153,11 +156,53 @@ fn encrypted_targets_and_sources_merge_with_their_user_passwords() {
 }
 
 #[test]
-fn importing_an_unflattened_form_refuses_before_copying_orphans() {
+fn a_form_is_imported_flattened_rather_than_refused() {
+    // Its fields live in its catalogue, which an import cannot bring: the
+    // pages come with the fields drawn on them instead of as widgets.
     let target = write_text_pdf("Target").expect("target");
-    let error = import_pages(&target, "", &fixture("titan-acroform.pdf"), "", &[0], 1)
-        .expect_err("a widget without its catalogue field tree would be broken");
-    assert!(error.to_string().contains("form widgets"), "{error}");
+    let merged = import_pages(&target, "", &fixture("titan-acroform.pdf"), "", &[0], 1)
+        .expect("a form's pages are imported, flattened");
+    let document = PdfDocument::parse(&merged).expect("merged");
+    assert_eq!(pages(&document).len(), 2);
+    let imported = &pages(&document)[1];
+    let widgets = document
+        .resolve_in(&imported.dict, "Annots")
+        .and_then(Object::as_array)
+        .map_or(0, |annotations| {
+            annotations
+                .iter()
+                .filter(|annotation| {
+                    document.resolve(annotation).as_dict().and_then(|dict| dict.get("Subtype")).and_then(Object::as_name)
+                        == Some("Widget")
+                })
+                .count()
+        });
+    assert_eq!(widgets, 0, "a widget came without its field");
+}
+
+#[test]
+fn a_page_of_a_form_can_be_deleted_and_its_fields_go_with_it() {
+    // The form on page 1, a page of text after it.
+    let form = fixture("titan-acroform.pdf");
+    let two = import_pages(&form, "", &write_text_pdf("After the form").expect("text"), "", &[0], 1)
+        .expect("a page after the form");
+    let fields = Document::open(&two, FormatId::Pdf).expect("open").pdf_form_fields().expect("fields").len();
+    assert!(fields > 0, "the fixture has no fields");
+
+    // Deleting the page after the form keeps every field.
+    let mut document = Document::open(&two, FormatId::Pdf).expect("open");
+    document.delete_pdf_canvas_page(1).expect("the page without fields goes");
+    let kept = Document::open(&document.encode().expect("save"), FormatId::Pdf).expect("reopen");
+    assert_eq!(kept.pdf_form_fields().expect("fields").len(), fields);
+
+    // Deleting the form's page takes its fields out of the form.
+    let mut document = Document::open(&two, FormatId::Pdf).expect("open");
+    document.delete_pdf_canvas_page(0).expect("a page with fields can be deleted");
+    let saved = document.encode().expect("save");
+    let reopened = Document::open(&saved, FormatId::Pdf).expect("reopen");
+    assert_eq!(reopened.pdf_canvas_pages().expect("pages").len(), 1);
+    assert_eq!(reopened.pdf_form_fields().expect("fields").len(), 0, "fields of a deleted page are still listed");
+    assert!(!PdfDocument::parse(&saved).expect("parse").recovered);
 }
 
 /// A PDF whose pages all draw with one shared font object.
@@ -221,4 +266,16 @@ fn a_page_duplicated_twice_is_two_independent_copies() {
     let target = write_text_pdf("Target").expect("target");
     let twice = import_pages(&target, "", &source, "", &[0, 0], 1).expect("import one page twice");
     assert_eq!(page_texts(&twice), ["Target", "only", "only"]);
+}
+
+#[test]
+fn pages_are_imported_from_a_damaged_file_once_it_is_repaired() {
+    let target = fixture("titan-sample.pdf");
+    let damaged = fixture("titan-damaged.pdf");
+    let before = pages(&PdfDocument::parse(&target).expect("target")).len();
+    let merged = import_pages(&target, "", &damaged, "", &[0], before as u32)
+        .expect("a damaged source is repaired, not refused");
+    let after = PdfDocument::parse(&merged).expect("merged");
+    assert!(!after.recovered);
+    assert_eq!(pages(&after).len(), before + 1);
 }

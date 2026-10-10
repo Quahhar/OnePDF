@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../rust/api/pdf_canvas.dart' as pdf;
 import '../../session.dart';
 import '../common.dart';
+import '../../app/i18n.dart';
 
 /// AcroForm filling, with the form session's own undo stack.
 ///
@@ -31,11 +32,11 @@ class _FormsPanelState extends State<FormsPanel> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Forms'),
+        title: Text(t('Fill form')),
         actions: [
           IconButton(
             icon: const Icon(Icons.undo),
-            tooltip: 'Undo form edit',
+            tooltip: t('Undo form edit'),
             onPressed: () => _run(() => guardSync(
                   context,
                   () => pdf.undoPdfForm(id: widget.session.id),
@@ -43,7 +44,7 @@ class _FormsPanelState extends State<FormsPanel> {
           ),
           IconButton(
             icon: const Icon(Icons.redo),
-            tooltip: 'Redo form edit',
+            tooltip: t('Redo form edit'),
             onPressed: () => _run(() => guardSync(
                   context,
                   () => pdf.redoPdfForm(id: widget.session.id),
@@ -54,12 +55,8 @@ class _FormsPanelState extends State<FormsPanel> {
               if (value != 'flatten') return;
               if (!await confirm(
                 context,
-                title: 'Flatten the form?',
-                message:
-                    'Field values become part of the page drawing. The form '
-                    'stops being interactive, and that cannot be undone by '
-                    'refilling it.',
-                confirmLabel: 'Flatten',
+                title: t('Flatten the form?'),
+                confirmLabel: t('Flatten'),
                 destructive: true,
               )) {
                 return;
@@ -68,30 +65,26 @@ class _FormsPanelState extends State<FormsPanel> {
               _run(() => guardSync(
                     context,
                     () => pdf.flattenPdfForm(id: widget.session.id),
-                    success: 'Form flattened',
+                    success: t('Form flattened'),
                   ));
             },
-            itemBuilder: (context) => const [
-              PopupMenuItem(value: 'flatten', child: Text('Flatten form')),
+            itemBuilder: (context) => [
+              PopupMenuItem(value: 'flatten', child: Text(t('Flatten form'))),
             ],
           ),
         ],
       ),
       body: fields.isEmpty
-          ? const EmptyState(
-              'This document has no form fields.',
+          ? EmptyState(
+              t('No form fields'),
               icon: Icons.edit_note_outlined,
             )
           : ListView(
               children: [
                 if (hasXfa)
-                  const ListTile(
+                  ListTile(
                     leading: Icon(Icons.warning_amber_outlined),
-                    title: Text('This form carries XFA'),
-                    subtitle: Text(
-                      'The AcroForm fields below are edited; the XFA half is '
-                      'preserved untouched.',
-                    ),
+                    title: Text(t('This form carries XFA')),
                   ),
                 for (final field in fields) _field(context, field),
               ],
@@ -101,15 +94,16 @@ class _FormsPanelState extends State<FormsPanel> {
 
   Widget _field(BuildContext context, pdf.TitanPdfFormField field) {
     final label = field.alternateName ?? field.name;
-    final subtitle = '${field.kind.name}'
-        '${field.readOnly ? " · read-only" : ""}'
-        '${field.required_ ? " · required" : ""}';
+    final subtitle = [
+      if (field.readOnly) t('Read-only'),
+      if (field.required_) t('Required'),
+    ].join(' · ');
 
     switch (field.kind) {
       case pdf.TitanPdfFormFieldKind.checkbox:
         return SwitchListTile(
           title: Text(label),
-          subtitle: Text(subtitle),
+          subtitle: subtitle.isEmpty ? null : Text(subtitle),
           value: field.value.text == 'Off' ? false : field.value.text != null,
           onChanged: field.readOnly
               ? null
@@ -126,10 +120,12 @@ class _FormsPanelState extends State<FormsPanel> {
       case pdf.TitanPdfFormFieldKind.radio:
       case pdf.TitanPdfFormFieldKind.dropdown:
       case pdf.TitanPdfFormFieldKind.list:
+        final chosen = field.value.choices.join(', ');
         return ListTile(
           title: Text(label),
-          subtitle: Text('$subtitle\n${field.value.choices.join(", ")}'),
-          isThreeLine: true,
+          subtitle: chosen.isEmpty
+              ? null
+              : Text(chosen, maxLines: 1, overflow: TextOverflow.ellipsis),
           trailing: PopupMenuButton<String>(
             enabled: !field.readOnly,
             onSelected: (value) => _run(() => guardSync(
@@ -160,19 +156,17 @@ class _FormsPanelState extends State<FormsPanel> {
         return ListTile(
           leading: const Icon(Icons.draw_outlined),
           title: Text(label),
-          subtitle: const Text(
-            'Signature field. This engine detects signatures; it does not '
-            'create or verify them.',
-          ),
         );
 
       case pdf.TitanPdfFormFieldKind.text:
       case pdf.TitanPdfFormFieldKind.pushButton:
       case pdf.TitanPdfFormFieldKind.unknown:
+        final typed = field.value.text ?? '';
         return ListTile(
           title: Text(label),
-          subtitle: Text('$subtitle\n${field.value.text ?? "Empty"}'),
-          isThreeLine: true,
+          subtitle: typed.isEmpty
+              ? null
+              : Text(typed, maxLines: 2, overflow: TextOverflow.ellipsis),
           trailing: Row(
             mainAxisSize: MainAxisSize.min,
             children: [

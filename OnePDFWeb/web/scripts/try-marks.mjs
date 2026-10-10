@@ -48,7 +48,9 @@ const check = (condition, message) => {
 const server = await createServer({ root: paths.webRoot, server: { port: 0, strictPort: false }, logLevel: "warn" });
 await server.listen();
 const origin = `http://localhost:${server.httpServer.address().port}`;
-const browser = await chromium.launch({ channel: "chrome", headless: !headed });
+const browser = await chromium.launch(
+  process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH, headless: !headed } : { channel: "chrome", headless: !headed },
+);
 
 try {
   const context = await browser.newContext({ viewport: { width: 1280, height: 1100 }, deviceScaleFactor: 1 });

@@ -6,6 +6,7 @@ import '../billing.dart';
 import '../config.dart';
 import '../pro.dart';
 import 'common.dart';
+import '../app/i18n.dart';
 
 /// The subscription screen, and the place the store links legally have to live.
 ///
@@ -43,45 +44,19 @@ class _PaywallState extends State<Paywall> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('OnePDF Pro')),
+      appBar: AppBar(),
       body: AnimatedBuilder(
         animation: Billing.instance,
         builder: (context, _) => ListView(
           padding: const EdgeInsets.all(24),
           children: [
+            Icon(Icons.block_rounded, size: 48, color: Theme.of(context).colorScheme.primary),
+            const SizedBox(height: 12),
             Text(
-              widget.highlight == null
-                  ? 'Everything in the editor, unlocked'
-                  : '${widget.highlight!.title} is part of OnePDF Pro',
+              t('Remove ads'),
+              textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.headlineSmall,
             ),
-            const SizedBox(height: 20),
-
-            for (final feature in _features)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: Icon(
-                  feature.icon,
-                  color: feature == widget.highlight
-                      ? Theme.of(context).colorScheme.primary
-                      : null,
-                ),
-                title: Text(
-                  feature.title,
-                  style: feature == widget.highlight
-                      ? const TextStyle(fontWeight: FontWeight.w700)
-                      : null,
-                ),
-                subtitle: Text(feature.subtitle),
-              ),
-            if (Config.hasAds)
-              const ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: Icon(Icons.block),
-                title: Text('No ads'),
-                subtitle: Text('The occasional full-screen ad stops entirely'),
-              ),
-
             const SizedBox(height: 16),
             ..._purchaseSection(context),
 
@@ -89,19 +64,20 @@ class _PaywallState extends State<Paywall> {
             if (Config.privacyPolicyUrl.isNotEmpty)
               TextButton(
                 onPressed: () => _open(Config.privacyPolicyUrl),
-                child: const Text('Privacy policy'),
+                child: Text(t('Privacy policy')),
               ),
             if (Config.termsUrl.isNotEmpty)
               TextButton(
                 onPressed: () => _open(Config.termsUrl),
-                child: const Text('Terms of use'),
+                child: Text(t('Terms of use')),
               ),
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 12),
+            // The stores require the renewal terms in the purchase flow.
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
               child: Text(
-                'Subscriptions renew automatically until cancelled. Manage or '
-                'cancel in the Play Store at any time.',
-                style: TextStyle(fontSize: 12),
+                t('Renews automatically. Cancel anytime in your store.'),
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 12),
               ),
             ),
           ],
@@ -110,37 +86,19 @@ class _PaywallState extends State<Paywall> {
     );
   }
 
-  /// The highlighted feature first, then the rest in their declared order.
-  List<ProFeature> get _features {
-    final highlight = widget.highlight;
-    if (highlight == null) return ProFeature.values;
-    return [highlight, ...ProFeature.values.where((f) => f != highlight)];
-  }
-
   List<Widget> _purchaseSection(BuildContext context) {
     final billing = Billing.instance;
 
     if (!billing.configured) {
-      return const [
-        Card(
-          child: Padding(
-            padding: EdgeInsets.all(16),
-            child: Text(
-              'Purchases are not configured in this build, so every feature '
-              'above is already available and nothing is being charged for.',
-            ),
-          ),
-        ),
-      ];
+      return const [];
     }
 
     if (billing.isPro) {
-      return const [
+      return [
         Card(
           child: ListTile(
             leading: Icon(Icons.workspace_premium),
-            title: Text('You have OnePDF Pro'),
-            subtitle: Text('Every tool is unlocked.'),
+            title: Text(t('No ads')),
           ),
         ),
       ];
@@ -168,16 +126,10 @@ class _PaywallState extends State<Paywall> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  billing.offeringsError ??
-                      'Subscriptions could not be loaded.',
-                  style: Theme.of(context).textTheme.bodyMedium,
-                ),
-                const SizedBox(height: 12),
                 FilledButton.tonalIcon(
                   onPressed: billing.refreshOfferings,
                   icon: const Icon(Icons.refresh),
-                  label: const Text('Try again'),
+                  label: Text(t('Try again')),
                 ),
               ],
             ),
@@ -207,7 +159,7 @@ class _PaywallState extends State<Paywall> {
 
   Widget _restoreButton() => TextButton(
     onPressed: _busy ? null : _restore,
-    child: const Text('Restore purchases'),
+    child: Text(t('Restore purchases')),
   );
 
   Future<void> _buy(Package package) async {
@@ -230,7 +182,7 @@ class _PaywallState extends State<Paywall> {
       Navigator.pop(context);
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('No active subscription found.')),
+        SnackBar(content: Text(t('No active subscription found.'))),
       );
     }
   }

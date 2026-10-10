@@ -133,15 +133,6 @@
   font-size: 14px;
 }
 
-.landing-private {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  margin: 6px 0 0;
-  color: var(--color-accent-2-800);
-  font-size: 14px;
-}
-
 .landing-section {
   padding: 40px 0 8px;
 }
@@ -278,12 +269,47 @@
   text-decoration: underline;
 }
 
-.footer-legal {
+/* The copyright, and the page in other languages. */
+.footer-bottom {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
   margin: 40px 0 0;
   padding-top: 20px;
   border-top: 1px solid var(--color-neutral-300);
+}
+
+.footer-legal {
+  margin: 0;
   color: var(--color-neutral-700);
   font-size: 13px;
+}
+
+.footer-languages ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+
+.footer-languages a {
+  color: var(--color-neutral-700);
+  text-decoration: none;
+}
+
+.footer-languages a:hover {
+  color: var(--color-text);
+  text-decoration: underline;
+}
+
+.footer-languages a[aria-current] {
+  color: var(--color-text);
+  font-weight: 600;
 }
 
 .footer-heading {
@@ -316,16 +342,200 @@
   font-size: 24px;
 }
 
-.article-section > p {
+.article-section > p,
+.article-section > ul,
+.article-section > ol {
   color: var(--color-neutral-800);
   font-size: 17px;
   line-height: 1.6;
+}
+
+.article-section > ul,
+.article-section > ol {
+  margin: 0 0 16px;
+  padding-left: 24px;
+}
+
+.article-section li {
+  margin: 0 0 8px;
+  padding-left: 4px;
+}
+
+.article-section > p a,
+.article-section li a,
+.article-meta a {
+  color: var(--color-accent-700);
+  text-underline-offset: 3px;
+}
+
+.article-section h2 a {
+  color: inherit;
+  text-underline-offset: 4px;
+}
+
+.article-section h2 a:hover {
+  color: var(--color-accent-700);
+}
+
+/* "Tools in this guide": the related-tools chips, under the guide's measure. */
+.article-section > .landing-related {
+  margin: 8px 0 48px;
+  padding: 0;
+}
+
+.article-section .landing-related li {
+  margin: 0;
+  padding: 0;
+}
+
+.article-section .landing-related a {
+  color: var(--color-text);
+}
+
+.article-section strong {
+  color: var(--color-text);
+  font-weight: 600;
+}
+
+/* The guides a tool's page links to. */
+.landing-guides {
+  display: grid;
+  gap: 12px;
+  max-width: 760px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.landing-guides li {
+  padding: 14px 18px;
+  border: 1px solid var(--color-neutral-300);
+  border-radius: 14px;
+  background: var(--color-neutral-100);
+}
+
+.landing-guides a {
+  color: var(--color-text);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.landing-guides a:hover {
+  color: var(--color-accent-800);
+  text-decoration: underline;
+}
+
+.landing-guides p {
+  margin: 4px 0 0;
+  color: var(--color-neutral-700);
+  font-size: 14.5px;
+  line-height: 1.5;
 }
 
 .article-pending {
   margin: 0 0 48px;
   color: var(--color-neutral-700);
   font-size: 17px;
+}
+
+/* A legal text's effective date, under its heading. */
+.article-meta {
+  margin: 0 0 28px;
+  color: var(--color-neutral-700);
+  font-size: 15px;
+}
+
+/* A legal text kept as written (pages.ts, `html`): its contents first, then
+   the text in the article's own measure and type. */
+.article-legal {
+  max-width: 720px;
+  color: var(--color-neutral-800);
+  font-size: 17px;
+  line-height: 1.6;
+}
+
+.article-legal h2 {
+  margin: 36px 0 10px;
+  color: var(--color-text);
+  font-size: 24px;
+  scroll-margin-top: 24px;
+}
+
+.article-legal p {
+  margin: 0 0 14px;
+}
+
+.article-legal ul {
+  margin: 0 0 14px;
+  padding-left: 22px;
+}
+
+.article-legal li {
+  margin: 0 0 8px;
+}
+
+.article-legal a {
+  color: var(--color-accent-700);
+  text-underline-offset: 3px;
+  overflow-wrap: anywhere;
+}
+
+.article-legal .callout {
+  margin: 0 0 14px;
+  padding: 16px 18px;
+  font-size: 16px;
+  line-height: 1.6;
+}
+
+.article-legal .callout p {
+  margin: 0;
+}
+
+/* A bold lead-in inside the text, not the app's callout heading. */
+.article-legal .callout strong {
+  font: inherit;
+  font-weight: 700;
+}
+
+.legal-toc {
+  margin: 0 0 28px;
+  padding: 16px 20px;
+  border: 1px solid var(--color-neutral-300);
+  border-radius: 14px;
+  background: var(--color-surface);
+  font-size: 15px;
+}
+
+.legal-toc-title {
+  margin: 0 0 8px;
+  color: var(--color-neutral-700);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.legal-toc ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  columns: 2 220px;
+  column-gap: 24px;
+}
+
+.legal-toc li {
+  margin: 0 0 4px;
+  break-inside: avoid;
+}
+
+.legal-toc a {
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.legal-toc a:hover {
+  color: var(--color-accent-700);
+  text-decoration: underline;
 }
 
 .article-questions {
@@ -362,14 +572,104 @@
 
 /* The home screen's own additions below the files. */
 
-.hero-kicker {
-  display: block;
-  margin-bottom: 10px;
-  color: var(--color-accent-700);
+/* What OnePDF is, every tool and why to use it, below the files (HomeIntro). */
+.home-intro {
+  padding-top: 40px;
+  border-top: 1px solid var(--color-neutral-300);
+}
+
+.home-intro h1 {
+  max-width: 22em;
+  margin: 0 0 12px;
+  font-size: clamp(28px, 3.4vw, 38px);
+  line-height: 1.12;
+}
+
+.home-intro-lead {
+  max-width: 44em;
+  margin: 0 0 32px;
+  color: var(--color-neutral-800);
+  font-size: 17px;
+  line-height: 1.55;
+}
+
+/* The groups flow down columns, so a long group does not leave a gap beside a short one. */
+.home-tools {
+  columns: 3 260px;
+  column-gap: 28px;
+}
+
+.home-tool-group {
+  break-inside: avoid;
+  padding-bottom: 24px;
+}
+
+.home-tool-group h2 {
+  margin: 0 0 6px 12px;
   font-family: var(--font-body);
-  font-size: 15px;
+  font-size: 13px;
   font-weight: 600;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-neutral-700);
+}
+
+.home-tool-group ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.home-tool-group a {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 9px 12px;
+  border-radius: 14px;
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.home-tool-group a:hover {
+  background: var(--color-neutral-100);
+  box-shadow: var(--shadow-sm);
+}
+
+.home-tool-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: var(--color-accent-100);
+  color: var(--color-accent-700);
+}
+
+.home-tool-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.home-tool-name {
+  font-weight: 600;
+}
+
+.home-tool-lead {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--color-neutral-700);
+  font-size: 13.5px;
+  line-height: 1.4;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.home-intro-heading {
+  margin: 28px 0 18px;
+  font-size: clamp(24px, 3vw, 30px);
 }
 
 .home + .site-footer {
@@ -387,16 +687,8 @@
 }
 
 @media (max-width: 720px) {
-  .landing-hero {
-    padding: 24px 0 36px;
-  }
-
   .landing-lead {
     font-size: 16.5px;
-  }
-
-  .dropzone {
-    padding: 24px 16px;
   }
 
   .footer-columns {
@@ -409,8 +701,197 @@
   }
 }
 
+/*
+ * A phone: the tab bar is the way home and to every tool (styles.css), so the
+ * trail back is not needed; and there is nothing to drop a file from, so the
+ * dashed box gives way to one full-width button.
+ */
+@media (max-width: 820px) {
+  .crumbs {
+    display: none;
+  }
+
+  /* The room the fixed tab bar takes at the foot is the footer's own, so
+     no strip of the page's colour lies below the footer. */
+  .site-footer {
+    padding-bottom: calc(56px + var(--tabbar));
+  }
+
+  .landing {
+    padding: 8px 16px 40px;
+  }
+
+  .landing-hero {
+    padding: 28px 0 32px;
+  }
+
+  .landing-hero h1 {
+    font-size: 32px;
+  }
+
+  .dropzone {
+    width: 100%;
+    margin-top: 10px;
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+
+  .dropzone .btn-large {
+    width: 100%;
+  }
+
+  .dropzone-note {
+    display: none;
+  }
+
+  /* Below the files on a phone: the tools as a compact two-column list of
+     names, like the Tools tab, rather than a long column of descriptions. */
+  .home-intro {
+    padding-top: 28px;
+  }
+
+  .home-intro-lead {
+    margin-bottom: 24px;
+    font-size: 16px;
+  }
+
+  .home-tool-group ul {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 2px 8px;
+  }
+
+  .home-tool-group h2 {
+    margin-left: 4px;
+  }
+
+  .home-tool-group a {
+    align-items: center;
+    gap: 10px;
+    padding: 8px 4px;
+  }
+
+  .home-tool-icon {
+    width: 30px;
+    height: 30px;
+    border-radius: 9px;
+  }
+
+  .home-tool-name {
+    font-size: 14px;
+    line-height: 1.25;
+  }
+
+  .home-tool-lead {
+    display: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .faq-item[open] summary .icon {
     transform: none;
   }
+}
+
+/* ---------------------------------------------------------- tool page extras */
+
+/* Shown unless the build sets ONEPDF_SEO_TOOL_EXTRAS=0 (site.toolPageExtras). */
+
+/* A step with its words: the number beside the name, the words under the name. */
+.step:has(p) {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-content: start;
+  align-items: center;
+  column-gap: 14px;
+  row-gap: 6px;
+}
+
+.step p {
+  grid-column: 2;
+  margin: 0;
+  color: var(--color-neutral-700);
+  font-size: 14.5px;
+  line-height: 1.5;
+}
+
+.landing-about {
+  max-width: 760px;
+}
+
+.landing-about p {
+  margin: 0 0 14px;
+  color: var(--color-neutral-800);
+  font-size: 17px;
+  line-height: 1.6;
+}
+
+.landing-features {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.landing-features li {
+  padding: 16px 18px;
+  border: 1px solid var(--color-neutral-300);
+  border-radius: 14px;
+  background: var(--color-neutral-100);
+}
+
+.landing-features h3 {
+  margin: 0 0 6px;
+  font-size: 15px;
+}
+
+.landing-features p {
+  margin: 0;
+  color: var(--color-neutral-700);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.landing-questions details {
+  border-bottom: 1px solid var(--color-neutral-300);
+}
+
+.landing-questions summary {
+  padding: 12px 0;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.landing-questions details p {
+  margin: 0 0 14px;
+  color: var(--color-neutral-700);
+  line-height: 1.55;
+}
+
+.landing-related {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.landing-related a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border: 1px solid var(--color-neutral-300);
+  border-radius: 999px;
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.landing-related a:hover {
+  border-color: var(--color-accent-300);
+  color: var(--color-accent-800);
 }

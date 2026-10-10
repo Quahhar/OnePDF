@@ -119,6 +119,7 @@ pub fn rewrite_pdf_security(
     trailer.remove("Encrypt");
     trailer.remove("Prev");
     trailer.remove("XRefStm");
+    drop_usage_rights(&mut objects, &trailer);
 
     let encryption = match &options.user_password {
         None => None,
@@ -209,13 +210,76 @@ fn signature_count(document: &PdfDocument) -> u32 {
         .objects()
         .filter(|(_, object)| {
             object.as_dict().is_some_and(|dict| {
-                dict.get("Type").and_then(Object::as_name) == Some("Sig")
-                    || (dict.contains("ByteRange") && dict.contains("Contents"))
+                (dict.get("Type").and_then(Object::as_name) == Some("Sig")
+                    || (dict.contains("ByteRange") && dict.contains("Contents")))
+                    && !is_usage_rights_signature(document, dict)
             })
         })
         .count()
         .try_into()
         .unwrap_or(u32::MAX)
+}
+
+/// Whether a signature dictionary is a usage-rights one: Adobe's "Reader
+/// extensions" (`/Perms /UR3`), which let Adobe Reader save a filled-in form.
+/// Government forms carry them. It signs nobody's content: any change to the
+/// file ends it, and Reader then treats the file as it treats any other. So it
+/// is no signature to count, and no reason to refuse a rewrite.
+pub(crate) fn is_usage_rights_signature(document: &PdfDocument, dict: &Dictionary) -> bool {
+    document
+        .resolve_in(dict, "Reference")
+        .and_then(Object::as_array)
+        .is_some_and(|references| {
+            references.iter().any(|reference| {
+                matches!(
+                    document
+                        .resolve(reference)
+                        .as_dict()
+                        .and_then(|entry| entry.get("TransformMethod"))
+                        .and_then(Object::as_name),
+                    Some("UR" | "UR3")
+                )
+            })
+        })
+}
+
+/// Take usage rights out of a file being rewritten: rewritten, they no longer
+/// verify, and Reader warns about rights that do not.
+pub(crate) fn drop_usage_rights(objects: &mut HashMap<ObjectId, Object>, trailer: &Dictionary) {
+    let Some(root) = trailer.get("Root").and_then(Object::as_reference) else {
+        return;
+    };
+    let without_rights = |perms: &mut Dictionary| {
+        perms.remove("UR");
+        perms.remove("UR3");
+        perms.is_empty()
+    };
+    let held = match objects.get(&root).and_then(Object::as_dict).and_then(|catalog| catalog.get("Perms")) {
+        Some(Object::Reference(id)) => Some(*id),
+        _ => None,
+    };
+    let emptied = match held {
+        Some(id) => match objects.get_mut(&id) {
+            Some(Object::Dictionary(perms)) => without_rights(perms),
+            _ => false,
+        },
+        None => match objects.get_mut(&root) {
+            Some(Object::Dictionary(catalog)) => match catalog.get("Perms").and_then(Object::as_dict).cloned() {
+                Some(mut perms) => {
+                    let emptied = without_rights(&mut perms);
+                    catalog.set("Perms", Object::Dictionary(perms));
+                    emptied
+                }
+                None => false,
+            },
+            _ => false,
+        },
+    };
+    if emptied {
+        if let Some(Object::Dictionary(catalog)) = objects.get_mut(&root) {
+            catalog.remove("Perms");
+        }
+    }
 }
 
 #[cfg(test)]
@@ -337,6 +401,57 @@ mod tests {
         write_full_pdf(&document, objects, &mut trailer, None).expect("write source")
     }
 
+    /// A file carrying Adobe Reader's usage rights (`/Perms /UR3`), as
+    /// government forms do: a signature dictionary, but nobody's signature.
+    fn source_with_usage_rights() -> Vec<u8> {
+        let source =
+            crate::codec::pdf::writer::write_text_pdf("a form Reader may save").expect("create source");
+        let document = PdfDocument::parse(&source).expect("parse source");
+        let mut objects: HashMap<ObjectId, Object> = document
+            .objects()
+            .map(|(id, object)| (id, object.clone()))
+            .collect();
+        let signature_id = next_object_id(&objects).expect("number");
+        let mut transform = Dictionary::new();
+        transform.set("TransformMethod", Object::Name("UR3".to_string()));
+        let mut signature = Dictionary::new();
+        signature.set("Type", Object::Name("Sig".to_string()));
+        signature.set(
+            "ByteRange",
+            Object::Array(vec![Object::Integer(0), Object::Integer(1), Object::Integer(2), Object::Integer(3)]),
+        );
+        signature.set("Contents", Object::String(vec![0x11; 64], StringFormat::Hex));
+        signature.set("Reference", Object::Array(vec![Object::Dictionary(transform)]));
+        objects.insert(signature_id, Object::Dictionary(signature));
+        let root = document.trailer.get("Root").and_then(Object::as_reference).expect("indirect catalog");
+        let mut perms = Dictionary::new();
+        perms.set("UR3", Object::Reference(signature_id));
+        if let Some(Object::Dictionary(catalog)) = objects.get_mut(&root) {
+            catalog.set("Perms", Object::Dictionary(perms));
+        }
+        let mut trailer = document.trailer.clone();
+        trailer.set("Size", Object::Integer(objects.len() as i64 + 1));
+        write_full_pdf(&document, objects, &mut trailer, None).expect("write source")
+    }
+
+    #[test]
+    fn usage_rights_are_no_signature_to_refuse_a_rewrite_for() {
+        let source = source_with_usage_rights();
+        assert_eq!(signature_info(&PdfDocument::parse(&source).expect("parse")).count, 0);
+        let options = PdfSecurityOptions {
+            user_password: Some("reader".to_string()),
+            owner_password: None,
+            permissions: PdfPermissions::all(),
+            allow_signature_invalidation: false,
+        };
+        let protected = rewrite_pdf_security(&source, "", options).expect("protected without asking");
+        let reopened = PdfDocument::parse_with_password(&protected, "reader").expect("reopen");
+        assert!(
+            reopened.catalog().expect("catalog").get("Perms").is_none(),
+            "rights that no longer verify were kept"
+        );
+    }
+
     #[test]
     fn a_signature_requires_explicit_invalidation_consent() {
         let source = source_with_signature();
@@ -422,8 +537,9 @@ pub(crate) fn signature_info(document: &PdfDocument) -> PdfSignatureInfo {
         // A signature dictionary says so, or is recognisable by carrying the
         // two keys that only it has: the byte range it covers and the
         // signature over them.
-        let is_signature = dict.get("Type").and_then(Object::as_name) == Some("Sig")
-            || (dict.contains("ByteRange") && dict.contains("Contents"));
+        let is_signature = (dict.get("Type").and_then(Object::as_name) == Some("Sig")
+            || (dict.contains("ByteRange") && dict.contains("Contents")))
+            && !is_usage_rights_signature(document, dict);
         if is_signature {
             info.count = info.count.saturating_add(1);
             // `/Reference` carrying a `/DocMDP` transform is what makes a

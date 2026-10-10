@@ -9,6 +9,7 @@ import '../../pro.dart';
 import '../../session.dart';
 import '../common.dart';
 import '../paywall.dart';
+import '../../app/i18n.dart';
 
 /// A menu row for one of the operations a subscription pays for, badged when
 /// it is not this user's yet. Still tappable: it opens the paywall, which
@@ -20,9 +21,9 @@ PopupMenuItem<String> _proItem(String value, String label) =>
         children: [
           Expanded(child: Text(label)),
           if (Pro.locked(ProFeature.mergeSplit))
-            const Padding(
+            Padding(
               padding: EdgeInsets.only(left: 8),
-              child: Badge(label: Text('PRO')),
+              child: Badge(label: Text(t('PRO'))),
             ),
         ],
       ),
@@ -59,25 +60,25 @@ class PagesPanel extends StatelessWidget {
         final count = session.pageCount;
         return Scaffold(
           appBar: AppBar(
-            title: const Text('Pages'),
+            title: Text(t('Pages')),
             actions: [
               PopupMenuButton<String>(
                 onSelected: (value) => _documentAction(context, value),
                 itemBuilder: (context) => [
-                  const PopupMenuItem(
+                  PopupMenuItem(
                     value: 'insert',
-                    child: Text('Insert blank page'),
+                    child: Text(t('Insert blank page')),
                   ),
-                  _proItem('import', 'Import pages from PDF…'),
-                  _proItem('merge', 'Merge another PDF…'),
-                  _proItem('split', 'Split into single pages'),
-                  const PopupMenuItem(
+                  _proItem('import', t('Import pages from PDF…')),
+                  _proItem('merge', t('Merge another PDF…')),
+                  _proItem('split', t('Split into single pages')),
+                  PopupMenuItem(
                     value: 'images',
-                    child: Text('Build PDF from images…'),
+                    child: Text(t('Build PDF from images…')),
                   ),
-                  const PopupMenuItem(
+                  PopupMenuItem(
                     value: 'export',
-                    child: Text('Export pages as PNG…'),
+                    child: Text(t('Export pages as PNG…')),
                   ),
                 ],
               ),
@@ -118,9 +119,8 @@ class PagesPanel extends StatelessWidget {
       case 'delete':
         if (!await confirm(
           context,
-          title: 'Delete page ${index + 1}?',
-          message: 'The page and everything on it is removed.',
-          confirmLabel: 'Delete',
+          title: t('Delete page {n}?', {'n': index + 1}),
+          confirmLabel: t('Delete'),
           destructive: true,
         )) {
           return;
@@ -183,7 +183,7 @@ class PagesPanel extends StatelessWidget {
             password: session.password,
           ),
         );
-        if (cropped != null) await onReplaceBytes(cropped, 'Cropped page ${index + 1}');
+        if (cropped != null) await onReplaceBytes(cropped, t('Cropped page {n}', {'n': index + 1}));
       case 'duplicate':
         final bytes = await session.bytes();
         if (!context.mounted) return;
@@ -197,7 +197,7 @@ class PagesPanel extends StatelessWidget {
           ),
         );
         if (result != null) {
-          await onReplaceBytes(result, 'Duplicated page ${index + 1}');
+          await onReplaceBytes(result, t('Duplicated page {n}', {'n': index + 1}));
         }
       case 'extract':
         if (!await requirePro(context, ProFeature.mergeSplit)) return;
@@ -243,8 +243,8 @@ class PagesPanel extends StatelessWidget {
         if (!context.mounted) return;
         final pageNumbers = await promptText(
           context,
-          title: 'Which pages?',
-          hint: '1,3,5-7, or blank for all',
+          title: t('Which pages?'),
+          hint: t('1,3,5-7, or blank for all'),
         );
         if (!context.mounted) return;
         // Opening the source is how its page count is known; rendering it to
@@ -268,7 +268,7 @@ class PagesPanel extends StatelessWidget {
           ),
         );
         if (merged != null) {
-          await onReplaceBytes(merged, 'Imported ${pages.length} pages');
+          await onReplaceBytes(merged, tn('Imported {n} page', 'Imported {n} pages', pages.length));
         }
       case 'merge':
         final other = await Files.pickPdf();
@@ -285,7 +285,7 @@ class PagesPanel extends StatelessWidget {
           ),
         );
         if (merged != null) {
-          await onReplaceBytes(merged, 'Merged ${other.name}');
+          await onReplaceBytes(merged, t('Merged {name}', {'name': other.name}));
         }
       case 'split':
         final bytes = await session.bytes();
@@ -338,7 +338,7 @@ class PagesPanel extends StatelessWidget {
           ),
         );
         if (built != null) {
-          await onReplaceBytes(built.bytes, 'Built from ${images.length} images');
+          await onReplaceBytes(built.bytes, tn('Built from {n} image', 'Built from {n} images', images.length));
         }
     }
   }
@@ -373,9 +373,9 @@ class PagesPanel extends StatelessWidget {
   ) async {
     final text = await promptText(
       context,
-      title: 'Page size in points',
+      title: t('Page size in points'),
       initial: '${width.toStringAsFixed(0)}x${height.toStringAsFixed(0)}',
-      hint: 'A4 is 595x842',
+      hint: t('A4 is 595x842'),
     );
     if (text == null) return null;
     final parts = text.toLowerCase().split('x');
@@ -393,9 +393,9 @@ class PagesPanel extends StatelessWidget {
   ) async {
     final text = await promptText(
       context,
-      title: 'Crop box',
+      title: t('Crop box'),
       initial: '0,0,${width.toStringAsFixed(0)},${height.toStringAsFixed(0)}',
-      hint: 'left,top,width,height in points',
+      hint: t('left,top,width,height in points'),
     );
     if (text == null) return null;
     final parts = text.split(',').map((part) => double.tryParse(part.trim())).toList();
@@ -445,23 +445,23 @@ class _PageTile extends StatelessWidget {
                 padding: const EdgeInsets.only(left: 8),
                 child: Text(
                   '${index + 1}'
-                  '${page.needsOcr ? " · scan" : ""}',
+                  '${page.needsOcr ? ' · ${t('Scan')}' : ''}',
                   style: Theme.of(context).textTheme.labelMedium,
                 ),
               ),
               PopupMenuButton<String>(
                 onSelected: onAction,
                 itemBuilder: (context) => [
-                  const PopupMenuItem(value: 'rotate', child: Text('Rotate 90°')),
-                  const PopupMenuItem(value: 'resize', child: Text('Resize…')),
-                  const PopupMenuItem(value: 'crop', child: Text('Crop…')),
-                  const PopupMenuItem(value: 'duplicate', child: Text('Duplicate')),
-                  _proItem('extract', 'Extract to file'),
+                  PopupMenuItem(value: 'rotate', child: Text(t('Rotate 90°'))),
+                  PopupMenuItem(value: 'resize', child: Text(t('Resize…'))),
+                  PopupMenuItem(value: 'crop', child: Text(t('Crop…'))),
+                  PopupMenuItem(value: 'duplicate', child: Text(t('Duplicate'))),
+                  _proItem('extract', t('Extract to file')),
                   if (index > 0)
-                    const PopupMenuItem(value: 'up', child: Text('Move up')),
+                    PopupMenuItem(value: 'up', child: Text(t('Move up'))),
                   if (index < count - 1)
-                    const PopupMenuItem(value: 'down', child: Text('Move down')),
-                  const PopupMenuItem(value: 'delete', child: Text('Delete')),
+                    PopupMenuItem(value: 'down', child: Text(t('Move down'))),
+                  PopupMenuItem(value: 'delete', child: Text(t('Delete'))),
                 ],
               ),
             ],

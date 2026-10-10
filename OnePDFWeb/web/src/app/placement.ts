@@ -9,6 +9,7 @@
  * box waiting on the page while the panel asks for it.
  */
 
+import { msg, t } from "../i18n";
 import type { Tool } from "./tools";
 
 export interface PickedImage {
@@ -23,8 +24,10 @@ export type Worded = "text" | "textBox" | "note" | "link" | "stamp";
 
 export type PlacementContent = Record<Worded, string> & { image: PickedImage | null };
 
-export const emptyContent: PlacementContent = { text: "", textBox: "", note: "", link: "", stamp: "APPROVED", image: null };
+/** Nothing typed yet, and the commonest stamp, in the language in use. */
+export const emptyContent = (): PlacementContent => ({ text: "", textBox: "", note: "", link: "", stamp: t("APPROVED"), image: null });
 
+/** A worded tool's field. Its label and placeholder are English, shown through `t()`. */
 export interface WordedField {
   label: string;
   placeholder: string;
@@ -39,39 +42,39 @@ export interface WordedField {
 
 export const wordedFields: Record<Worded, WordedField> = {
   text: {
-    label: "Text",
-    placeholder: "Your text",
+    label: msg("Text"),
+    placeholder: msg("Your text"),
     multiline: true,
     keep: false,
   },
   textBox: {
-    label: "Comment",
-    placeholder: "Your comment",
+    label: msg("Comment"),
+    placeholder: msg("Your comment"),
     multiline: true,
     keep: false,
   },
   note: {
-    label: "Note",
-    placeholder: "Your note",
+    label: msg("Note"),
+    placeholder: msg("Your note"),
     multiline: true,
     keep: false,
   },
   link: {
-    label: "Link to",
-    placeholder: "https://… or page number",
+    label: msg("Link to"),
+    placeholder: msg("https://… or page number"),
     multiline: false,
     keep: false,
   },
   stamp: {
-    label: "Stamp",
-    placeholder: "APPROVED",
+    label: msg("Stamp"),
+    placeholder: msg("APPROVED"),
     multiline: false,
     keep: true,
   },
 };
 
 /** Labels a stamp is most often given, offered as one-click choices. */
-export const stampLabels = ["APPROVED", "PAID", "DRAFT", "CONFIDENTIAL", "REVIEWED", "VOID"];
+export const stampLabels = [msg("APPROVED"), msg("PAID"), msg("DRAFT"), msg("CONFIDENTIAL"), msg("REVIEWED"), msg("VOID")];
 
 export const isWorded = (tool: Tool): tool is Worded => tool in wordedFields;
 

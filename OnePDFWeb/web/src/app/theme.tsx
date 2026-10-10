@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 
+import { t } from "../i18n";
 import { Icon } from "./icons";
 
 /**
@@ -76,9 +77,9 @@ export function ThemeToggle() {
     <button
       type="button"
       className="btn btn-icon btn-secondary theme-toggle"
-      aria-label="Dark mode"
+      aria-label={t("Dark mode")}
       aria-pressed={dark}
-      title={dark ? "Light mode" : "Dark mode"}
+      title={dark ? t("Light mode") : t("Dark mode")}
       onClick={() => setTheme(dark ? "light" : "dark")}
     >
       <Icon name={dark ? "sun" : "moon"} />

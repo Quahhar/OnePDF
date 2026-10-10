@@ -190,6 +190,9 @@ pub(super) fn apply_paragraph_property(
     element: &quick_xml::events::BytesStart<'_>,
 ) {
     match name {
+        // Without it no paragraph of a converted Word file knew its style,
+        // and every heading came out as body text (until 2026-10-10).
+        b"pStyle" => paragraph.style_id = attribute_string(element, b"val"),
         b"jc" => {
             paragraph.align = attribute_string(element, b"val").and_then(|v| match v.as_str() {
                 "center" => Some(crate::render::TextAlign::Center),

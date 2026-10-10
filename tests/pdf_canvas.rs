@@ -2834,24 +2834,27 @@ fn the_incremental_text_splice_matches_a_full_rebuild() {
 }
 
 #[test]
-fn deleting_a_page_a_named_destination_targets_is_refused() {
-    // The catalogue holds /Dests aimed at page 2. Removing that page would
-    // leave the destination pointing at an object no longer in the page tree:
-    // a link that silently goes nowhere, or worse, somewhere else.
+fn deleting_a_page_a_named_destination_targets_takes_the_destination_too() {
+    // The catalogue holds /Dests aimed at page 2. Removing that page used to
+    // be refused, since the destination would point at an object no longer in
+    // the page tree: a link that silently goes nowhere, or somewhere else. The
+    // destination goes with the page instead.
     let original = fixture("titan-dests.pdf");
     let before = PdfCanvas::from_bytes(&original).expect("open");
     assert_eq!(before.pages().len(), 2);
 
     let mut document = Document::open(&original, FormatId::Pdf).expect("open");
-    let error = document
-        .delete_pdf_canvas_page(1)
-        .err()
-        .or_else(|| document.encode().err())
-        .expect("deleting a destination target must be refused");
-    assert!(
-        error.to_string().contains("Dests") || error.to_string().contains("destination"),
-        "the refusal does not name the reason: {error}"
-    );
+    document.delete_pdf_canvas_page(1).expect("the page and its destination go");
+    let saved = document.encode().expect("save");
+    let parsed = PdfDocument::parse(&saved).expect("parse");
+    assert_eq!(pages(&parsed).len(), 1);
+    let catalog = parsed.catalog().expect("catalog");
+    let leftover = catalog
+        .get("Dests")
+        .map(|dests| parsed.resolve(dests))
+        .and_then(Object::as_dict)
+        .is_some_and(|dests| dests.contains("Chapter2"));
+    assert!(!leftover, "the destination into the deleted page is still there");
 }
 
 #[test]
@@ -3838,6 +3841,8 @@ fn a_file_that_cannot_be_saved_refuses_the_first_edit_not_the_save() {
     // Each of these was accepted for a whole session and then refused by the
     // save, which is the worst shape a refusal can take. They are properties of
     // the file, all knowable when it opens.
+    // A damaged file is not one of them any more: it is repaired as it opens,
+    // and its edits are saved like any other file's.
     let damaged = Document::open(&fixture("titan-damaged.pdf"), FormatId::Pdf).expect("open");
     let element = damaged
         .pdf_canvas_page(0)
@@ -3847,28 +3852,34 @@ fn a_file_that_cannot_be_saved_refuses_the_first_edit_not_the_save() {
         .expect("an object to edit")
         .id;
     let mut damaged = damaged;
-    let error = damaged
+    damaged
         .delete_pdf_canvas_element(element)
-        .expect_err("a damaged file refuses every edit");
+        .expect("a repaired file takes an edit");
+    let saved = damaged.encode().expect("and saves it");
     assert!(
-        error.to_string().contains("object recovery"),
-        "unexpected reason: {error}"
+        !PdfDocument::parse(&saved)
+            .expect("reopen")
+            .recovered,
+        "the saved file still needs recovery"
     );
 
-    // Page labels index pages by position, so any structural change renumbers
-    // them. No fixture carried /PageLabels until this test needed one, which is
-    // why the refusal had never been exercised.
-    let mut labelled =
-        Document::open(&fixture("titan-pagelabels.pdf"), FormatId::Pdf).expect("open");
-    for (name, result) in [
-        ("add", labelled.add_pdf_canvas_page(1, 612.0, 792.0)),
-        ("delete", labelled.delete_pdf_canvas_page(1)),
-        ("reorder", labelled.reorder_pdf_canvas_page(0, 1)),
-    ] {
-        let error = result.expect_err("page labels refuse a structural page edit");
+    // Page labels index pages by position, so a structural change rebuilds
+    // them for the new order (page_labels.rs) rather than refusing it, which it
+    // did until 2026-10-03. tests/pdf_page_labels.rs checks the labels.
+    for name in ["add", "delete", "reorder"] {
+        let mut labelled =
+            Document::open(&fixture("titan-pagelabels.pdf"), FormatId::Pdf).expect("open");
+        match name {
+            "add" => labelled.add_pdf_canvas_page(1, 612.0, 792.0).map(|_| ()),
+            "delete" => labelled.delete_pdf_canvas_page(1).map(|_| ()),
+            _ => labelled.reorder_pdf_canvas_page(0, 1).map(|_| ()),
+        }
+        .unwrap_or_else(|error| panic!("{name}: a labelled file takes a structural edit: {error}"));
+        let saved = labelled.encode().unwrap_or_else(|error| panic!("{name}: and saves it: {error}"));
+        let reopened = PdfDocument::parse(&saved).expect("reopen");
         assert!(
-            error.to_string().contains("page labels"),
-            "{name}: unexpected reason: {error}"
+            reopened.catalog().is_some_and(|catalog| catalog.contains("PageLabels")),
+            "{name}: the labels went"
         );
     }
 

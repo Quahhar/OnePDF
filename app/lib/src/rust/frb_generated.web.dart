@@ -226,6 +226,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<TitanCertificate> dco_decode_list_titan_certificate(dynamic raw);
 
   @protected
+  List<TitanFallbackFace> dco_decode_list_titan_fallback_face(dynamic raw);
+
+  @protected
   List<TitanMatch> dco_decode_list_titan_match(dynamic raw);
 
   @protected
@@ -467,6 +470,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   TitanEncodedDocument dco_decode_titan_encoded_document(dynamic raw);
+
+  @protected
+  TitanFallbackFace dco_decode_titan_fallback_face(dynamic raw);
 
   @protected
   TitanFormat dco_decode_titan_format(dynamic raw);
@@ -1046,6 +1052,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<TitanFallbackFace> sse_decode_list_titan_fallback_face(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<TitanMatch> sse_decode_list_titan_match(SseDeserializer deserializer);
 
   @protected
@@ -1347,6 +1358,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   TitanEncodedDocument sse_decode_titan_encoded_document(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  TitanFallbackFace sse_decode_titan_fallback_face(
     SseDeserializer deserializer,
   );
 
@@ -2097,6 +2113,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_titan_fallback_face(
+    List<TitanFallbackFace> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_titan_match(
     List<TitanMatch> self,
     SseSerializer serializer,
@@ -2453,6 +2475,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_titan_encoded_document(
     TitanEncodedDocument self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_titan_fallback_face(
+    TitanFallbackFace self,
     SseSerializer serializer,
   );
 

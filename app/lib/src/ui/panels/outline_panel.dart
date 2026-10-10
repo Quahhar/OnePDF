@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../rust/api/pdf_canvas.dart' as pdf;
 import '../../session.dart';
 import '../common.dart';
+import '../../app/i18n.dart';
 
 /// Bookmarks and named destinations: the document's navigation.
 class OutlinePanel extends StatefulWidget {
@@ -26,11 +27,11 @@ class _OutlinePanelState extends State<OutlinePanel> {
       length: 2,
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('Navigation'),
-          bottom: const TabBar(
+          title: Text(t('Bookmarks')),
+          bottom: TabBar(
             tabs: [
-              Tab(text: 'Bookmarks'),
-              Tab(text: 'Destinations'),
+              Tab(text: t('Bookmarks')),
+              Tab(text: t('Destinations')),
             ],
           ),
         ),
@@ -45,7 +46,7 @@ class _OutlinePanelState extends State<OutlinePanel> {
     final bookmarks = pdf.pdfBookmarks(id: widget.session.id);
     return Scaffold(
       body: bookmarks.isEmpty
-          ? const EmptyState('No bookmarks yet.', icon: Icons.bookmark_border)
+          ? EmptyState(t('No bookmarks'), icon: Icons.bookmark_border)
           : ListView.builder(
               // One row past the list, for the note at the top saying what
               // these are. They read like the page's own headings and are not:
@@ -53,18 +54,7 @@ class _OutlinePanelState extends State<OutlinePanel> {
               // every word of the document where it was.
               itemCount: bookmarks.length + 1,
               itemBuilder: (context, index) {
-                if (index == 0) {
-                  return Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-                    child: Text(
-                      'Bookmarks are a table of contents: each one jumps to a '
-                      'place in the document. Deleting one removes the entry, '
-                      'not the text it points at. To change the words, close '
-                      'this and tap them on the page.',
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                  );
-                }
+                if (index == 0) return const SizedBox(height: 8);
                 final bookmark = bookmarks[index - 1];
                 final depth = _depth(bookmarks, bookmark);
                 return ListTile(
@@ -83,33 +73,33 @@ class _OutlinePanelState extends State<OutlinePanel> {
                     onSelected: (value) =>
                         _bookmarkAction(context, value, bookmark),
                     itemBuilder: (context) => [
-                      const PopupMenuItem(
+                      PopupMenuItem(
                         value: 'rename',
-                        child: Text('Rename…'),
+                        child: Text(t('Rename…')),
                       ),
-                      const PopupMenuItem(
+                      PopupMenuItem(
                         value: 'target',
-                        child: Text('Set page…'),
+                        child: Text(t('Set page…')),
                       ),
-                      const PopupMenuItem(
+                      PopupMenuItem(
                         value: 'toggle',
-                        child: Text('Open/close'),
+                        child: Text(t('Open/close')),
                       ),
                       // An outline whose entries cannot be moved is an outline
                       // you have to delete and retype to reorder.
                       if (bookmark.siblingIndex > 0)
-                        const PopupMenuItem(
+                        PopupMenuItem(
                           value: 'up',
-                          child: Text('Move up'),
+                          child: Text(t('Move up')),
                         ),
                       if (!_isLastSibling(bookmarks, bookmark))
-                        const PopupMenuItem(
+                        PopupMenuItem(
                           value: 'down',
-                          child: Text('Move down'),
+                          child: Text(t('Move down')),
                         ),
-                      const PopupMenuItem(
+                      PopupMenuItem(
                         value: 'delete',
-                        child: Text('Delete'),
+                        child: Text(t('Delete')),
                       ),
                     ],
                   ),
@@ -118,7 +108,7 @@ class _OutlinePanelState extends State<OutlinePanel> {
             ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () async {
-          final title = await promptText(context, title: 'Bookmark title');
+          final title = await promptText(context, title: t('Bookmark title'));
           if (title == null || title.isEmpty || !context.mounted) return;
           guardSync(
             context,
@@ -134,7 +124,7 @@ class _OutlinePanelState extends State<OutlinePanel> {
           setState(() {});
         },
         icon: const Icon(Icons.add),
-        label: const Text('Bookmark'),
+        label: Text(t('Bookmark')),
       ),
     );
   }
@@ -148,7 +138,7 @@ class _OutlinePanelState extends State<OutlinePanel> {
       case 'rename':
         final title = await promptText(
           context,
-          title: 'Rename',
+          title: t('Rename'),
           initial: bookmark.title,
         );
         if (title == null || !context.mounted) return;
@@ -163,7 +153,7 @@ class _OutlinePanelState extends State<OutlinePanel> {
       case 'target':
         final page = await promptText(
           context,
-          title: 'Page number',
+          title: t('Page number'),
           initial: '${(bookmark.target?.pageIndex ?? 0) + 1}',
           keyboardType: TextInputType.number,
         );
@@ -217,8 +207,8 @@ class _OutlinePanelState extends State<OutlinePanel> {
     final destinations = pdf.pdfNamedDestinations(id: widget.session.id);
     return Scaffold(
       body: destinations.isEmpty
-          ? const EmptyState(
-              'No named destinations.',
+          ? EmptyState(
+              t('No destinations'),
               icon: Icons.place_outlined,
             )
           : ListView.builder(
@@ -231,7 +221,7 @@ class _OutlinePanelState extends State<OutlinePanel> {
                   subtitle: Text(
                     destination.pageIndex == null
                         ? 'unresolved'
-                        : 'Page ${destination.pageIndex! + 1}',
+                        : t('Page {n}', {'n': destination.pageIndex! + 1}),
                   ),
                   onTap: () {
                     final page = destination.pageIndex;
@@ -240,10 +230,10 @@ class _OutlinePanelState extends State<OutlinePanel> {
                   trailing: PopupMenuButton<String>(
                     onSelected: (value) =>
                         _destinationAction(context, value, destination),
-                    itemBuilder: (context) => const [
-                      PopupMenuItem(value: 'rename', child: Text('Rename…')),
-                      PopupMenuItem(value: 'page', child: Text('Set page…')),
-                      PopupMenuItem(value: 'delete', child: Text('Delete')),
+                    itemBuilder: (context) => [
+                      PopupMenuItem(value: 'rename', child: Text(t('Rename…'))),
+                      PopupMenuItem(value: 'page', child: Text(t('Set page…'))),
+                      PopupMenuItem(value: 'delete', child: Text(t('Delete'))),
                     ],
                   ),
                 );
@@ -251,7 +241,7 @@ class _OutlinePanelState extends State<OutlinePanel> {
             ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () async {
-          final name = await promptText(context, title: 'Destination name');
+          final name = await promptText(context, title: t('Destination name'));
           if (name == null || name.isEmpty || !context.mounted) return;
           guardSync(
             context,
@@ -265,7 +255,7 @@ class _OutlinePanelState extends State<OutlinePanel> {
           setState(() {});
         },
         icon: const Icon(Icons.add),
-        label: const Text('Destination'),
+        label: Text(t('Destination')),
       ),
     );
   }
@@ -282,7 +272,7 @@ class _OutlinePanelState extends State<OutlinePanel> {
       case 'rename':
         final name = await promptText(
           context,
-          title: 'Rename destination',
+          title: t('Rename destination'),
           initial: destination.name,
         );
         if (name == null || name.isEmpty || !context.mounted) return;
@@ -297,7 +287,7 @@ class _OutlinePanelState extends State<OutlinePanel> {
       case 'page':
         final page = await promptText(
           context,
-          title: 'Page number',
+          title: t('Page number'),
           initial: '${(destination.pageIndex ?? 0) + 1}',
           keyboardType: TextInputType.number,
         );
@@ -350,7 +340,7 @@ class _OutlinePanelState extends State<OutlinePanel> {
   static String _targetLabel(pdf.TitanPdfLinkTarget? target) {
     if (target == null) return 'no target';
     if (target.url != null) return target.url!;
-    if (target.pageIndex != null) return 'Page ${target.pageIndex! + 1}';
+    if (target.pageIndex != null) return t('Page {n}', {'n': target.pageIndex! + 1});
     return target.namedDestination ?? 'no target';
   }
 }

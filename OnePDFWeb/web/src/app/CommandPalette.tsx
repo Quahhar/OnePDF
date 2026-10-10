@@ -1,7 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 
+import { msg, t } from "../i18n";
 import { score } from "./catalog";
 import { Icon } from "./icons";
+
+/** The headings things are listed under: English, shown through `t()`. */
+export const paletteGroups = [msg("Actions"), msg("Tools"), msg("Files"), msg("Pages")] as const;
 
 /** One thing the command bar can do. */
 export interface PaletteItem {
@@ -9,7 +13,7 @@ export interface PaletteItem {
   title: string;
   detail: string;
   /** The heading it is listed under: "Files", "Tools", "Actions". */
-  group: string;
+  group: (typeof paletteGroups)[number];
   keywords: readonly string[];
   run: () => void;
 }
@@ -97,7 +101,7 @@ export function CommandPalette({ items, initial, extra, placeholder, onClose }: 
         className="palette"
         role="dialog"
         aria-modal="true"
-        aria-label="Command bar"
+        aria-label={t("Command bar")}
         onMouseDown={(event) => event.stopPropagation()}
       >
         <label className="palette-input">
@@ -120,10 +124,10 @@ export function CommandPalette({ items, initial, extra, placeholder, onClose }: 
           <kbd className="tag">Esc</kbd>
         </label>
         <div className="palette-results" id="palette-results" role="listbox" ref={list}>
-          {flat.length === 0 && <p className="palette-empty">Nothing matches “{query.trim()}”.</p>}
+          {flat.length === 0 && <p className="palette-empty">{t("Nothing matches “{query}”.", { query: query.trim() })}</p>}
           {grouped.map((entry) => (
-            <div key={entry.group} role="group" aria-label={entry.group}>
-              <h6 className="palette-heading">{entry.group}</h6>
+            <div key={entry.group} role="group" aria-label={t(entry.group)}>
+              <h6 className="palette-heading">{t(entry.group)}</h6>
               {entry.items.map((item) => {
                 index += 1;
                 const at = index;

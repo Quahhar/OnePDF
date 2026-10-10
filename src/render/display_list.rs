@@ -147,6 +147,13 @@ pub struct GlyphRun {
     pub direction_rtl: Option<bool>,
     /// BCP-47 language tag used for shaping, proofing and hyphenation.
     pub language: Option<String>,
+    /// The address the text links to, if it is a link.
+    pub link: Option<String>,
+    /// For generated content: the characters each glyph draws, in order.
+    /// A generated run's clusters point at no document text (they must not
+    /// move the document's offsets), so the characters travel here, for a
+    /// PDF's text to say "1." where the number is drawn.
+    pub glyph_text: Option<Vec<String>>,
     /// Generated visual content such as a list marker. Its glyphs carry the
     /// paragraph's leading offset but do not consume document text.
     pub generated: bool,

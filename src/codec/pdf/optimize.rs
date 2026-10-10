@@ -23,6 +23,7 @@ use super::document::PdfDocument;
 use super::filter::decode_stream_strict;
 use super::object::{write_object, Dictionary, Object, ObjectId, Stream};
 use super::page::{page_content_checked, pages};
+use super::security::{drop_usage_rights, is_usage_rights_signature};
 use crate::core::error::{CoreError, Result};
 
 const MAX_IMAGE_DIMENSION: u32 = 32_768;
@@ -114,6 +115,7 @@ pub fn optimize_pdf(
     };
     let duplicate_objects_removed = u32::try_from(duplicates.len()).unwrap_or(u32::MAX);
     let mut trailer = document.trailer.clone();
+    drop_usage_rights(&mut objects, &trailer);
     rewrite_dictionary_refs(&mut trailer, &duplicates);
     for object in objects.values_mut() {
         rewrite_object_refs(object, &duplicates);
@@ -173,6 +175,93 @@ pub fn optimize_pdf(
     })
 }
 
+/// A damaged PDF, written out again whole so it can be edited like any other.
+///
+/// A file whose cross-reference table is unusable is opened by scanning it for
+/// its objects ([`PdfDocument::recovered`]). Nothing can be appended to such a
+/// file: an incremental update's `/Prev` would point at the broken table, and
+/// every edit and every save was refused, asking the person to repair the file
+/// in another tool first. This is that repair: every object the scan found,
+/// renumbered and written into a new file with a table that points at each.
+/// Nothing is dropped, recompressed or re-encoded, so what was drawn from the
+/// damaged file is what is drawn from the repaired one.
+///
+/// `None` when the file needs no repair.
+pub fn repair_pdf(bytes: &[u8], password: &str) -> Result<Option<Vec<u8>>> {
+    let document = PdfDocument::parse_with_password(bytes, password)?;
+    if !document.recovered && document.last_xref_offset.is_some() {
+        return Ok(None);
+    }
+    let mut objects: HashMap<ObjectId, Object> = document
+        .objects()
+        // Object streams and xref streams are transport containers: their
+        // objects are already in the map, unpacked.
+        .filter(|(_, object)| !is_transport_container(object))
+        .map(|(id, object)| (id, object.clone()))
+        .collect();
+    // A trailer recovered by the scan can be a cross-reference stream's
+    // dictionary, with its /W, /Index and /Filter: only what a classic
+    // trailer holds is carried over.
+    let mut trailer = Dictionary::new();
+    for key in ["Root", "Info", "ID", "Encrypt"] {
+        if let Some(value) = document.trailer.get(key) {
+            trailer.set(key, value.clone());
+        }
+    }
+    // A damaged file's references can name an object that is not there.
+    // Copied as they are, the repaired file would be damaged the same way.
+    let present: HashSet<ObjectId> = objects.keys().copied().collect();
+    let mut by_number: HashMap<u32, ObjectId> = HashMap::new();
+    for id in &present {
+        by_number
+            .entry(id.0)
+            .and_modify(|kept| *kept = (*kept).max(*id))
+            .or_insert(*id);
+    }
+    for object in objects.values_mut() {
+        mend_references(object, &present, &by_number);
+    }
+    for (_, value) in trailer.iter_mut() {
+        mend_references(value, &present, &by_number);
+    }
+    drop_usage_rights(&mut objects, &trailer);
+    let (objects, mut trailer) = renumber(objects, trailer)?;
+    write_full_pdf(&document, objects, &mut trailer).map(Some)
+}
+
+/// Point each reference at an object that is there, as readers resolve them: a
+/// reference to the wrong generation of an object that exists means that
+/// object, and one to an object that does not exist at all is null.
+fn mend_references(
+    object: &mut Object,
+    present: &HashSet<ObjectId>,
+    by_number: &HashMap<u32, ObjectId>,
+) {
+    match object {
+        Object::Reference(id) if !present.contains(id) => {
+            *object = by_number
+                .get(&id.0)
+                .map_or(Object::Null, |found| Object::Reference(*found));
+        }
+        Object::Array(items) => {
+            for item in items {
+                mend_references(item, present, by_number);
+            }
+        }
+        Object::Dictionary(dict) => {
+            for (_, value) in dict.iter_mut() {
+                mend_references(value, present, by_number);
+            }
+        }
+        Object::Stream(stream) => {
+            for (_, value) in stream.dict.iter_mut() {
+                mend_references(value, present, by_number);
+            }
+        }
+        _ => {}
+    }
+}
+
 fn validate_options(options: PdfOptimizeOptions) -> Result<()> {
     if options
         .max_image_dimension
@@ -195,8 +284,9 @@ fn signature_count(document: &PdfDocument) -> u32 {
         .objects()
         .filter(|(_, object)| {
             object.as_dict().is_some_and(|dict| {
-                dict.get("Type").and_then(Object::as_name) == Some("Sig")
-                    || (dict.contains("ByteRange") && dict.contains("Contents"))
+                (dict.get("Type").and_then(Object::as_name) == Some("Sig")
+                    || (dict.contains("ByteRange") && dict.contains("Contents")))
+                    && !is_usage_rights_signature(document, dict)
             })
         })
         .count()

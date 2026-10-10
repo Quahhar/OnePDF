@@ -5,6 +5,7 @@ import '../rust/api/pdf_canvas.dart' as pdf;
 import '../session.dart';
 import 'common.dart';
 import 'page_canvas.dart' show boundsOfRect, fitWithin, rectOfBounds;
+import '../app/i18n.dart';
 
 /// The properties of what is selected, and everything that can be done to it.
 ///
@@ -85,8 +86,8 @@ class Inspector extends StatelessWidget {
   Widget build(BuildContext context) {
     final elements = _elements;
     if (elements.isEmpty) {
-      return const EmptyState(
-        'Nothing selected. Tap an object on the page, or drag to select several.',
+      return EmptyState(
+        t('Nothing selected'),
         icon: Icons.touch_app_outlined,
       );
     }
@@ -100,15 +101,14 @@ class Inspector extends StatelessWidget {
           leading: const Icon(Icons.layers_outlined),
           title: Text(
             single == null
-                ? '${elements.length} objects selected'
+                ? tn('{n} object selected', '{n} objects selected', elements.length)
                 : _describe(single),
           ),
           subtitle: single == null
               ? null
               : Text(
-                  'Page ${single.pageIndex + 1} · '
-                  '${single.origin.name} · z ${single.zIndex}'
-                  '${single.locked ? " · locked" : ""}',
+                  '${t('Page {n}', {'n': single.pageIndex + 1})}'
+                  '${single.locked ? ' · ${t('Locked')}' : ''}',
                 ),
         ),
         const Divider(height: 1),
@@ -121,7 +121,7 @@ class Inspector extends StatelessWidget {
               [
                     _Action(
                       icon: Icons.copy_outlined,
-                      label: 'Duplicate',
+                      label: t('Duplicate'),
                       onPressed: () => elements.length == 1
                           ? _apply(
                               context,
@@ -140,7 +140,7 @@ class Inspector extends StatelessWidget {
                     ),
                     _Action(
                       icon: Icons.delete_outline,
-                      label: 'Delete',
+                      label: t('Delete'),
                       onPressed: () => elements.length == 1
                           ? _apply(
                               context,
@@ -161,7 +161,7 @@ class Inspector extends StatelessWidget {
                       icon: single?.locked == true
                           ? Icons.lock_open
                           : Icons.lock_outline,
-                      label: single?.locked == true ? 'Unlock' : 'Lock',
+                      label: single?.locked == true ? t('Unlock') : t('Lock'),
                       onPressed: () {
                         final locked = !(single?.locked ?? false);
                         elements.length == 1
@@ -186,7 +186,7 @@ class Inspector extends StatelessWidget {
                     if (elements.length > 1)
                       _Action(
                         icon: Icons.workspaces_outline,
-                        label: 'Group',
+                        label: t('Group'),
                         onPressed: () => _applyBatch(
                           context,
                           () => pdf.groupPdfCanvasElements(
@@ -198,7 +198,7 @@ class Inspector extends StatelessWidget {
                     if (single?.groupId != null)
                       _Action(
                         icon: Icons.call_split,
-                        label: 'Ungroup',
+                        label: t('Ungroup'),
                         onPressed: () => _applyBatch(
                           context,
                           () => pdf.ungroupPdfCanvasElements(
@@ -209,7 +209,7 @@ class Inspector extends StatelessWidget {
                       ),
                     _Action(
                       icon: Icons.flip_to_front,
-                      label: 'Bring forward',
+                      label: t('Bring forward'),
                       onPressed: single == null
                           ? null
                           : () => _apply(
@@ -223,7 +223,7 @@ class Inspector extends StatelessWidget {
                     ),
                     _Action(
                       icon: Icons.flip_to_back,
-                      label: 'Send back',
+                      label: t('Send back'),
                       onPressed: single == null
                           ? null
                           : () => _apply(
@@ -246,7 +246,7 @@ class Inspector extends StatelessWidget {
         ),
 
         if (elements.length > 1) ...[
-          const SectionHeader('Align'),
+          SectionHeader(t('Align')),
           _AlignRow(
             onAlign: (alignment) => _applyBatch(
               context,
@@ -278,7 +278,7 @@ class Inspector extends StatelessWidget {
   ) {
     return [
       // ------------------------------------------------------------ geometry
-      const SectionHeader('Geometry'),
+      SectionHeader(t('Geometry')),
       _BoundsEditor(
         bounds: element.bounds,
         rotation: element.rotationDegrees,
@@ -295,18 +295,14 @@ class Inspector extends StatelessWidget {
 
       // ---------------------------------------------------------------- text
       if (element.text != null) ...[
-        const SectionHeader('Text'),
+        SectionHeader(t('Text')),
         ListTile(
           title: Text(element.text!),
-          subtitle: Text(
-            '${element.fontName ?? "unknown font"}'
-            '${element.fontSize == null ? "" : " · ${element.fontSize!.toStringAsFixed(1)} pt"}',
-          ),
           trailing: const Icon(Icons.edit_outlined),
           onTap: () async {
             final text = await promptText(
               context,
-              title: 'Replace text',
+              title: t('Replace text'),
               initial: element.text!,
               multiline: true,
             );
@@ -330,17 +326,13 @@ class Inspector extends StatelessWidget {
 
       // --------------------------------------------------------------- image
       if (element.kind == pdf.TitanPdfCanvasElementKind.image) ...[
-        const SectionHeader('Image'),
+        SectionHeader(t('Image')),
         // The file's own pixels rather than a rasterisation of the page, so
         // showing which picture is selected costs no page render.
         _ImagePreview(session: session, elementId: element.id),
         ListTile(
           leading: const Icon(Icons.photo_size_select_large),
-          title: const Text('Replace picture'),
-          subtitle: Text(
-            '${element.imageFormat ?? "?"} · '
-            '${element.imageWidthPixels ?? 0}×${element.imageHeightPixels ?? 0}',
-          ),
+          title: Text(t('Replace picture')),
           onTap: () async {
             final picked = await Files.pickImage();
             if (picked == null || !context.mounted) return;
@@ -362,11 +354,7 @@ class Inspector extends StatelessWidget {
         if (_aspectOf(element) case final aspect?)
           ListTile(
             leading: const Icon(Icons.aspect_ratio),
-            title: const Text('Fit to the picture'),
-            subtitle: Text(
-              'Its own proportions, ${aspect.toStringAsFixed(2)} to 1, '
-              'inside the space it has now',
-            ),
+            title: Text(t('Fit to the picture')),
             onTap: () => _apply(
               context,
               () => pdf.transformPdfCanvasElement(
@@ -395,9 +383,9 @@ class Inspector extends StatelessWidget {
       ],
 
       // --------------------------------------------------------------- style
-      const SectionHeader('Appearance'),
+      SectionHeader(t('Appearance')),
       _Slider(
-        label: 'Opacity',
+        label: t('Opacity'),
         value: element.opacity,
         min: 0,
         max: 1,
@@ -412,7 +400,7 @@ class Inspector extends StatelessWidget {
         ),
       ),
       ListTile(
-        title: const Text('Blend mode'),
+        title: Text(t('Blend mode')),
         trailing: DropdownButton<pdf.TitanPdfCanvasBlendMode>(
           value: element.blendMode,
           onChanged: (mode) {
@@ -436,15 +424,15 @@ class Inspector extends StatelessWidget {
 
       // ---------------------------------------------------------- annotation
       if (element.annotationKind != null) ...[
-        const SectionHeader('Mark'),
+        SectionHeader(t('Mark')),
         ListTile(
           leading: const Icon(Icons.comment_outlined),
-          title: const Text('Contents'),
-          subtitle: Text(element.text ?? 'None'),
+          title: Text(t('Contents')),
+          subtitle: Text(element.text ?? t('None')),
           onTap: () async {
             final contents = await promptText(
               context,
-              title: 'Contents',
+              title: t('Contents'),
               initial: element.text ?? '',
               multiline: true,
             );
@@ -461,11 +449,11 @@ class Inspector extends StatelessWidget {
         ),
         ListTile(
           leading: const Icon(Icons.reply_outlined),
-          title: const Text('Reply'),
+          title: Text(t('Reply')),
           onTap: () async {
             final contents = await promptText(
               context,
-              title: 'Reply',
+              title: t('Reply'),
               multiline: true,
             );
             if (contents == null || contents.isEmpty || !context.mounted) {
@@ -503,7 +491,7 @@ class Inspector extends StatelessWidget {
           // point size on a line or a shape would mean nothing.
           if (element.text != null || element.fontSize != null)
             _StyleStepper(
-              label: 'Text size',
+              label: t('Text size'),
               value:
                   '${style.fontSize.toStringAsFixed(style.fontSize == style.fontSize.roundToDouble() ? 0 : 1)} pt',
               // A ratio, so one tap means the same on 8pt and 72pt.
@@ -518,7 +506,7 @@ class Inspector extends StatelessWidget {
               ),
             ),
           _StyleStepper(
-            label: 'Solidity',
+            label: t('Solidity'),
             value: '${(style.opacity * 100).round()}%',
             onStep: (by) => _setAnnotationStyle(
               context,
@@ -528,9 +516,9 @@ class Inspector extends StatelessWidget {
             ),
           ),
           _StyleStepper(
-            label: 'Border',
+            label: t('Border'),
             value: style.borderWidth <= 0
-                ? 'None'
+                ? t('None')
                 : '${style.borderWidth.toStringAsFixed(1)} pt',
             onStep: (by) => _setAnnotationStyle(
               context,
@@ -541,8 +529,8 @@ class Inspector extends StatelessWidget {
           ),
           ListTile(
             leading: const Icon(Icons.format_color_fill),
-            title: const Text('Background'),
-            subtitle: Text(style.fill == null ? 'The page shows through' : ''),
+            title: Text(t('Background')),
+            subtitle: style.fill == null ? Text(t('None')) : null,
             trailing: Container(
               width: 28,
               height: 28,
@@ -579,16 +567,15 @@ class Inspector extends StatelessWidget {
 
       // --------------------------------------------------------------- links
       if (element.linkTarget != null) ...[
-        const SectionHeader('Link'),
+        SectionHeader(t('Link')),
         ListTile(
           leading: const Icon(Icons.link),
           title: Text(
             element.linkTarget!.url ??
                 (element.linkTarget!.pageIndex != null
-                    ? 'Page ${element.linkTarget!.pageIndex! + 1}'
-                    : element.linkTarget!.namedDestination ?? 'None'),
+                    ? t('Page {n}', {'n': element.linkTarget!.pageIndex! + 1})
+                    : element.linkTarget!.namedDestination ?? t('None')),
           ),
-          subtitle: const Text('Tap to point it somewhere else'),
           trailing: const Icon(Icons.edit_outlined),
           // A link could only ever be repointed at a URL, so a link into the
           // document could be created and then never corrected. All three
@@ -609,20 +596,20 @@ class Inspector extends StatelessWidget {
     final kind = await showDialog<String>(
       context: context,
       builder: (context) => SimpleDialog(
-        title: const Text('Link to'),
+        title: Text(t('Link to')),
         children: [
           SimpleDialogOption(
             onPressed: () => Navigator.pop(context, 'url'),
-            child: const ListTile(
+            child: ListTile(
               leading: Icon(Icons.link),
-              title: Text('A web address'),
+              title: Text(t('A web address')),
             ),
           ),
           SimpleDialogOption(
             onPressed: () => Navigator.pop(context, 'page'),
-            child: const ListTile(
+            child: ListTile(
               leading: Icon(Icons.menu_book_outlined),
-              title: Text('A page in this document'),
+              title: Text(t('A page in this document')),
             ),
           ),
           // Only offered when there is something to point at: a destination
@@ -630,9 +617,9 @@ class Inspector extends StatelessWidget {
           if (destinations.isNotEmpty)
             SimpleDialogOption(
               onPressed: () => Navigator.pop(context, 'destination'),
-              child: const ListTile(
+              child: ListTile(
                 leading: Icon(Icons.place_outlined),
-                title: Text('A named destination'),
+                title: Text(t('A named destination')),
               ),
             ),
         ],
@@ -644,9 +631,9 @@ class Inspector extends StatelessWidget {
       case 'url':
         final url = await promptText(
           context,
-          title: 'Link URL',
+          title: t('Link URL'),
           initial: element.linkTarget?.url ?? '',
-          hint: 'https://…',
+          hint: t('https://…'),
         );
         if (url == null || url.isEmpty || !context.mounted) return;
         _apply(
@@ -662,7 +649,7 @@ class Inspector extends StatelessWidget {
         final pageCount = pdf.pdfCanvasPageCount(id: session.id);
         final answer = await promptText(
           context,
-          title: 'Link to page',
+          title: t('Link to page'),
           initial: '${(element.linkTarget?.pageIndex ?? 0) + 1}',
           hint: '1 – $pageCount',
           keyboardType: TextInputType.number,
@@ -687,7 +674,7 @@ class Inspector extends StatelessWidget {
         final chosen = await showDialog<String>(
           context: context,
           builder: (context) => SimpleDialog(
-            title: const Text('Named destination'),
+            title: Text(t('Named destination')),
             children: [
               for (final destination in destinations)
                 SimpleDialogOption(
@@ -698,7 +685,7 @@ class Inspector extends StatelessWidget {
                     subtitle: Text(
                       destination.pageIndex == null
                           ? 'unresolved'
-                          : 'Page ${destination.pageIndex! + 1}',
+                          : t('Page {n}', {'n': destination.pageIndex! + 1}),
                     ),
                   ),
                 ),
@@ -720,11 +707,8 @@ class Inspector extends StatelessWidget {
   Future<String?> _offerFont(BuildContext context) async {
     final wants = await confirm(
       context,
-      title: 'Font needed',
-      message:
-          'That text has characters the built-in encoding cannot write. '
-          'Choose a font file to embed, and the engine will use it.',
-      confirmLabel: 'Choose font',
+      title: t('Font needed'),
+      confirmLabel: t('Choose font'),
     );
     if (!wants || !context.mounted) return null;
     final font = await Files.pickFont();
@@ -732,7 +716,7 @@ class Inspector extends StatelessWidget {
     await guard(
       context,
       () => pdf.registerPdfFont(id: session.id, bytes: font.bytes),
-      success: 'Embedded ${font.name}',
+      success: t('Embedded {name}', {'name': font.name}),
     );
     return font.name;
   }
@@ -756,16 +740,16 @@ class Inspector extends StatelessWidget {
   }
 
   static String _describe(pdf.TitanPdfCanvasElement element) {
-    if (element.annotationKind != null) return element.annotationKind!;
+    if (element.annotationKind != null) return annotationLabel(element.annotationKind!);
     return switch (element.kind) {
-      pdf.TitanPdfCanvasElementKind.text => 'Text',
-      pdf.TitanPdfCanvasElementKind.ocrText => 'Recognised text',
-      pdf.TitanPdfCanvasElementKind.image => 'Image',
-      pdf.TitanPdfCanvasElementKind.vectorPath => 'Vector path',
-      pdf.TitanPdfCanvasElementKind.form => 'Form XObject',
-      pdf.TitanPdfCanvasElementKind.shading => 'Shading',
-      pdf.TitanPdfCanvasElementKind.annotation => 'Annotation',
-      pdf.TitanPdfCanvasElementKind.unknown => 'Object',
+      pdf.TitanPdfCanvasElementKind.text => t('Text'),
+      pdf.TitanPdfCanvasElementKind.ocrText => t('Recognised text'),
+      pdf.TitanPdfCanvasElementKind.image => t('Image'),
+      pdf.TitanPdfCanvasElementKind.vectorPath => t('Drawing'),
+      pdf.TitanPdfCanvasElementKind.form => t('Group'),
+      pdf.TitanPdfCanvasElementKind.shading => t('Gradient'),
+      pdf.TitanPdfCanvasElementKind.annotation => t('Mark'),
+      pdf.TitanPdfCanvasElementKind.unknown => t('Object'),
     };
   }
 }
@@ -813,13 +797,13 @@ class _AlignRow extends StatelessWidget {
               onPressed: () => onAlign(entry.key),
             ),
           IconButton(
-            tooltip: 'Distribute horizontally',
+            tooltip: t('Distribute horizontally'),
             icon: const Icon(Icons.horizontal_distribute),
             onPressed: () =>
                 onDistribute(pdf.TitanPdfCanvasDistribution.horizontal),
           ),
           IconButton(
-            tooltip: 'Distribute vertically',
+            tooltip: t('Distribute vertically'),
             icon: const Icon(Icons.vertical_distribute),
             onPressed: () =>
                 onDistribute(pdf.TitanPdfCanvasDistribution.vertical),
@@ -885,7 +869,7 @@ class _BoundsEditorState extends State<_BoundsEditor> {
           ),
         ),
         _Slider(
-          label: 'Rotation',
+          label: t('Rotation'),
           value: _rotation,
           min: -180,
           max: 180,
@@ -987,12 +971,12 @@ class _MaskPicker extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListTile(
-      title: const Text('Mask'),
+      title: Text(t('Mask')),
       trailing: DropdownButton<pdf.TitanPdfCanvasImageMask?>(
         value: mask,
         onChanged: onChanged,
         items: [
-          const DropdownMenuItem(value: null, child: Text('none')),
+          DropdownMenuItem(value: null, child: Text(t('none'))),
           for (final option in pdf.TitanPdfCanvasImageMask.values)
             DropdownMenuItem(value: option, child: Text(option.name)),
         ],
@@ -1098,13 +1082,13 @@ class _AltText extends StatelessWidget {
     final described = content?.altText;
     return ListTile(
       leading: const Icon(Icons.label_outline),
-      title: const Text('Description'),
+      title: Text(t('Description')),
       subtitle: Text(
         described?.isNotEmpty == true
             ? described!
             : content == null
-            ? 'This picture is not in the document’s structure yet'
-            : 'Not described',
+            ? t('Not tagged')
+            : t('Not described'),
       ),
       trailing: const Icon(Icons.edit_outlined),
       enabled: content != null,
@@ -1113,9 +1097,9 @@ class _AltText extends StatelessWidget {
           : () async {
               final text = await promptText(
                 context,
-                title: 'Describe this picture',
+                title: t('Describe this picture'),
                 initial: described ?? '',
-                hint: 'What someone who cannot see it needs to know',
+                hint: t('Alt text'),
                 multiline: true,
               );
               if (text == null || !context.mounted) return;
@@ -1160,14 +1144,14 @@ class _StyleStepper extends StatelessWidget {
         IconButton(
           icon: const Icon(Icons.remove, size: 18),
           visualDensity: VisualDensity.compact,
-          tooltip: 'Less',
+          tooltip: t('Less'),
           onPressed: () => onStep(-1),
         ),
         SizedBox(width: 62, child: Text(value, textAlign: TextAlign.center)),
         IconButton(
           icon: const Icon(Icons.add, size: 18),
           visualDensity: VisualDensity.compact,
-          tooltip: 'More',
+          tooltip: t('More'),
           onPressed: () => onStep(1),
         ),
       ],

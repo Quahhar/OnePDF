@@ -414,7 +414,17 @@ impl FontSubset {
         out.push(b'<');
         for glyph in glyphs {
             let code = self.remapper.remap(glyph.glyph_id);
-            self.text.entry(code).or_insert_with(|| glyph.text.clone());
+            // A glyph has one entry in `/ToUnicode`, so the first text that
+            // names it wins, but an empty one never does: the second glyph of
+            // a ligature carries no text, nor does a list's number, which
+            // stands for no characters of the document. Letting an empty text
+            // claim a glyph first made every later use of it read as nothing:
+            // in a Word file with a numbered list, every space and every digit
+            // the numbers used vanished from the PDF's text (2026-10-03).
+            let known = self.text.entry(code).or_default();
+            if known.is_empty() && !glyph.text.is_empty() {
+                *known = glyph.text.clone();
+            }
             out.extend_from_slice(format!("{code:04X}").as_bytes());
         }
         out.push(b'>');

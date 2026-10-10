@@ -7,6 +7,7 @@ import '../../files.dart';
 import '../../rust/api/document.dart' as doc;
 import '../../session.dart';
 import '../common.dart';
+import '../../app/i18n.dart';
 
 /// Signing a document, and checking the signatures it already carries.
 ///
@@ -82,8 +83,8 @@ class _SignaturePanelState extends State<SignaturePanel> {
     if (picked == null || !mounted) return;
     final password = await promptText(
       context,
-      title: 'Certificate password',
-      hint: 'the password it was exported with',
+      title: t('Certificate password'),
+      hint: t('the password it was exported with'),
       obscure: true,
     );
     if (password == null || !mounted) return;
@@ -107,20 +108,20 @@ class _SignaturePanelState extends State<SignaturePanel> {
   Future<void> _generateIdentity() async {
     final name = await promptText(
       context,
-      title: 'Your name',
-      hint: 'as it should appear on the signature',
+      title: t('Your name'),
+      hint: t('as it should appear on the signature'),
     );
     if (name == null || name.trim().isEmpty || !mounted) return;
     final organization = await promptText(
       context,
-      title: 'Organisation',
-      hint: 'blank for none',
+      title: t('Organisation'),
+      hint: t('blank for none'),
     );
     if (!mounted) return;
     final password = await promptText(
       context,
-      title: 'Choose a password',
-      hint: 'protects the file this makes',
+      title: t('Choose a password'),
+      hint: t('protects the file this makes'),
       obscure: true,
     );
     if (password == null || password.isEmpty || !mounted) return;
@@ -137,7 +138,7 @@ class _SignaturePanelState extends State<SignaturePanel> {
         validDays: 3650,
         password: password,
       ),
-      success: 'Identity created',
+      success: t('Identity created'),
     );
     if (identity == null || !mounted) return;
 
@@ -154,11 +155,8 @@ class _SignaturePanelState extends State<SignaturePanel> {
     if (!mounted) return;
     final save = await confirm(
       context,
-      title: 'Save your identity',
-      message:
-          'This file is the only copy of your signing key. Save it somewhere '
-          'safe. Without it you cannot sign as this identity again.',
-      confirmLabel: 'Save',
+      title: t('Save your identity'),
+      confirmLabel: t('Save'),
     );
     if (save && mounted) {
       await Files.save(
@@ -179,8 +177,8 @@ class _SignaturePanelState extends State<SignaturePanel> {
 
     final reason = await promptText(
       context,
-      title: certify ? 'Why are you certifying this?' : 'Why are you signing?',
-      hint: 'blank for none',
+      title: t('Reason'),
+      hint: t('blank for none'),
     );
     if (!mounted) return;
 
@@ -204,7 +202,7 @@ class _SignaturePanelState extends State<SignaturePanel> {
     if (signed == null || !mounted) return;
     await widget.onReplaceBytes(
       signed,
-      certify ? 'Document certified' : 'Document signed',
+      certify ? t('Document certified') : t('Document signed'),
     );
     if (mounted) Navigator.pop(context);
   }
@@ -215,7 +213,7 @@ class _SignaturePanelState extends State<SignaturePanel> {
   Widget build(BuildContext context) {
     if (_loading) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Sign')),
+        appBar: AppBar(title: Text(t('Sign'))),
         body: const Center(child: CircularProgressIndicator()),
       );
     }
@@ -223,37 +221,28 @@ class _SignaturePanelState extends State<SignaturePanel> {
     final certificate = _certificate;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Sign')),
+      appBar: AppBar(title: Text(t('Sign'))),
       body: ListView(
         children: [
-          const SectionHeader('Signatures on this document'),
+          SectionHeader(t('Signatures on this document')),
           if (checks.isEmpty)
-            const ListTile(
+            ListTile(
               leading: Icon(Icons.info_outline),
-              title: Text('Not signed'),
-              subtitle: Text('Nothing in this document carries a signature.'),
+              title: Text(t('Not signed')),
             )
           else
             for (final check in checks) _checkTile(check),
 
-          const SectionHeader('Sign with'),
+          SectionHeader(t('Sign with')),
           if (certificate == null) ...[
             ListTile(
               leading: const Icon(Icons.folder_open),
-              title: const Text('Open a certificate file'),
-              subtitle: const Text(
-                'A .p12 or .pfx from a certificate authority. This is what '
-                'makes a signature others can trust.',
-              ),
+              title: Text(t('Open a certificate file')),
               onTap: _openIdentity,
             ),
             ListTile(
               leading: const Icon(Icons.badge_outlined),
-              title: const Text('Create an identity'),
-              subtitle: const Text(
-                'Seals the document just as strongly, but readers cannot '
-                'confirm who signed; they will say "validity unknown".',
-              ),
+              title: Text(t('Create an identity')),
               onTap: _generateIdentity,
             ),
           ] else ...[
@@ -265,14 +254,14 @@ class _SignaturePanelState extends State<SignaturePanel> {
               ),
               title: Text(_commonName(certificate.subject)),
               subtitle: Text(
-                '${certificate.selfSigned ? "Self-signed: readers will not confirm who signed." : "Issued by ${_commonName(certificate.issuer)}"}'
-                '\nValid until ${certificate.notAfter.split("T").first}'
+                '${_commonName(certificate.issuer)}'
+                ' · ${certificate.notAfter.split("T").first}'
                 '\n${_fingerprint(certificate.fingerprint)}',
               ),
               isThreeLine: true,
               trailing: IconButton(
                 icon: const Icon(Icons.close),
-                tooltip: 'Use a different identity',
+                tooltip: t('Use a different identity'),
                 onPressed: () => setState(() {
                   _identity = null;
                   _identityPassword = null;
@@ -288,7 +277,7 @@ class _SignaturePanelState extends State<SignaturePanel> {
                   Expanded(
                     child: FilledButton.icon(
                       icon: const Icon(Icons.draw_outlined),
-                      label: const Text('Sign'),
+                      label: Text(t('Sign')),
                       onPressed: () => _sign(certify: false),
                     ),
                   ),
@@ -296,7 +285,7 @@ class _SignaturePanelState extends State<SignaturePanel> {
                   Expanded(
                     child: OutlinedButton.icon(
                       icon: const Icon(Icons.workspace_premium_outlined),
-                      label: const Text('Certify'),
+                      label: Text(t('Certify')),
                       onPressed: checks.isEmpty
                           ? () => _sign(certify: true)
                           : null,
@@ -305,15 +294,7 @@ class _SignaturePanelState extends State<SignaturePanel> {
                 ],
               ),
             ),
-            const Padding(
-              padding: EdgeInsets.fromLTRB(16, 8, 16, 24),
-              child: Text(
-                'Certifying is the author’s seal and has to come first: a '
-                'document can only be certified once, and only before anything '
-                'else signs it.',
-                style: TextStyle(fontSize: 12),
-              ),
-            ),
+            const SizedBox(height: 24),
           ],
         ],
       ),
@@ -332,25 +313,24 @@ class _SignaturePanelState extends State<SignaturePanel> {
             : Icons.report_gmailerrorred_outlined,
         color: sound ? null : Theme.of(context).colorScheme.error,
       ),
-      title: Text(check.name ?? check.fieldName ?? 'Signature'),
+      title: Text(check.name ?? check.fieldName ?? t('Signature')),
       subtitle: Text(check.summary),
       children: [
         // The three findings, apart, because they are three different claims.
-        _finding('The signed bytes are unchanged', check.digestMatches),
-        _finding('The signature matches its certificate', check.signatureValid),
+        _finding(t('Unchanged since signing'), check.digestMatches),
+        _finding(t('Matches its certificate'), check.signatureValid),
         _finding(
-          'It covers the whole document as it is now',
+          t('Covers the whole document'),
           check.coversWholeDocument,
         ),
         if (check.reason != null)
-          ListTile(dense: true, title: Text('Reason: ${check.reason}')),
+          ListTile(dense: true, title: Text(t('Reason: {value}', {'value': check.reason!}))),
         if (check.location != null)
-          ListTile(dense: true, title: Text('Location: ${check.location}')),
+          ListTile(dense: true, title: Text(t('Location: {value}', {'value': check.location!}))),
         if (check.signedTime != null)
           ListTile(
             dense: true,
-            title: Text('Signed at ${check.signedTime}'),
-            subtitle: const Text('From inside the signature, so it is covered'),
+            title: Text(t('Signed {time}', {'time': check.signedTime!})),
           ),
         for (final certificate in check.chain)
           ListTile(
@@ -358,8 +338,8 @@ class _SignaturePanelState extends State<SignaturePanel> {
             leading: const Icon(Icons.badge_outlined, size: 18),
             title: Text(_commonName(certificate.subject)),
             subtitle: Text(
-              'Issued by ${_commonName(certificate.issuer)}\n'
-              '${certificate.notBefore.split("T").first} to '
+              '${_commonName(certificate.issuer)}\n'
+              '${certificate.notBefore.split("T").first} – '
               '${certificate.notAfter.split("T").first}\n'
               '${_fingerprint(certificate.fingerprint)}',
             ),

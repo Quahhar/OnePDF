@@ -4,6 +4,7 @@ import '../../rust/api/document.dart' as doc;
 import '../../rust/api/text_ops.dart' as text;
 import '../../session.dart';
 import '../common.dart';
+import '../../app/i18n.dart';
 
 /// Find and replace across the document's text.
 ///
@@ -99,7 +100,7 @@ class _SearchPanelState extends State<SearchPanel> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Find & replace')),
+      appBar: AppBar(title: Text(t('Find'))),
       body: Column(
         children: [
           Padding(
@@ -109,8 +110,8 @@ class _SearchPanelState extends State<SearchPanel> {
                 TextField(
                   controller: _query,
                   autofocus: true,
-                  decoration: const InputDecoration(
-                    labelText: 'Find',
+                  decoration: InputDecoration(
+                    labelText: t('Find'),
                     prefixIcon: Icon(Icons.search),
                   ),
                   onChanged: (_) => _run(),
@@ -118,8 +119,8 @@ class _SearchPanelState extends State<SearchPanel> {
                 const SizedBox(height: 8),
                 TextField(
                   controller: _replacement,
-                  decoration: const InputDecoration(
-                    labelText: 'Replace with',
+                  decoration: InputDecoration(
+                    labelText: t('Replace with'),
                     prefixIcon: Icon(Icons.find_replace),
                   ),
                 ),
@@ -128,7 +129,7 @@ class _SearchPanelState extends State<SearchPanel> {
                   spacing: 8,
                   children: [
                     FilterChip(
-                      label: const Text('Aa'),
+                      label: Text(t('Aa')),
                       selected: _caseSensitive,
                       onSelected: (value) {
                         setState(() => _caseSensitive = value);
@@ -136,7 +137,7 @@ class _SearchPanelState extends State<SearchPanel> {
                       },
                     ),
                     FilterChip(
-                      label: const Text('Whole word'),
+                      label: Text(t('Whole word')),
                       selected: _wholeWord,
                       onSelected: (value) {
                         setState(() => _wholeWord = value);
@@ -144,7 +145,7 @@ class _SearchPanelState extends State<SearchPanel> {
                       },
                     ),
                     FilterChip(
-                      label: const Text('.*'),
+                      label: Text(t('.*')),
                       selected: _regex,
                       onSelected: (value) {
                         setState(() => _regex = value);
@@ -153,7 +154,7 @@ class _SearchPanelState extends State<SearchPanel> {
                     ),
                     ActionChip(
                       avatar: const Icon(Icons.done_all, size: 18),
-                      label: const Text('Replace all'),
+                      label: Text(t('Replace all')),
                       onPressed: _matches.isEmpty ? null : _replaceAll,
                     ),
                   ],
@@ -168,21 +169,16 @@ class _SearchPanelState extends State<SearchPanel> {
                 children: [
                   Expanded(
                     child: Text(
-                      _count == 1 ? '1 match' : '$_count matches',
+                      _count == 1 ? '1 match' : tn('{n} match', '{n} matches', _count),
                     ),
                   ),
-                  if (_count > 0)
-                    const Text(
-                      'Tap one, then step with the arrows over the page',
-                      style: TextStyle(fontSize: 11),
-                    ),
                 ],
               ),
             ),
           const Divider(),
           Expanded(
             child: _matches.isEmpty
-                ? const EmptyState('No matches.', icon: Icons.search_off)
+                ? EmptyState(t('No matches.'), icon: Icons.search_off)
                 : ListView.builder(
                     itemCount: _matches.length,
                     itemBuilder: (context, index) {
@@ -217,14 +213,13 @@ class _SearchPanelState extends State<SearchPanel> {
   Future<void> _replaceAll() async {
     if (!await confirm(
       context,
-      title: 'Replace all?',
-      message: '$_count matches will be replaced.',
-      confirmLabel: 'Replace',
+      title: t('Replace all?'),
+      confirmLabel: t('Replace'),
     )) {
       return;
     }
     if (!mounted) return;
-    final replaced = guardSync(
+    final replaced = await guard(
       context,
       () => text.replaceAll(
         id: widget.session.id,
@@ -237,7 +232,7 @@ class _SearchPanelState extends State<SearchPanel> {
       if (mounted) {
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text('Replaced $replaced')));
+        ).showSnackBar(SnackBar(content: Text(tn('Replaced {n}', 'Replaced {n}', replaced))));
       }
     }
     _run();

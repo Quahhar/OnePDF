@@ -38,6 +38,12 @@ export interface Engine extends EngineCalls {
    * gone. Returns the function that stops listening.
    */
   onCrash(listener: (error: WorkerCrashedError) => void): () => void;
+  /**
+   * Start loading now: 13 MB of WebAssembly, fetched and compiled when the
+   * worker starts. Left to the first call, that wait comes after a file is
+   * chosen; started early, while the person is still choosing it.
+   */
+  warm(): void;
   terminate(): void;
 }
 
@@ -56,6 +62,7 @@ export function createEngine(): Engine {
     withOptions: (name, args, options) =>
       client.call(name, args, options) as Promise<ReturnType<EngineApi[typeof name]>>,
     onCrash: (listener) => client.onCrash(listener),
+    warm: () => client.warm(),
     terminate: () => client.terminate(),
   };
 }

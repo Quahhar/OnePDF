@@ -232,7 +232,14 @@ fn inflate_complete(data: &[u8], zlib_header: bool, limit: usize) -> Result<Vec<
         out.extend_from_slice(&buffer[..produced]);
 
         if status == Status::StreamEnd {
-            if input_offset != data.len() {
+            // Whitespace after the end is the end-of-line before `endstream`,
+            // counted into `/Length` by producers that should not have:
+            // Acrobat Distiller 4 writes one `\n` there, and so did the Word
+            // export behind the most-downloaded sample PDF on the web. The
+            // deflate program finished, and its checksum held, so nothing
+            // drawn can be hiding in it. Anything else after the end could be
+            // a second program a tolerant reader would draw, and is refused.
+            if !data[input_offset..].iter().all(|byte| is_pdf_whitespace(*byte)) {
                 return Err(CoreError::Decode(
                     "a compressed PDF stream has unconsumed trailing bytes".to_string(),
                 ));
@@ -245,6 +252,11 @@ fn inflate_complete(data: &[u8], zlib_header: bool, limit: usize) -> Result<Vec<
             ));
         }
     }
+}
+
+/// The white-space characters of ISO 32000-1 §7.2.2, table 1.
+fn is_pdf_whitespace(byte: u8) -> bool {
+    matches!(byte, 0x00 | 0x09 | 0x0a | 0x0c | 0x0d | 0x20)
 }
 
 /// PNG and TIFF predictors (§7.4.4.4).
@@ -874,6 +886,28 @@ mod tests {
 
         assert!(!decode_stream(&stream).unwrap().data.is_empty());
         assert!(decode_stream_strict(&stream).is_err());
+    }
+
+    #[test]
+    fn strict_flate_takes_an_end_of_line_counted_into_the_length() {
+        let mut encoder = ZlibEncoder::new(Vec::new(), Compression::default());
+        encoder.write_all(b"BT /F1 12 Tf (Hi) Tj ET").unwrap();
+        let compressed = encoder.finish().unwrap();
+
+        for tail in [&b"\n"[..], b"\r\n", b" \r\n", b"\x00"] {
+            let mut raw = compressed.clone();
+            raw.extend_from_slice(tail);
+            let decoded = decode_stream_strict(&stream("FlateDecode", raw, None)).unwrap();
+            assert_eq!(decoded.data, b"BT /F1 12 Tf (Hi) Tj ET");
+        }
+
+        // A second program after the first is not an end-of-line.
+        let mut raw = compressed.clone();
+        raw.extend_from_slice(&compressed);
+        assert!(decode_stream_strict(&stream("FlateDecode", raw, None)).is_err());
+        let mut raw = compressed;
+        raw.extend_from_slice(b"\nq");
+        assert!(decode_stream_strict(&stream("FlateDecode", raw, None)).is_err());
     }
 
     #[test]

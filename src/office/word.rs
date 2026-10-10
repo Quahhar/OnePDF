@@ -26,8 +26,8 @@ use super::flow::{self, Block, Cell, Row, Section};
 use super::package::{Package, PackageWriter};
 use super::reading::{body_size, Align, Item, Page, TextBlock};
 use super::typeset::{class_from_name, Typeset};
-use crate::codec::ooxml::docx_body::{parse_body, WordBlock, WordCell, WordPicture, WordTable};
-use crate::codec::ooxml::docx_format::{resolve_styles, to_render_paragraphs, FormattedParagraph, THEME_FONT_PREFIX};
+use crate::codec::ooxml::docx_body::{parse_body, WordBlock, WordCell, WordPicture, WordTable, HYPERLINK_RELATIONSHIP};
+use crate::codec::ooxml::docx_format::{resolve_styles, to_render_paragraphs, FormattedParagraph, ParagraphFormat, THEME_FONT_PREFIX};
 use crate::codec::ooxml::docx_numbering::{parse_numbering, resolve_numbering, NumberingTable};
 use crate::codec::ooxml::docx_styles::{parse_styles, StyleTable};
 use crate::codec::pdf::compose::Composition;
@@ -47,6 +47,55 @@ const CELL_PADDING: (f32, f32) = (5.4, 1.0);
 // ---------------------------------------------------------------------------
 // Word to PDF
 // ---------------------------------------------------------------------------
+
+/// Whether a hyperlink's address is one a PDF reader may follow: a web page,
+/// an email address or a phone number. Anything else (a file on the
+/// author's machine, a script) is left as words.
+fn followable(target: &str) -> bool {
+    let lower = target.trim_start().to_ascii_lowercase();
+    ["http://", "https://", "mailto:", "tel:"].iter().any(|scheme| lower.starts_with(scheme))
+}
+
+/// A paragraph's indents, kept aside while its style and list level are
+/// layered in the order Word layers them.
+#[derive(Clone, Copy)]
+struct Indents {
+    left: Option<f32>,
+    right: Option<f32>,
+    first_line: Option<f32>,
+    hanging: Option<f32>,
+}
+
+impl Indents {
+    fn of(format: &ParagraphFormat) -> Self {
+        Self {
+            left: format.left_indent,
+            right: format.right_indent,
+            first_line: format.first_line_indent,
+            hanging: format.hanging_indent,
+        }
+    }
+
+    /// These indents exactly, unset where these are unset.
+    fn apply(&self, format: &mut ParagraphFormat) {
+        format.left_indent = self.left;
+        format.right_indent = self.right;
+        format.first_line_indent = self.first_line;
+        format.hanging_indent = self.hanging;
+    }
+
+    /// These indents where `format` has none. A first-line indent and a
+    /// hanging one are one setting in Word, so either one already set keeps
+    /// both of these out.
+    fn fill(&self, format: &mut ParagraphFormat) {
+        format.left_indent = format.left_indent.or(self.left);
+        format.right_indent = format.right_indent.or(self.right);
+        if format.first_line_indent.is_none() && format.hanging_indent.is_none() {
+            format.first_line_indent = self.first_line;
+            format.hanging_indent = self.hanging;
+        }
+    }
+}
 
 /// What a document's fonts are, from its own font table and theme.
 #[derive(Default)]
@@ -174,6 +223,20 @@ pub fn to_pdf(bytes: &[u8], fonts: FontSet) -> Result<Converted> {
         .ok_or_else(|| CoreError::Decode("this Word file has no document body".to_string()))?;
     let mut body = parse_body(&xml)?;
     let relationships = package.relationships(&main)?;
+    // A hyperlink names its address through a relationship; a link to a
+    // bookmark in the document, or to a relationship that is not an outside
+    // address, stays words (a reader could not follow it from the PDF).
+    for paragraph in body.paragraphs_mut() {
+        for run in &mut paragraph.runs {
+            if let Some(id) = run.format.link.as_deref().and_then(|link| link.strip_prefix(HYPERLINK_RELATIONSHIP)) {
+                run.format.link = relationships
+                    .iter()
+                    .find(|relationship| relationship.id == id && relationship.external && relationship.kind == "hyperlink")
+                    .map(|relationship| relationship.target.clone())
+                    .filter(|target| followable(target));
+            }
+        }
+    }
     let mut part = |kind: &str| -> Result<Option<Vec<u8>>> {
         match relationships.iter().find(|relationship| relationship.kind == kind && !relationship.external) {
             Some(relationship) => package.read(&relationship.target),
@@ -198,13 +261,36 @@ pub fn to_pdf(bytes: &[u8], fonts: FontSet) -> Result<Converted> {
         .any(|relationship| matches!(relationship.kind.as_str(), "header" | "footer"));
 
     // Styles, then list numbers in reading order across every table cell.
+    //
+    // Word ranks a list item's indents: the paragraph's own first, then its
+    // list level's, then its style's. The level's indents are what nest a
+    // list, and List Paragraph, the style every list item carries, has an
+    // indent of its own that must not flatten every level to the same one. So
+    // the paragraph's own indents are kept aside before its style is merged
+    // in, a numbered paragraph gets its list level's over its style's, and the
+    // style fills only what neither said. (Until 2026-10-03 the level's
+    // indents were worked out on a copy and never copied back, so every marker
+    // was drawn on top of its paragraph's first letters, at the margin.)
+    let own: Vec<Indents> = body.paragraphs_mut().iter().map(|p| Indents::of(&p.format)).collect();
     for paragraph in body.paragraphs_mut() {
         resolve_styles(std::slice::from_mut(paragraph), &styles);
     }
+    let styled: Vec<Indents> = body.paragraphs_mut().iter().map(|p| Indents::of(&p.format)).collect();
     let mut flat: Vec<FormattedParagraph> = body.paragraphs_mut().iter().map(|p| (**p).clone()).collect();
+    for (paragraph, own) in flat.iter_mut().zip(&own) {
+        let numbered = paragraph.format.numbering.as_ref().and_then(|n| n.num_id).is_some_and(|id| id != 0);
+        if numbered {
+            own.apply(&mut paragraph.format);
+        }
+    }
     resolve_numbering(&mut flat, &numbering);
-    for (paragraph, resolved) in body.paragraphs_mut().into_iter().zip(flat) {
-        paragraph.format.resolved_numbering = resolved.format.resolved_numbering;
+    for ((paragraph, mut resolved), styled) in body.paragraphs_mut().into_iter().zip(flat).zip(&styled) {
+        if resolved.format.resolved_numbering.is_some() {
+            styled.fill(&mut resolved.format);
+        } else {
+            styled.apply(&mut resolved.format);
+        }
+        paragraph.format = resolved.format;
     }
 
     let (default_run, _) = styles.resolve(None);

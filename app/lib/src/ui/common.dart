@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../rust/api/pdf_canvas.dart' as pdf;
+import '../app/i18n.dart';
 
 /// Small shared pieces. Nothing here knows what a PDF is.
 
@@ -92,9 +93,9 @@ Future<Color?> showColorPicker(BuildContext context, Color selected) {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Padding(
+            Padding(
               padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
-              child: Text('Colour'),
+              child: Text(t('Colour')),
             ),
             Flexible(
               child: SingleChildScrollView(
@@ -220,7 +221,7 @@ class _MoreColors extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Tooltip(
-      message: 'More colours',
+      message: t('More colours'),
       child: InkResponse(
         onTap: () async {
           final chosen = await showColorPicker(context, selected);
@@ -374,11 +375,11 @@ Future<String?> promptText(
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
+          child: Text(t('Cancel')),
         ),
         FilledButton(
           onPressed: () => Navigator.pop(context, controller.text),
-          child: const Text('OK'),
+          child: Text(t('OK')),
         ),
       ],
     ),
@@ -388,19 +389,19 @@ Future<String?> promptText(
 Future<bool> confirm(
   BuildContext context, {
   required String title,
-  required String message,
-  String confirmLabel = 'Continue',
+  String message = '',
+  String confirmLabel = 'OK',
   bool destructive = false,
 }) async {
   final result = await showDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
       title: Text(title),
-      content: Text(message),
+      content: message.isEmpty ? null : Text(message),
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context, false),
-          child: const Text('Cancel'),
+          child: Text(t('Cancel')),
         ),
         FilledButton(
           style: destructive
@@ -444,3 +445,25 @@ String formatWhen(DateTime moment) {
 }
 
 String _two(int value) => value.toString().padLeft(2, '0');
+
+/// What a mark is called on screen. The engine reports the PDF's own
+/// annotation type ("Square", "Text", "Widget"); a person knows these by the
+/// tool that makes them.
+String annotationLabel(String kind) => switch (kind) {
+  'Highlight' => t('Highlight'),
+  'Underline' => t('Underline'),
+  'StrikeOut' => t('Strike out'),
+  'Squiggly' => t('Squiggly'),
+  'Text' => t('Note'),
+  'FreeText' => t('Text box'),
+  'Ink' => t('Freehand'),
+  'Square' => t('Rectangle'),
+  'Circle' => t('Ellipse'),
+  'Line' => t('Line'),
+  'Polygon' || 'PolyLine' => t('Polygon'),
+  'Stamp' => t('Stamp'),
+  'Link' => t('Link'),
+  'Widget' => t('Form field'),
+  'Redact' => t('Redact'),
+  _ => t('Mark'),
+};

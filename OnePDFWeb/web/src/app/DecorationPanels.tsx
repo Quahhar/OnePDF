@@ -7,26 +7,27 @@
 import { useState } from "react";
 
 import type { TitanPdfPageTextPosition } from "../engine/generated/api";
+import { msg, t, tn } from "../i18n";
 import { Icon } from "./icons";
 import { colorOf } from "./palette";
 import { Choice, DoneCard, pickFiles, Section, useGuard, useRun, type PanelProps } from "./panelKit";
 
 const every = (pageCount: number) => Array.from({ length: pageCount }, (_, index) => index);
 
-const pages = (count: number) => `${count} page${count === 1 ? "" : "s"}`;
+const pages = (count: number) => tn("{n} page", "{n} pages", count);
 
 // ---------------------------------------------------------------------------
 
 const strengths = {
-  faint: { label: "Faint", detail: "Barely there behind the text", opacity: 0.12 },
-  light: { label: "Light", detail: "Easy to read through", opacity: 0.25 },
-  strong: { label: "Strong", detail: "Hard to miss", opacity: 0.5 },
+  faint: { label: msg("Faint"), detail: msg("Barely there behind the text"), opacity: 0.12 },
+  light: { label: msg("Light"), detail: msg("Easy to read through"), opacity: 0.25 },
+  strong: { label: msg("Strong"), detail: msg("Hard to miss"), opacity: 0.5 },
 } as const;
 type Strength = keyof typeof strengths;
 
 const angles = {
-  diagonal: { label: "Across", detail: "Corner to corner", degrees: 45 },
-  flat: { label: "Level", detail: "Straight across the middle", degrees: 0 },
+  diagonal: { label: msg("Across"), detail: msg("Corner to corner"), degrees: 45 },
+  flat: { label: msg("Level"), detail: msg("Straight across the middle"), degrees: 0 },
 } as const;
 type Angle = keyof typeof angles;
 
@@ -70,20 +71,20 @@ export function WatermarkPanel({ engine, documentId, pageCount, onEdited, onErro
         : picture && (await run(() => engine.addPdfImageWatermark(documentId, { ...shared, bytes: picture.bytes, widthFraction: PICTURE_WIDTH })));
     if (!added) return;
     onEdited();
-    setDone(kind === "words" ? `“${words.trim()}” is across ${pages(pageCount)}.` : `${picture?.name} is across ${pages(pageCount)}.`);
+    setDone(t("{what} is across {pages}.", { what: kind === "words" ? `“${words.trim()}”` : (picture?.name ?? ""), pages: pages(pageCount) }));
   });
 
   if (done) {
     return (
       <DoneCard
-        title="Watermark added"
+        title={t("Watermark added")}
         actions={
           <button type="button" className="btn btn-secondary" onClick={() => setDone(null)}>
-            Add another
+            {t("Add another")}
           </button>
         }
       >
-        Save to keep it.
+        {t("Save to keep it.")}
       </DoneCard>
     );
   }
@@ -91,18 +92,18 @@ export function WatermarkPanel({ engine, documentId, pageCount, onEdited, onErro
   const ready = kind === "words" ? words.trim() !== "" : picture !== null;
   return (
     <>
-      <Section title="Watermark of">
-        <div className="options options-tiles" role="group" aria-label="Watermark of">
+      <Section title={t("Watermark of")}>
+        <div className="options options-tiles" role="group" aria-label={t("Watermark of")}>
           <Choice
-            label="Words"
-            detail="CONFIDENTIAL, DRAFT, your name"
+            label={t("Words")}
+            detail={t("CONFIDENTIAL, DRAFT, your name")}
             icon={<Icon name="text" size={20} />}
             chosen={kind === "words"}
             onChoose={() => setKind("words")}
           />
           <Choice
-            label="Picture"
-            detail="A logo, a PNG or JPEG"
+            label={t("Picture")}
+            detail={t("A logo, a PNG or JPEG")}
             icon={<Icon name="image" size={20} />}
             chosen={kind === "picture"}
             onChoose={() => setKind("picture")}
@@ -110,30 +111,30 @@ export function WatermarkPanel({ engine, documentId, pageCount, onEdited, onErro
         </div>
         {kind === "words" ? (
           <label className="field-block">
-            <span className="control-label">Words</span>
-            <input className="field" value={words} placeholder="CONFIDENTIAL" onChange={(event) => setWords(event.target.value)} />
+            <span className="control-label">{t("Words")}</span>
+            <input className="field" value={words} placeholder={t("CONFIDENTIAL")} onChange={(event) => setWords(event.target.value)} />
           </label>
         ) : (
           <button type="button" className="btn btn-secondary btn-block" onClick={choosePicture}>
             <Icon name="upload" size={16} />
-            {picture ? `Picture: ${picture.name}` : "Choose a picture…"}
+            {picture ? t("Picture: {name}", { name: picture.name }) : t("Choose a picture…")}
           </button>
         )}
       </Section>
-      <Section title="Strength">
-        <div className="options" role="group" aria-label="How strong">
+      <Section title={t("Strength")}>
+        <div className="options" role="group" aria-label={t("How strong")}>
           {(Object.keys(strengths) as Strength[]).map((key) => (
-            <Choice key={key} label={strengths[key].label} detail={strengths[key].detail} chosen={strength === key} onChoose={() => setStrength(key)} />
+            <Choice key={key} label={t(strengths[key].label)} detail={t(strengths[key].detail)} chosen={strength === key} onChoose={() => setStrength(key)} />
           ))}
         </div>
       </Section>
-      <Section title="Direction">
-        <div className="options options-tiles" role="group" aria-label="Which way">
+      <Section title={t("Direction")}>
+        <div className="options options-tiles" role="group" aria-label={t("Which way")}>
           {(Object.keys(angles) as Angle[]).map((key) => (
             <Choice
               key={key}
-              label={angles[key].label}
-              detail={angles[key].detail}
+              label={t(angles[key].label)}
+              detail={t(angles[key].detail)}
               icon={<AngleGlyph degrees={angles[key].degrees} />}
               chosen={angle === key}
               onChoose={() => setAngle(key)}
@@ -144,7 +145,7 @@ export function WatermarkPanel({ engine, documentId, pageCount, onEdited, onErro
       <div className="side-actions">
         <button type="button" className="btn btn-primary" disabled={!ready} onClick={apply}>
           <Icon name="droplet" size={16} />
-          Put it on {pageCount === 1 ? "the page" : `all ${pageCount} pages`}
+          {pageCount === 1 ? t("Put it on the page") : t("Put it on all {n} pages", { n: pageCount })}
         </button>
       </div>
     </>
@@ -165,12 +166,12 @@ function AngleGlyph({ degrees }: { degrees: number }) {
 
 /** Where the numbers go, in the order they sit on a page: the top row, then the bottom. */
 const positions: { position: TitanPdfPageTextPosition; label: string }[] = [
-  { position: "topLeft", label: "Top, left" },
-  { position: "topCenter", label: "Top, centre" },
-  { position: "topRight", label: "Top, right" },
-  { position: "bottomLeft", label: "Bottom, left" },
-  { position: "bottomCenter", label: "Bottom, centre" },
-  { position: "bottomRight", label: "Bottom, right" },
+  { position: "topLeft", label: msg("Top, left") },
+  { position: "topCenter", label: msg("Top, centre") },
+  { position: "topRight", label: msg("Top, right") },
+  { position: "bottomLeft", label: msg("Bottom, left") },
+  { position: "bottomCenter", label: msg("Bottom, centre") },
+  { position: "bottomRight", label: msg("Bottom, right") },
 ];
 
 /** A page with a mark where its number will go. */
@@ -185,12 +186,20 @@ function PositionGlyph({ position }: { position: TitanPdfPageTextPosition }) {
   );
 }
 
-const styles = {
-  plain: { label: "1", prefix: "", suffix: "" },
-  page: { label: "Page 1", prefix: "Page ", suffix: "" },
-  dashes: { label: "– 1 –", prefix: "– ", suffix: " –" },
-} as const;
-type Style = keyof typeof styles;
+type Style = "plain" | "page" | "dashes";
+
+/**
+ * How the numbers read, and the words written round each number: "Page 1"
+ * in the language in use, which is the language the numbers are written in.
+ */
+const numberStyles = (): Record<Style, { label: string; prefix: string; suffix: string }> => {
+  const [before = "", after = ""] = t("Page {n}").split("{n}");
+  return {
+    plain: { label: "1", prefix: "", suffix: "" },
+    page: { label: `${before}1${after}`, prefix: before, suffix: after },
+    dashes: { label: "– 1 –", prefix: "– ", suffix: " –" },
+  };
+};
 
 /** Small, dark and clear of the page's edge: where printed page numbers sit. */
 const NUMBER_SIZE = 10;
@@ -203,6 +212,7 @@ export function PageNumbersPanel({ engine, documentId, pageCount, onEdited, onEr
   const [position, setPosition] = useState<TitanPdfPageTextPosition>("bottomCenter");
   const [style, setStyle] = useState<Style>("plain");
   const [start, setStart] = useState("1");
+  const styles = numberStyles();
   const [header, setHeader] = useState("");
   const [footer, setFooter] = useState("");
   const [done, setDone] = useState<string | null>(null);
@@ -224,7 +234,7 @@ export function PageNumbersPanel({ engine, documentId, pageCount, onEdited, onEr
     );
     if (!added) return;
     onEdited();
-    setDone(`${pages(pageCount)} numbered from ${first}.`);
+    setDone(t("{pages} numbered from {first}.", { pages: pages(pageCount), first }));
   });
 
   const addText = guard(async () => {
@@ -232,20 +242,20 @@ export function PageNumbersPanel({ engine, documentId, pageCount, onEdited, onEr
     const added = await run(() => engine.addPdfHeadersAndFooters(documentId, { ...shared, header: row(header), footer: row(footer) }));
     if (!added) return;
     onEdited();
-    setDone(`The header and footer are on ${pages(pageCount)}.`);
+    setDone(t("The header and footer are on {pages}.", { pages: pages(pageCount) }));
   });
 
   if (done) {
     return (
       <DoneCard
-        title="Added"
+        title={t("Added")}
         actions={
           <button type="button" className="btn btn-secondary" onClick={() => setDone(null)}>
-            Add more
+            {t("Add more")}
           </button>
         }
       >
-        Save to keep it.
+        {t("Save to keep it.")}
       </DoneCard>
     );
   }
@@ -253,52 +263,52 @@ export function PageNumbersPanel({ engine, documentId, pageCount, onEdited, onEr
   return (
     <>
       <Section>
-        <span className="control-label">Position</span>
-        <div className="options options-tiles options-3" role="group" aria-label="Where">
+        <span className="control-label">{t("Position")}</span>
+        <div className="options options-tiles options-3" role="group" aria-label={t("Where")}>
           {positions.map((entry) => (
             <Choice
               key={entry.position}
-              label={entry.label}
+              label={t(entry.label)}
               icon={<PositionGlyph position={entry.position} />}
               chosen={position === entry.position}
               onChoose={() => setPosition(entry.position)}
             />
           ))}
         </div>
-        <span className="control-label">Style</span>
-        <div className="options options-tiles options-3" role="group" aria-label="How they read">
+        <span className="control-label">{t("Style")}</span>
+        <div className="options options-tiles options-3" role="group" aria-label={t("How they read")}>
           {(Object.keys(styles) as Style[]).map((key) => (
             <Choice key={key} label={styles[key].label} chosen={style === key} onChoose={() => setStyle(key)} />
           ))}
         </div>
         <label className="field-block">
-          <span className="control-label">Start at</span>
+          <span className="control-label">{t("Start at")}</span>
           <input className="field" inputMode="numeric" value={start} aria-invalid={!startValid} onChange={(event) => setStart(event.target.value)} />
-          {!startValid && <span className="field-error">A whole number, such as 1.</span>}
+          {!startValid && <span className="field-error">{t("A whole number, such as 1.")}</span>}
         </label>
         <button type="button" className="btn btn-primary btn-block" disabled={!startValid} onClick={number}>
           <Icon name="hash" size={16} />
-          Number {pageCount === 1 ? "the page" : `all ${pageCount} pages`}
+          {pageCount === 1 ? t("Number the page") : t("Number all {n} pages", { n: pageCount })}
         </button>
       </Section>
 
-      <Section title="Header and footer">
+      <Section title={t("Header and footer")}>
         <label className="field-block">
-          <span className="control-label">Header</span>
-          <input className="field" value={header} placeholder="Company name" onChange={(event) => setHeader(event.target.value)} />
+          <span className="control-label">{t("Header")}</span>
+          <input className="field" value={header} placeholder={t("Company name")} onChange={(event) => setHeader(event.target.value)} />
         </label>
         <label className="field-block">
-          <span className="control-label">Footer</span>
+          <span className="control-label">{t("Footer")}</span>
           <input
             className="field"
             value={footer}
-            placeholder="Page {page} of {pages}"
-            title="{page} and {pages} become the page number and the count"
+            placeholder={t("Page {page} of {pages}")}
+            title={t("{page} and {pages} become the page number and the count")}
             onChange={(event) => setFooter(event.target.value)}
           />
         </label>
         <button type="button" className="btn btn-secondary btn-block" disabled={header.trim() === "" && footer.trim() === ""} onClick={addText}>
-          Add the header and footer
+          {t("Add the header and footer")}
         </button>
       </Section>
     </>

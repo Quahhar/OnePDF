@@ -1192,13 +1192,17 @@ fn write_outlines(
         write_sibling_pointers(&mut dict, bookmark, &children, &ids);
         write_child_pointers(&mut dict, bookmark, &children, &ids, &navigation.bookmarks);
         if bookmark.source_id.is_none() || bookmark.target_modified {
-            let target = bookmark.target.as_ref().ok_or_else(|| {
-                CoreError::Encode(
-                    "a new or retargeted bookmark cannot be saved without a destination"
-                        .to_string(),
-                )
-            })?;
-            write_action_target(&mut dict, target, page_ids, navigation)?;
+            match bookmark.target.as_ref() {
+                Some(target) => write_action_target(&mut dict, target, page_ids, navigation)?,
+                // A bookmark into a page that is gone keeps its title and its
+                // children and leads nowhere: a heading, which the PDF standard
+                // allows. Refusing it made every split of a file with a table
+                // of contents fail.
+                None => {
+                    dict.remove("Dest");
+                    dict.remove("A");
+                }
+            }
         }
         objects.push((ids[&bookmark.id], Object::Dictionary(dict)));
     }

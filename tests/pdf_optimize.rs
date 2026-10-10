@@ -11,7 +11,8 @@ use one_pdf::codec::pdf::canvas::PdfCanvasBounds;
 use one_pdf::codec::pdf::document::PdfDocument;
 use one_pdf::codec::pdf::embed::EmbeddedFont;
 use one_pdf::codec::pdf::object::Object;
-use one_pdf::codec::pdf::optimize::{optimize_pdf, PdfOptimizeOptions};
+use one_pdf::codec::pdf::optimize::{optimize_pdf, repair_pdf, PdfOptimizeOptions};
+use one_pdf::codec::pdf::read_pdf;
 use one_pdf::codec::pdf::raster::render_page;
 use one_pdf::codec::pdf::writer::{write_text_pdf, write_text_pdf_with};
 use one_pdf::codec::FormatId;
@@ -251,4 +252,25 @@ fn signed_pdf_with_large_orphan() -> Vec<u8> {
         format!("trailer\n<< /Size 7 /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n").as_bytes(),
     );
     out
+}
+
+#[test]
+fn a_damaged_file_is_repaired_whole_and_a_sound_one_is_left_alone() {
+    let damaged = fixture("titan-damaged.pdf");
+    let before = read_pdf(&damaged).expect("read the damaged file");
+    assert!(before.recovered, "the fixture is no longer damaged");
+
+    let repaired = repair_pdf(&damaged, "")
+        .expect("repair")
+        .expect("a damaged file needs repair");
+    let after = read_pdf(&repaired).expect("read the repaired file");
+    assert!(!after.recovered, "the repaired file still needs recovery");
+    assert_eq!(after.pages.len(), before.pages.len());
+    for (repaired, damaged) in after.pages.iter().zip(&before.pages) {
+        assert_eq!(repaired.text, damaged.text, "the repair changed what a page says");
+    }
+
+    assert!(repair_pdf(&fixture("titan-sample.pdf"), "")
+        .expect("check")
+        .is_none());
 }

@@ -15,7 +15,7 @@
 // 7. closing unsaved work asks first;
 // 8. a PDF dropped anywhere opens, and a dropped picture becomes a PDF;
 //    the name across the top renames the file, and dark mode darkens the
-//    whole site, pages included, and is remembered.
+//    whole site but the pages, and is remembered.
 //
 // `--keep <dir>` writes screenshots there.
 
@@ -25,6 +25,10 @@ import { chromium } from "playwright-core";
 import { createServer } from "vite";
 
 import { paths } from "./tools.mjs";
+
+// Signed out, the account check (/api/me) is answered 401, which the browser logs
+// as a failed resource: the expected answer, not a problem the page has.
+const expectedLog = (text) => /status of 401/.test(text);
 
 const args = process.argv.slice(2);
 const keepAt = args.indexOf("--keep");
@@ -43,7 +47,9 @@ const check = (ok, message) => {
 const server = await createServer({ root: paths.webRoot, server: { port: 0, strictPort: false }, logLevel: "warn" });
 await server.listen();
 const origin = `http://localhost:${server.httpServer.address().port}`;
-const browser = await chromium.launch({ channel: "chrome", headless: !headed });
+const browser = await chromium.launch(
+  process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH, headless: !headed } : { channel: "chrome", headless: !headed },
+);
 const problems = [];
 try {
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 1, acceptDownloads: true });
@@ -73,7 +79,7 @@ try {
     });
   });
   const page = await context.newPage();
-  page.on("console", (m) => m.type() === "error" && problems.push(m.text()));
+  page.on("console", (m) => m.type() === "error" && !expectedLog(m.text()) && problems.push(m.text()));
   page.on("pageerror", (e) => problems.push(e.message));
   const shot = async (name) => {
     if (out) await page.screenshot({ path: path.join(out, `${name}.png`) });
@@ -213,7 +219,7 @@ try {
   await settled();
   const merged = await engineCall(async (engine, id) => engine.pdfCanvasPageCount(id));
   check(merged > before, `the merged file has more pages (${before} → ${merged})`);
-  check((await page.locator(".pager-label").textContent())?.includes(`of ${merged}`) ?? false, "and the pager says so");
+  check((await page.locator(".topbar .pager-label").textContent())?.includes(`of ${merged}`) ?? false, "and the pager says so");
   await shot("f05-merged");
 
   // 7. Leaving unsaved work asks first.
@@ -259,7 +265,7 @@ try {
   check(true, "saving writes it under the new name");
   await shot("f07a-renamed");
 
-  // 8b. Dark mode is the whole site's, pages included, and it is remembered.
+  // 8b. Dark mode is the whole site's but the pages', which keep their colours; it is remembered.
   console.log("dark mode");
   const theme = () => page.evaluate(() => document.documentElement.dataset.theme);
   const backgrounds = () =>
@@ -275,8 +281,8 @@ try {
   const dark = await backgrounds();
   check(dark.every((level) => level < 60), `the bar, the panel and the canvas all go dark (${dark.map(Math.round).join(", ")})`);
   check(
-    (await page.locator(".page-canvas").evaluate((canvas) => getComputedStyle(canvas).filter)).includes("invert"),
-    "and the pages with them",
+    (await page.locator(".page-canvas").evaluate((canvas) => getComputedStyle(canvas).filter)) === "none",
+    "but the pages keep their own colours",
   );
   await shot("f07b-dark");
 

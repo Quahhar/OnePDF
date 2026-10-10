@@ -8,7 +8,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
-import 'package:one_pdf_editor/src/recents.dart';
+import 'package:one_pdf_editor/src/app/library.dart';
 import 'package:one_pdf_editor/src/recovery.dart';
 import 'package:one_pdf_editor/src/rust/api/document.dart' as doc;
 import 'package:one_pdf_editor/src/rust/api/pdf_canvas.dart' as pdf;
@@ -133,40 +133,45 @@ void main() {
     expect(Recovery.instance.pending.single.name, 'two.pdf');
   });
 
-  group('recent documents', () {
+  group('the library', () {
+    Future<void> clear() async {
+      for (final entry in [...Library.instance.entries]) {
+        await Library.instance.forget(entry.id);
+      }
+    }
+
     setUp(() async {
-      await Recents.instance.load();
-      await Recents.instance.clear();
+      await Library.instance.load();
+      await clear();
     });
 
-    tearDown(() async => Recents.instance.clear());
+    tearDown(clear);
 
-    testWidgets('keep one row per document, not one per save', (tester) async {
+    testWidgets('keeps one row per document, not one per save', (tester) async {
       final bytes = await blankPdf();
-      await Recents.instance.remember('same.pdf', bytes, pageCount: 1);
-      await Recents.instance.remember('same.pdf', bytes, pageCount: 1);
-      await Recents.instance.remember('same.pdf', bytes, pageCount: 1);
+      await Library.instance.remember('same.pdf', bytes, pages: 1);
+      await Library.instance.remember('same.pdf', bytes, pages: 1);
+      await Library.instance.remember('same.pdf', bytes, pages: 1);
 
-      expect(Recents.instance.entries, hasLength(1));
-      expect(Recents.instance.entries.single.name, 'same.pdf');
+      expect(Library.instance.entries, hasLength(1));
+      expect(Library.instance.entries.single.name, 'same.pdf');
     });
 
-    testWidgets('hand back the bytes they were given', (tester) async {
+    testWidgets('hands back the bytes it was given', (tester) async {
       final bytes = await blankPdf();
-      await Recents.instance.remember('readback.pdf', bytes, pageCount: 1);
+      final id = await Library.instance.remember('readback.pdf', bytes, pages: 1);
 
-      final entry = Recents.instance.entries.single;
-      expect(await Recents.instance.read(entry), bytes);
+      expect(await Library.instance.bytesOf(id!), bytes);
     });
 
-    testWidgets('refuse to copy a document past the size limit', (
+    testWidgets('refuses to copy a document past the size limit', (
       tester,
     ) async {
       // Not a rejection of the document, the app still opens it, only of
       // keeping a copy, which is what the ceiling is actually about.
-      final huge = Uint8List(Recents.documentSizeLimit + 1);
-      await Recents.instance.remember('huge.pdf', huge);
-      expect(Recents.instance.entries, isEmpty);
+      final huge = Uint8List(Library.maxFileBytes + 1);
+      expect(await Library.instance.remember('huge.pdf', huge, pages: 1), isNull);
+      expect(Library.instance.entries, isEmpty);
     });
   });
 }

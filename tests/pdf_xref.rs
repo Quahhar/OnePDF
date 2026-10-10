@@ -257,7 +257,7 @@ fn an_indirect_reference_requires_the_exact_generation() {
 }
 
 #[test]
-fn a_dangling_page_generation_is_recovered_for_viewing_but_not_editing() {
+fn a_dangling_page_generation_is_recovered_for_viewing_and_repaired_for_editing() {
     let mut bytes = b"%PDF-1.7\n".to_vec();
     let catalog = push_object(&mut bytes, 1, 0, b"<< /Type /Catalog /Pages 2 0 R >>");
     let tree = push_object(
@@ -295,12 +295,14 @@ fn a_dangling_page_generation_is_recovered_for_viewing_but_not_editing() {
     assert!(document.resolve(kid).is_null());
     assert_eq!(pages(&document)[0].id, Some((3, 0)));
 
-    let mut opened = Document::open(&bytes, FormatId::Pdf).expect("open recovered page");
-    opened.insert(0, "unsafe edit").expect("edit buffer");
-    let error = opened
-        .encode()
-        .expect_err("dangling page tree must not be an incremental base");
-    assert!(error.to_string().contains("object recovery"));
+    // Opened to be edited, it is repaired first: a whole file with a table of
+    // its own, the dangling reference pointed at the page that is there. (The
+    // page has no words, so the edits it can take are tested elsewhere.)
+    let opened = Document::open(&bytes, FormatId::Pdf).expect("open recovered page");
+    let saved = opened.encode().expect("a repaired file saves");
+    let reopened = PdfDocument::parse(&saved).expect("reopen the saved file");
+    assert!(!reopened.recovered, "the saved file still needs recovery");
+    assert_eq!(pages(&reopened).len(), 1);
 }
 
 #[test]
@@ -446,7 +448,7 @@ fn a_truncated_flate_xref_stream_is_not_trusted_for_editing() {
 }
 
 #[test]
-fn a_stale_but_valid_startxref_recovers_viewing_and_refuses_editing() {
+fn a_stale_but_valid_startxref_recovers_viewing_and_is_repaired_for_editing() {
     let original = fixture("titan-sample.pdf");
     let old_xref = last_startxref(&original);
     let mut first_edit = Document::open(&original, FormatId::Pdf).expect("open");
@@ -459,15 +461,19 @@ fn a_stale_but_valid_startxref_recovers_viewing_and_refuses_editing() {
     assert!(summary.recovered, "stale startxref was trusted");
     assert!(summary.pages[0].text.starts_with("Titan opens PDFs"));
 
+    // Editing it starts from the repaired file, which holds the newest
+    // revision whole: an update appended to the stale table would have hidden
+    // the later objects.
     let mut document = Document::open(&stale, FormatId::Pdf).expect("open recovered PDF");
     let at = utf16_index_of(&document.text(), "opens");
     document.replace(at, at + 5, "shows").expect("edit buffer");
-    let error = document
-        .encode()
-        .expect_err("editing from a stale revision must be refused");
+    let saved = document.encode().expect("a repaired file saves");
+    let summary = read_pdf(&saved).expect("reopen the saved file");
+    assert!(!summary.recovered, "the saved file still needs recovery");
     assert!(
-        error.to_string().contains("object recovery"),
-        "unhelpful error: {error}"
+        summary.pages[0].text.starts_with("Titan shows PDFs"),
+        "the edit was lost: {}",
+        summary.pages[0].text
     );
 }
 
@@ -524,4 +530,34 @@ fn an_edit_saved_onto_a_compressed_xref_stream_is_what_reopens() {
     for key in ["/Filter", "/DecodeParms"] {
         assert!(!dictionary.contains(key), "the update's section claims {key}: {dictionary}");
     }
+}
+
+/// A one-page file written the way Pillow writes one: the free list's head,
+/// object 0, at `head_generation`. Pillow, Python's imaging library and behind
+/// many pictures-to-PDF tools, writes 65536, one past the maximum.
+fn pillow_style(head_generation: &str) -> Vec<u8> {
+    let mut bytes = b"%PDF-1.4\n".to_vec();
+    let catalog = push_object(&mut bytes, 1, 0, b"<< /Type /Catalog /Pages 2 0 R >>");
+    let pages = push_object(&mut bytes, 2, 0, b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
+    let page = push_object(&mut bytes, 3, 0, b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] >>");
+    let xref = bytes.len();
+    bytes.extend_from_slice(b"xref\n0 4\n");
+    bytes.extend_from_slice(format!("0000000000 {head_generation} f \n").as_bytes());
+    for offset in [catalog, pages, page] {
+        bytes.extend_from_slice(format!("{offset:010} 00000 n \n").as_bytes());
+    }
+    bytes.extend_from_slice(b"trailer\n<< /Size 4 /Root 1 0 R >>\n");
+    finish_revision(&mut bytes, xref);
+    bytes
+}
+
+#[test]
+fn pillows_free_list_head_one_past_the_maximum_is_not_damage() {
+    // Read as damage, every such file opened as recovered: read-only.
+    let pillow = PdfDocument::parse(&pillow_style("65536")).expect("Pillow's file parses");
+    assert!(!pillow.recovered, "Pillow's free-list head was read as damage");
+    assert!(pillow.get((3, 0)).and_then(Object::as_dict).is_some(), "the page is read through the table");
+    // Further out is still damage, and still recovered by scanning.
+    let further = PdfDocument::parse(&pillow_style("65537")).expect("the damaged file is recovered");
+    assert!(further.recovered, "a generation two past the maximum was trusted");
 }

@@ -5,8 +5,35 @@
 
 export const site = {
   name: "OnePDF",
-  /** The canonical origin every page, link and sitemap entry is built on. */
-  origin: "https://onepdf.tensoractivity.com",
+  /**
+   * The canonical origin every page, link and sitemap entry is built on. Set
+   * when building for somewhere else: `ONEPDF_ORIGIN=https://tensoractivity.com`
+   * with `ONEPDF_BASE=/onepdf/` publishes it in that site's folder.
+   */
+  origin: (import.meta.env.ONEPDF_ORIGIN as string | undefined) || "https://onepdf.tensoractivity.com",
+  /**
+   * Whether each page's picture for link previews is published, in og/
+   * (`npm run share-images` draws them into public/og/). Without them, a
+   * shared link shows the app's icon rather than a picture that is not there.
+   */
+  shareImages: true,
+  /**
+   * Whether a tool's page shows, below its button and steps, what the page
+   * data holds besides: how the tool works, its features, its questions and
+   * answers, and the tools to try next. These are the words search engines
+   * rank a page by. The owner asked for short pages on 2026-10-01 and for
+   * these on 2026-10-08, kept below the button so the tool still comes
+   * first. `ONEPDF_SEO_TOOL_EXTRAS=0` builds the short pages. The questions
+   * stay marked up as an FAQ on /faq only, where they all are.
+   */
+  toolPageExtras: import.meta.env.ONEPDF_SEO_TOOL_EXTRAS !== "0",
+  /**
+   * The IndexNow key (indexnow.org): the build publishes it as `<key>.txt`
+   * beside the pages, which proves to Bing, Yandex and the others that a
+   * list of changed pages sent by `npm run indexnow` comes from this site.
+   * Not a secret: anyone can read the file.
+   */
+  indexNowKey: "9bcaaed698e80a37952e547dcd133d3b",
   /**
    * Whether the pages say "free". It goes into titles, descriptions and the
    * structured data search engines show, so it is a promise: switch it off

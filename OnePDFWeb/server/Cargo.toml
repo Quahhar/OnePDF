@@ -1,0 +1,51 @@
+# OnePDF's server: signs people in with their TensorActivity account and keeps
+# the files of whoever is signed in. Everything else OnePDF does stays in the
+# browser (../web). README.md says what this is for and what it costs.
+#
+# Its own workspace, not a member of ../Cargo.toml's: that one builds the engine
+# for WebAssembly, and nothing here touches the engine.
+
+[package]
+name = "onepdf-server"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+publish = false
+license = "LicenseRef-Titan-Proprietary"
+
+[workspace]
+
+[dependencies]
+# The same versions as TensorActivity Base's services, so the two read alike
+# and one registry cache serves both.
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "tokio", "query"] }
+tokio = { version = "1.44", features = ["rt-multi-thread", "macros", "signal", "net", "time", "fs", "io-util", "sync"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "sqlite", "migrate", "macros"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "stream"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+thiserror = "2.0"
+base64 = "0.22"
+sha2 = "0.10"
+rand = "0.9"
+uuid = { version = "1.11", features = ["v4"] }
+futures = "0.3"
+bytes = "1"
+# AES-256-GCM, for the files at rest. 0.10: the version whose API this was
+# written against; the chunking (crypto.rs) is done here rather than through
+# a helper, so it can be read in one place.
+aes-gcm = "0.10"
+zeroize = "1"
+# S3 request signing (s3.rs): AWS Signature Version 4 is HMAC-SHA256.
+hmac = "0.12"
+# Files streamed to and from the bucket without holding them in memory.
+tokio-util = { version = "0.7", features = ["io"] }
+
+[dev-dependencies]
+# Forms, for the tests' stand-in token endpoint (tests/api.rs).
+axum = { version = "0.8", default-features = false, features = ["form"] }
+tempfile = "3"
+tower = { version = "0.5", default-features = false, features = ["util"] }
+http-body-util = "0.1"

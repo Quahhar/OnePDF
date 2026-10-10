@@ -193,12 +193,8 @@ fn validate_structural_page_edit(
     baseline: &[PdfCanvasPage],
     current: &[PdfCanvasPage],
 ) -> Result<()> {
-    if catalog.contains("PageLabels") {
-        return Err(CoreError::Encode(
-            "this PDF has page labels whose number-tree indices would become wrong after adding, deleting, or reordering pages"
-                .to_string(),
-        ));
-    }
+    // Page labels are rebuilt for the new order when the update is written
+    // (page_labels.rs), rather than refused.
     let current_ids: std::collections::HashSet<ObjectId> =
         current.iter().filter_map(|page| page.source_id).collect();
     let deletes_page = baseline
@@ -545,9 +541,147 @@ fn edit_canvas_page_tree(
             // It opened on a page that is gone; it opens at the start now.
             catalog.remove("OpenAction");
         }
+        if let Some(patch) = prune_removed_form_fields(document, &catalog, &removed) {
+            objects.extend(patch.objects);
+            if let Some(value) = patch.catalog_value {
+                catalog.set("AcroForm", value);
+            }
+        }
+    }
+    // Each page keeps the label it had, wherever it now is (page_labels.rs).
+    if catalog.contains("PageLabels") {
+        if let Some(before) = super::page_labels::read(document, parsed_pages.len()) {
+            let index_of: HashMap<ObjectId, usize> = parsed_pages
+                .iter()
+                .enumerate()
+                .filter_map(|(index, page)| page.id.map(|id| (id, index)))
+                .collect();
+            let order: Vec<Option<usize>> = current_pages
+                .iter()
+                .map(|page| page.source_id.and_then(|id| index_of.get(&id).copied()))
+                .collect();
+            catalog.set(
+                "PageLabels",
+                super::page_labels::tree(&super::page_labels::moved(&before, &order)),
+            );
+        }
     }
     objects.push((root_id, Object::Dictionary(catalog)));
     append_objects(document, original, objects)
+}
+
+/// A form with what was only on removed pages taken out of it: objects
+/// rewritten under their own numbers, and the form itself when it is held in
+/// the catalogue directly.
+struct FormPatch {
+    objects: Vec<(ObjectId, Object)>,
+    catalog_value: Option<Object>,
+}
+
+/// The form, after pages are deleted.
+///
+/// A form's fields are listed in the catalogue (`/AcroForm /Fields`), and each
+/// shows on a page as one or more widgets. A deleted page's widgets go with
+/// it; left in the form, they would be fields with nowhere to be shown that
+/// readers still list and fill. So a widget on a removed page leaves its
+/// field, and a field left with no widgets leaves the form. An XFA form
+/// describes its pages itself, and would describe ones that are gone: it is
+/// dropped, and readers use the form's fields, as every reader without XFA does.
+fn prune_removed_form_fields(
+    document: &PdfDocument,
+    catalog: &Dictionary,
+    removed: &std::collections::HashSet<ObjectId>,
+) -> Option<FormPatch> {
+    let value = catalog.get("AcroForm")?;
+    let mut form = document.resolve(value).as_dict()?.clone();
+    let mut gone = std::collections::HashSet::new();
+    for page in removed {
+        let Some(page) = document.get(*page).and_then(Object::as_dict) else {
+            continue;
+        };
+        if let Some(annotations) = document.resolve_in(page, "Annots").and_then(Object::as_array) {
+            gone.extend(annotations.iter().filter_map(Object::as_reference));
+        }
+    }
+    if gone.is_empty() && !form.contains("XFA") {
+        return None;
+    }
+    form.remove("XFA");
+    let mut objects = Vec::new();
+    let mut dropped = std::collections::HashSet::new();
+    if let Some(fields) = document.resolve_in(&form, "Fields").and_then(Object::as_array) {
+        let kept: Vec<Object> = fields
+            .iter()
+            .filter(|field| keeps_a_widget(document, field, &gone, &mut objects, &mut dropped, 0))
+            .cloned()
+            .collect();
+        form.set("Fields", Object::Array(kept));
+    }
+    // The calculation order names fields too.
+    if let Some(order) = document.resolve_in(&form, "CO").and_then(Object::as_array) {
+        let kept: Vec<Object> = order
+            .iter()
+            .filter(|field| field.as_reference().is_none_or(|id| !dropped.contains(&id)))
+            .cloned()
+            .collect();
+        form.set("CO", Object::Array(kept));
+    }
+    match value.as_reference() {
+        Some(id) => {
+            objects.push((id, Object::Dictionary(form)));
+            Some(FormPatch { objects, catalog_value: None })
+        }
+        None => Some(FormPatch {
+            objects,
+            catalog_value: Some(Object::Dictionary(form)),
+        }),
+    }
+}
+
+/// Whether a field still shows anywhere: not a widget in `gone`, and if it
+/// has kids, one of them still does. A field that lost only some kids is
+/// rewritten without them, into `objects`; one that is gone goes in `dropped`.
+fn keeps_a_widget(
+    document: &PdfDocument,
+    field: &Object,
+    gone: &std::collections::HashSet<ObjectId>,
+    objects: &mut Vec<(ObjectId, Object)>,
+    dropped: &mut std::collections::HashSet<ObjectId>,
+    depth: u32,
+) -> bool {
+    let Some(id) = field.as_reference() else {
+        return true;
+    };
+    if gone.contains(&id) {
+        dropped.insert(id);
+        return false;
+    }
+    // A field tree deeper than this is a cycle, or hostile: kept as it is.
+    if depth > 32 {
+        return true;
+    }
+    let Some(dict) = document.get(id).and_then(Object::as_dict) else {
+        return true;
+    };
+    let Some(kids) = document.resolve_in(dict, "Kids").and_then(Object::as_array) else {
+        return true;
+    };
+    let kept: Vec<Object> = kids
+        .iter()
+        .filter(|kid| keeps_a_widget(document, kid, gone, objects, dropped, depth + 1))
+        .cloned()
+        .collect();
+    if kept.len() == kids.len() {
+        return true;
+    }
+    if kept.is_empty() {
+        dropped.insert(id);
+        return false;
+    }
+    let mut copy = dict.clone();
+    copy.set("Kids", Object::Array(kept));
+    objects.push((id, Object::Dictionary(copy)));
+    true
 }
 
 /// Whether a document's `/OpenAction` shows a page that is being removed.
@@ -1226,7 +1360,7 @@ pub(crate) fn page_content_refusal(page: &Page) -> Option<String> {
     // it. Dropping it silently could destroy work that exists nowhere else.
     if page.dict.contains("PieceInfo") {
         return Some(format!(
-            "page {} carries /PieceInfo working data from another application, tied to its current drawing program, so replacing that content is refused until the dependent data can be updated faithfully",
+            "page {} was saved by Illustrator or Photoshop with their own editing data (/PieceInfo), which any change to what is drawn on it would leave describing the old page, so OnePDF does not change it. Highlights, notes and other comments still work",
             page.index + 1
         ));
     }
@@ -1252,12 +1386,8 @@ pub(crate) fn page_dictionary_refusal(page: &Page) -> Option<String> {
 /// the file rather than of the page being moved.
 pub(crate) fn page_restructure_refusal(document: &PdfDocument) -> Option<String> {
     if let Some(catalog) = document.catalog() {
-        if catalog.contains("PageLabels") {
-            return Some(
-                "this PDF has page labels whose number-tree indices would become wrong after adding, deleting, or reordering pages"
-                    .to_string(),
-            );
-        }
+        // Page labels are no reason: they are rebuilt for the new order
+        // (page_labels.rs). Refusing made every journal and book fixed.
         if let Some(root) = catalog.get("Pages") {
             let mut visited = std::collections::HashSet::new();
             if let Err(CoreError::Encode(reason)) =
@@ -1285,12 +1415,13 @@ pub(crate) fn page_restructure_refusal(document: &PdfDocument) -> Option<String>
 /// threads, whose beads do; and name trees that hold pages themselves.
 pub(crate) fn page_delete_refusal(document: &PdfDocument) -> Option<String> {
     let catalog = document.catalog()?;
-    for key in ["AcroForm", "Threads"] {
-        if catalog.contains(key) {
-            return Some(format!(
-                "page deletion is refused because the PDF catalogue /{key} may still target that page"
-            ));
-        }
+    // A form is no reason: the fields on a deleted page leave the form with it
+    // (`prune_removed_form_fields`). Refusing made every form's pages fixed.
+    if catalog.contains("Threads") {
+        return Some(
+            "page deletion is refused because the PDF catalogue /Threads may still target that page"
+                .to_string(),
+        );
     }
     if let Some(key) = catalog_names_holding_pages(document, catalog) {
         return Some(format!(

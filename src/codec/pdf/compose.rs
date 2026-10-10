@@ -111,6 +111,8 @@ pub struct ComposedPage {
     pub width: f64,
     pub height: f64,
     items: Vec<Item>,
+    /// Clickable areas and the addresses they open: a document's hyperlinks.
+    links: Vec<(Area, String)>,
 }
 
 impl ComposedPage {
@@ -119,7 +121,27 @@ impl ComposedPage {
             width,
             height,
             items: Vec::new(),
+            links: Vec::new(),
         }
+    }
+
+    /// An area that opens `uri` when clicked. Two areas on one line that open
+    /// the same address and touch become one, so a link set in two faces is
+    /// still one link.
+    pub fn link(&mut self, area: Area, uri: &str) {
+        if area.width <= 0.0 || area.height <= 0.0 || uri.is_empty() {
+            return;
+        }
+        if let Some((last, last_uri)) = self.links.last_mut() {
+            let same_line = (last.y - area.y).abs() < 0.5 && (last.height - area.height).abs() < 0.5;
+            if last_uri == uri && same_line && area.x <= last.x + last.width + 1.0 && area.x + area.width >= last.x - 1.0 {
+                let left = last.x.min(area.x);
+                let right = (last.x + last.width).max(area.x + area.width);
+                *last = Area::new(left, last.y, right - left, last.height);
+                return;
+            }
+        }
+        self.links.push((area, uri.to_string()));
     }
 
     /// Whether anything has been put on the page.
@@ -237,11 +259,15 @@ impl ComposedPage {
                 let glyphs: Vec<PlacedGlyph> = run
                     .glyphs
                     .iter()
-                    .map(|glyph| {
+                    .enumerate()
+                    .map(|(index, glyph)| {
                         // The first glyph of a cluster carries its characters;
                         // the marks and pieces after it carry nothing, so a
-                        // copied word does not repeat its letters.
-                        let text = if glyph.cluster_start != seen_cluster {
+                        // copied word does not repeat its letters. Generated
+                        // content (a list's number) brings its own.
+                        let text = if let Some(texts) = &run.glyph_text {
+                            texts.get(index).cloned().unwrap_or_default()
+                        } else if glyph.cluster_start != seen_cluster {
                             seen_cluster = glyph.cluster_start;
                             let start = (glyph.cluster_start as usize).min(text.len());
                             let end = (glyph.cluster_end as usize).clamp(start, text.len());
@@ -267,6 +293,9 @@ impl ComposedPage {
                     .iter()
                     .map(|g| dx + (g.x + g.advance) as f64)
                     .fold(f64::NEG_INFINITY, f64::max);
+                if let Some(uri) = &run.link {
+                    self.link(Area::new(left, dy + line.top as f64, right - left, line.height as f64), uri);
+                }
 
                 self.items.push(Item::Glyphs(GlyphItem {
                     face: font.post_script_name.clone(),
@@ -550,6 +579,16 @@ impl Composition {
             );
             page_dict.set("Resources", Object::Dictionary(resources));
             page_dict.set("Contents", Object::Reference(content_id));
+            if !page.links.is_empty() {
+                let mut annotations = Vec::with_capacity(page.links.len());
+                for (area, uri) in &page.links {
+                    let id = (next, 0);
+                    next += 1;
+                    objects.push((id, link_annotation(area, uri, page.height, page_id)));
+                    annotations.push(Object::Reference(id));
+                }
+                page_dict.set("Annots", Object::Array(annotations));
+            }
             objects.push((page_id, Object::Dictionary(page_dict)));
         }
 
@@ -577,6 +616,45 @@ impl Composition {
         }
         Ok(writer.finish(catalog, info))
     }
+}
+
+/// A link annotation over `area` that opens `uri` (ISO 32000-1 §12.5.6.5,
+/// §12.6.4.7), drawn with no border: the text already looks like a link.
+fn link_annotation(area: &Area, uri: &str, page_height: f64, page: ObjectId) -> Object {
+    let mut action = Dictionary::new();
+    action.set("S", Object::Name("URI".to_string()));
+    action.set("URI", Object::String(ascii_uri(uri).into_bytes(), super::object::StringFormat::Literal));
+    let mut annotation = Dictionary::new();
+    annotation.set("Type", Object::Name("Annot".to_string()));
+    annotation.set("Subtype", Object::Name("Link".to_string()));
+    annotation.set(
+        "Rect",
+        Object::Array(vec![
+            Object::Real(area.x),
+            Object::Real(page_height - area.y - area.height),
+            Object::Real(area.x + area.width),
+            Object::Real(page_height - area.y),
+        ]),
+    );
+    annotation.set("Border", Object::Array(vec![Object::Integer(0), Object::Integer(0), Object::Integer(0)]));
+    annotation.set("P", Object::Reference(page));
+    annotation.set("A", Object::Dictionary(action));
+    Object::Dictionary(annotation)
+}
+
+/// A URI as a PDF holds one: seven-bit ASCII (§12.6.4.7), so anything else,
+/// a name in Yoruba or Chinese, is percent-encoded as UTF-8, the way a browser
+/// sends it.
+fn ascii_uri(uri: &str) -> String {
+    let mut out = String::with_capacity(uri.len());
+    for byte in uri.trim().bytes() {
+        if byte.is_ascii_graphic() {
+            out.push(byte as char);
+        } else {
+            out.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    out
 }
 
 /// A text string for the document information dictionary, in UTF-16 with a

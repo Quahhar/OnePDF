@@ -56,14 +56,70 @@ export interface ModelManifest {
 
 const CACHE = "onepdf-ocr-models";
 
-export async function loadManifest(url: string): Promise<{ manifest: ModelManifest; base: URL }> {
-  const base = new URL(url, self.location.href);
-  const response = await fetch(base);
-  if (!response.ok) throw new Error(`recognition models are not available (${response.status} from ${base.pathname})`);
-  return { manifest: (await response.json()) as ModelManifest, base };
+/**
+ * How long a download may go without a byte arriving before it is given up.
+ * A phone that loses its signal mid-download otherwise waits on a read that
+ * never ends, and the screen sits on the last percentage for good.
+ */
+export const STALL_MS = 45_000;
+
+/**
+ * Fetch `url` and read its whole body, reporting each chunk. Fails, rather
+ * than waiting for ever, when no byte arrives for {@link STALL_MS}.
+ * `expected`, when known, is how many bytes the body holds once decoded.
+ */
+export async function download(
+  url: URL | string,
+  what: string,
+  onChunk?: (bytes: number) => void,
+  expected?: number,
+): Promise<Uint8Array> {
+  const abort = new AbortController();
+  let timer = setTimeout(() => abort.abort(), STALL_MS);
+  const pet = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => abort.abort(), STALL_MS);
+  };
+  try {
+    const response = await fetch(url, { signal: abort.signal });
+    if (!response.ok || !response.body) throw new Error(`cannot download ${what} (${response.status})`);
+    const reader = response.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let length = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      pet();
+      chunks.push(value);
+      length += value.length;
+      if (expected !== undefined && length > expected) throw new Error(`${what} is larger than expected`);
+      onChunk?.(value.length);
+    }
+    if (expected !== undefined && length !== expected) throw new Error(`${what} arrived incomplete (${length} of ${expected} bytes)`);
+    const only = chunks.length === 1 ? chunks[0]! : null;
+    if (only && only.byteOffset === 0 && only.byteLength === only.buffer.byteLength) return only;
+    const bytes = new Uint8Array(length);
+    let at = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, at);
+      at += chunk.length;
+    }
+    return bytes;
+  } catch (error) {
+    if (abort.signal.aborted) throw new Error(`the connection stalled while downloading ${what}; check it and try again`);
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
-async function sha256(bytes: ArrayBuffer): Promise<string> {
+export async function loadManifest(url: string): Promise<{ manifest: ModelManifest; base: URL }> {
+  const base = new URL(url, self.location.href);
+  const bytes = await download(base, "the list of recognition models");
+  return { manifest: JSON.parse(new TextDecoder().decode(bytes)) as ModelManifest, base };
+}
+
+async function sha256(bytes: ArrayBuffer | Uint8Array<ArrayBuffer>): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", bytes);
   return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
@@ -80,33 +136,24 @@ async function openCache(): Promise<Cache | null> {
 /**
  * A model's bytes, verified. The cache is keyed by checksum, so a model that
  * changes is fetched again, and a damaged cached copy is dropped and fetched
- * again rather than handed to the runtime.
+ * again rather than handed to the runtime. `onChunk` hears every byte that
+ * counts towards `model.bytes`, from the cache or the network.
  */
-export async function loadModelBytes(model: ModelBase, base: URL, onProgress?: (loaded: number) => void): Promise<Uint8Array> {
+export async function loadModelBytes(model: ModelBase, base: URL, onChunk?: (bytes: number) => void): Promise<Uint8Array> {
   const cache = await openCache();
   const key = new URL(`${model.file}?sha256=${model.sha256}`, base).href;
-  const cached = await cache?.match(key);
+  const cached = await cache?.match(key).catch(() => undefined);
   if (cached) {
-    const bytes = await cached.arrayBuffer();
-    if ((await sha256(bytes)) === model.sha256) return new Uint8Array(bytes);
-    await cache?.delete(key);
+    const bytes = await cached.arrayBuffer().catch(() => null);
+    if (bytes && (await sha256(bytes)) === model.sha256) {
+      onChunk?.(bytes.byteLength);
+      return new Uint8Array(bytes);
+    }
+    await cache?.delete(key).catch(() => false);
   }
 
-  const response = await fetch(new URL(model.file, base));
-  if (!response.ok || !response.body) throw new Error(`cannot download ${model.id} (${response.status})`);
-  const reader = response.body.getReader();
-  const bytes = new Uint8Array(model.bytes);
-  let loaded = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    if (loaded + value.length > bytes.length) throw new Error(`${model.id} is larger than its manifest says`);
-    bytes.set(value, loaded);
-    loaded += value.length;
-    onProgress?.(loaded);
-  }
-  if (loaded !== bytes.length) throw new Error(`${model.id} arrived incomplete (${loaded} of ${bytes.length} bytes)`);
-  if ((await sha256(bytes.buffer)) !== model.sha256) throw new Error(`${model.id} does not match its checksum`);
+  const bytes = await download(new URL(model.file, base), "the text recognition model", onChunk, model.bytes);
+  if ((await sha256(bytes as Uint8Array<ArrayBuffer>)) !== model.sha256) throw new Error(`${model.id} does not match its checksum`);
   try {
     await cache?.put(key, new Response(bytes.slice()));
   } catch {
@@ -116,9 +163,8 @@ export async function loadModelBytes(model: ModelBase, base: URL, onProgress?: (
 }
 
 export async function loadDictionary(model: RecognitionModel, base: URL): Promise<string[]> {
-  const response = await fetch(new URL(model.dictionary, base));
-  if (!response.ok) throw new Error(`cannot load the characters of ${model.id} (${response.status})`);
-  const dictionary = (await response.json()) as string[];
+  const bytes = await download(new URL(model.dictionary, base), "the characters recognition reads");
+  const dictionary = JSON.parse(new TextDecoder().decode(bytes)) as string[];
   if (!Array.isArray(dictionary) || dictionary.length !== model.dictionarySize) {
     throw new Error(`the characters of ${model.id} do not match its manifest`);
   }

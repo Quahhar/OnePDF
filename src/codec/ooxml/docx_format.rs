@@ -700,13 +700,79 @@ pub fn to_render_paragraphs(paragraphs: &[FormattedParagraph], base: &TextStyle)
                 marker: format.resolved_numbering.as_ref().map(|numbering| {
                     let mut style = base.clone();
                     apply_run_format_to_text_style(&numbering.format, &mut style, base);
+                    let symbol_font = numbering.format.font.as_deref().and_then(SymbolFont::named);
+                    let text = unicode_bullets(&numbering.display_text(), symbol_font);
+                    // Its Unicode look-alike is in an ordinary face, not in
+                    // Symbol or Wingdings, which no device here has anyway.
+                    if symbol_font.is_some() {
+                        style.family = base.family.clone();
+                    }
                     crate::render::ParagraphMarker {
-                        text: numbering.display_text(),
+                        text,
                         style,
                         hanging_indent: format.hanging_indent.unwrap_or(18.0),
                     }
                 }),
             }
+        })
+        .collect()
+}
+
+/// The two symbol fonts Word draws its bullets in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SymbolFont {
+    Symbol,
+    Wingdings,
+}
+
+impl SymbolFont {
+    pub fn named(name: &str) -> Option<Self> {
+        let name = name.trim().to_ascii_lowercase();
+        if name == "symbol" {
+            Some(Self::Symbol)
+        } else if name.starts_with("wingdings") {
+            Some(Self::Wingdings)
+        } else {
+            None
+        }
+    }
+}
+
+/// A list marker with Word's symbol-font bullets given the Unicode characters
+/// they look like.
+///
+/// Word writes a bullet as a code in Symbol or Wingdings, usually mapped into
+/// the Private Use Area (U+F000 plus the font's own code), sometimes as the
+/// bare code. No face OnePDF has draws either, and the PDF showed an empty box
+/// for the most common bullet in Word, Symbol's U+F0B7. These are the bullets
+/// Word's own bullet library offers.
+pub fn unicode_bullets(text: &str, font: Option<SymbolFont>) -> String {
+    text.chars()
+        .map(|c| {
+            let code = match c as u32 {
+                private @ 0xF020..=0xF0FF => Some((private - 0xF000) as u8),
+                bare @ 0x20..=0xFF if font.is_some() => Some(bare as u8),
+                _ => None,
+            };
+            let Some(code) = code else { return c };
+            let symbol = match (font, code) {
+                // Symbol's bullet; also what a private-use B7 is with no font named.
+                (Some(SymbolFont::Symbol) | None, 0xB7) => '\u{2022}',
+                (Some(SymbolFont::Symbol), 0x2D) => '\u{2212}',
+                (Some(SymbolFont::Wingdings) | None, 0xA7) => '\u{25AA}',
+                (Some(SymbolFont::Wingdings), 0x6C) => '\u{25CF}',
+                (Some(SymbolFont::Wingdings), 0x6E) => '\u{25A0}',
+                (Some(SymbolFont::Wingdings), 0x71) => '\u{2751}',
+                (Some(SymbolFont::Wingdings), 0x75) => '\u{25C6}',
+                (Some(SymbolFont::Wingdings) | None, 0x76) => '\u{2756}',
+                (Some(SymbolFont::Wingdings) | None, 0xD8) => '\u{27A2}',
+                (Some(SymbolFont::Wingdings) | None, 0xFC) => '\u{2714}',
+                // Any other private-use code would draw as an empty box: a
+                // plain bullet says "list item", which is what it was.
+                _ if (c as u32) >= 0xF000 => '\u{2022}',
+                _ => c,
+            };
+            symbol
         })
         .collect()
 }
@@ -728,6 +794,7 @@ fn apply_run_format_to_text_style(format: &RunFormat, style: &mut TextStyle, bas
     if format.color.is_some() {
         style.color = format.color;
     }
+    style.link = format.link.clone();
     if let Some(underline) = &format.underline {
         style.underline = underline.style.to_render();
         style.underline_color = underline.color;

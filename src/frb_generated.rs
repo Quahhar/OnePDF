@@ -38,7 +38,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.12.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1172237664;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -972739002;
 
 // Section: executor
 
@@ -2544,6 +2544,38 @@ fn wire__crate__api__document__insert_text_impl(
             deserializer.end();
             transform_result_sse::<_, String>((move || {
                 let output_ok = crate::api::document::insert_text(api_id, api_at, api_text)?;
+                Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__pdf_canvas__install_fallback_fonts_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "install_fallback_fonts",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_faces =
+                <Vec<crate::api::pdf_canvas::TitanFallbackFace>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let output_ok =
+                    Result::<_, ()>::Ok(crate::api::pdf_canvas::install_fallback_fonts(api_faces))?;
                 Ok(output_ok)
             })())
         },
@@ -7063,6 +7095,20 @@ impl SseDecode for Vec<crate::api::document::TitanCertificate> {
     }
 }
 
+impl SseDecode for Vec<crate::api::pdf_canvas::TitanFallbackFace> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::pdf_canvas::TitanFallbackFace>::sse_decode(
+                deserializer,
+            ));
+        }
+        return ans_;
+    }
+}
+
 impl SseDecode for Vec<crate::api::text_ops::TitanMatch> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -7933,6 +7979,20 @@ impl SseDecode for crate::api::document::TitanEncodedDocument {
         return crate::api::document::TitanEncodedDocument {
             bytes: var_bytes,
             revision: var_revision,
+        };
+    }
+}
+
+impl SseDecode for crate::api::pdf_canvas::TitanFallbackFace {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_path = <String>::sse_decode(deserializer);
+        let mut var_index = <u32>::sse_decode(deserializer);
+        let mut var_languages = <Vec<String>>::sse_decode(deserializer);
+        return crate::api::pdf_canvas::TitanFallbackFace {
+            path: var_path,
+            index: var_index,
+            languages: var_languages,
         };
     }
 }
@@ -9991,144 +10051,144 @@ fn pde_ffi_dispatcher_primary_impl(
         ),
         66 => wire__crate__api__document__import_pdf_pages_impl(port, ptr, rust_vec_len, data_len),
         68 => wire__crate__api__simple__init_app_impl(port, ptr, rust_vec_len, data_len),
-        77 => wire__crate__api__document__mark_saved_impl(port, ptr, rust_vec_len, data_len),
-        78 => {
+        78 => wire__crate__api__document__mark_saved_impl(port, ptr, rust_vec_len, data_len),
+        79 => {
             wire__crate__api__document__merge_pdf_documents_impl(port, ptr, rust_vec_len, data_len)
         }
-        84 => wire__crate__api__document__office_to_pdf_document_impl(
+        85 => wire__crate__api__document__office_to_pdf_document_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        85 => wire__crate__api__document__open_document_impl(port, ptr, rust_vec_len, data_len),
-        87 => wire__crate__api__document__optimize_pdf_document_impl(
+        86 => wire__crate__api__document__open_document_impl(port, ptr, rust_vec_len, data_len),
+        88 => wire__crate__api__document__optimize_pdf_document_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        96 => wire__crate__api__pdf_canvas__pdf_canvas_image_preview_impl(
+        97 => wire__crate__api__pdf_canvas__pdf_canvas_image_preview_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        101 => wire__crate__api__document__pdf_document_metadata_impl(
+        102 => wire__crate__api__document__pdf_document_metadata_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        110 => wire__crate__api__pdf_canvas__pdf_pages_to_images_impl(
+        111 => wire__crate__api__pdf_canvas__pdf_pages_to_images_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        111 => {
+        112 => {
             wire__crate__api__pdf_canvas__pdf_pages_to_jpeg_impl(port, ptr, rust_vec_len, data_len)
         }
-        112 => {
+        113 => {
             wire__crate__api__document__pdf_security_info_impl(port, ptr, rust_vec_len, data_len)
         }
-        113 => {
+        114 => {
             wire__crate__api__document__pdf_signature_info_impl(port, ptr, rust_vec_len, data_len)
         }
-        117 => wire__crate__api__document__read_pdf_signing_identity_impl(
+        118 => wire__crate__api__document__read_pdf_signing_identity_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        118 => {
+        119 => {
             wire__crate__api__document__redact_pdf_document_impl(port, ptr, rust_vec_len, data_len)
         }
-        123 => {
+        124 => {
             wire__crate__api__pdf_canvas__register_pdf_font_impl(port, ptr, rust_vec_len, data_len)
         }
-        127 => {
+        128 => {
             wire__crate__api__pdf_canvas__render_pdf_page_impl(port, ptr, rust_vec_len, data_len)
         }
-        128 => wire__crate__api__pdf_canvas__render_pdf_page_jpeg_impl(
+        129 => wire__crate__api__pdf_canvas__render_pdf_page_jpeg_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        129 => wire__crate__api__pdf_canvas__render_pdf_page_png_impl(
+        130 => wire__crate__api__pdf_canvas__render_pdf_page_png_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        130 => wire__crate__api__pdf_canvas__render_pdf_page_region_impl(
+        131 => wire__crate__api__pdf_canvas__render_pdf_page_region_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        131 => wire__crate__api__pdf_canvas__render_pdf_page_with_password_impl(
+        132 => wire__crate__api__pdf_canvas__render_pdf_page_with_password_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        135 => wire__crate__api__text_ops__replace_all_impl(port, ptr, rust_vec_len, data_len),
-        136 => wire__crate__api__pdf_canvas__replace_pdf_canvas_image_impl(
+        136 => wire__crate__api__text_ops__replace_all_impl(port, ptr, rust_vec_len, data_len),
+        137 => wire__crate__api__pdf_canvas__replace_pdf_canvas_image_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        160 => wire__crate__api__document__set_pdf_document_metadata_impl(
+        161 => wire__crate__api__document__set_pdf_document_metadata_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        169 => wire__crate__api__pdf_canvas__set_pdf_page_background_image_impl(
+        170 => wire__crate__api__pdf_canvas__set_pdf_page_background_image_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        171 => wire__crate__api__document__set_pdf_security_impl(port, ptr, rust_vec_len, data_len),
-        173 => {
+        172 => wire__crate__api__document__set_pdf_security_impl(port, ptr, rust_vec_len, data_len),
+        174 => {
             wire__crate__api__document__sign_pdf_document_impl(port, ptr, rust_vec_len, data_len)
         }
-        176 => wire__crate__api__document__split_pdf_pages_impl(port, ptr, rust_vec_len, data_len),
-        179 => wire__crate__api__pdf_canvas__titan_pdf_header_footer_row_default_impl(
+        177 => wire__crate__api__document__split_pdf_pages_impl(port, ptr, rust_vec_len, data_len),
+        180 => wire__crate__api__pdf_canvas__titan_pdf_header_footer_row_default_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        180 => wire__crate__api__document__titan_pdf_metadata_default_impl(
+        181 => wire__crate__api__document__titan_pdf_metadata_default_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        181 => wire__crate__api__document__titan_pdf_metadata_edit_default_impl(
+        182 => wire__crate__api__document__titan_pdf_metadata_edit_default_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        182 => wire__crate__api__document__titan_signature_options_default_impl(
+        183 => wire__crate__api__document__titan_signature_options_default_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        183 => wire__crate__api__document__titan_signing_subject_default_impl(
+        184 => wire__crate__api__document__titan_signing_subject_default_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        193 => wire__crate__api__document__verify_pdf_document_signatures_impl(
+        194 => wire__crate__api__document__verify_pdf_document_signatures_impl(
             port,
             ptr,
             rust_vec_len,
@@ -10276,238 +10336,241 @@ fn pde_ffi_dispatcher_sync_impl(
         ),
         67 => wire__crate__api__text_ops__indent_lines_impl(ptr, rust_vec_len, data_len),
         69 => wire__crate__api__document__insert_text_impl(ptr, rust_vec_len, data_len),
-        70 => wire__crate__api__pdf_canvas__install_library_font_impl(ptr, rust_vec_len, data_len),
-        71 => wire__crate__api__text_ops__join_lines_impl(ptr, rust_vec_len, data_len),
-        72 => wire__crate__api__text_ops__line_bounds_impl(ptr, rust_vec_len, data_len),
-        73 => wire__crate__api__text_ops__line_count_impl(ptr, rust_vec_len, data_len),
-        74 => wire__crate__api__text_ops__line_of_offset_impl(ptr, rust_vec_len, data_len),
-        75 => wire__crate__api__text_ops__line_text_impl(ptr, rust_vec_len, data_len),
-        76 => wire__crate__api__text_ops__lines_text_impl(ptr, rust_vec_len, data_len),
-        79 => wire__crate__api__text_ops__move_lines_impl(ptr, rust_vec_len, data_len),
-        80 => wire__crate__api__pdf_canvas__move_pdf_canvas_text_block_impl(
+        70 => {
+            wire__crate__api__pdf_canvas__install_fallback_fonts_impl(ptr, rust_vec_len, data_len)
+        }
+        71 => wire__crate__api__pdf_canvas__install_library_font_impl(ptr, rust_vec_len, data_len),
+        72 => wire__crate__api__text_ops__join_lines_impl(ptr, rust_vec_len, data_len),
+        73 => wire__crate__api__text_ops__line_bounds_impl(ptr, rust_vec_len, data_len),
+        74 => wire__crate__api__text_ops__line_count_impl(ptr, rust_vec_len, data_len),
+        75 => wire__crate__api__text_ops__line_of_offset_impl(ptr, rust_vec_len, data_len),
+        76 => wire__crate__api__text_ops__line_text_impl(ptr, rust_vec_len, data_len),
+        77 => wire__crate__api__text_ops__lines_text_impl(ptr, rust_vec_len, data_len),
+        80 => wire__crate__api__text_ops__move_lines_impl(ptr, rust_vec_len, data_len),
+        81 => wire__crate__api__pdf_canvas__move_pdf_canvas_text_block_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        81 => wire__crate__api__document__new_document_impl(ptr, rust_vec_len, data_len),
-        82 => wire__crate__api__text_ops__normalize_line_endings_impl(ptr, rust_vec_len, data_len),
-        83 => wire__crate__api__document__office_document_format_impl(ptr, rust_vec_len, data_len),
-        86 => wire__crate__api__document__open_document_count_impl(ptr, rust_vec_len, data_len),
-        88 => wire__crate__api__text_ops__outdent_lines_impl(ptr, rust_vec_len, data_len),
-        89 => wire__crate__api__pdf_canvas__pdf_bookmarks_impl(ptr, rust_vec_len, data_len),
-        90 => wire__crate__api__pdf_canvas__pdf_can_write_text_impl(ptr, rust_vec_len, data_len),
-        91 => wire__crate__api__pdf_canvas__pdf_canvas_count_elements_in_impl(
+        82 => wire__crate__api__document__new_document_impl(ptr, rust_vec_len, data_len),
+        83 => wire__crate__api__text_ops__normalize_line_endings_impl(ptr, rust_vec_len, data_len),
+        84 => wire__crate__api__document__office_document_format_impl(ptr, rust_vec_len, data_len),
+        87 => wire__crate__api__document__open_document_count_impl(ptr, rust_vec_len, data_len),
+        89 => wire__crate__api__text_ops__outdent_lines_impl(ptr, rust_vec_len, data_len),
+        90 => wire__crate__api__pdf_canvas__pdf_bookmarks_impl(ptr, rust_vec_len, data_len),
+        91 => wire__crate__api__pdf_canvas__pdf_can_write_text_impl(ptr, rust_vec_len, data_len),
+        92 => wire__crate__api__pdf_canvas__pdf_canvas_count_elements_in_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        92 => {
+        93 => {
             wire__crate__api__pdf_canvas__pdf_canvas_elements_in_impl(ptr, rust_vec_len, data_len)
         }
-        93 => wire__crate__api__pdf_canvas__pdf_canvas_fonts_impl(ptr, rust_vec_len, data_len),
-        94 => {
+        94 => wire__crate__api__pdf_canvas__pdf_canvas_fonts_impl(ptr, rust_vec_len, data_len),
+        95 => {
             wire__crate__api__pdf_canvas__pdf_canvas_group_members_impl(ptr, rust_vec_len, data_len)
         }
-        95 => wire__crate__api__pdf_canvas__pdf_canvas_hit_test_impl(ptr, rust_vec_len, data_len),
-        97 => wire__crate__api__pdf_canvas__pdf_canvas_page_impl(ptr, rust_vec_len, data_len),
-        98 => wire__crate__api__pdf_canvas__pdf_canvas_page_count_impl(ptr, rust_vec_len, data_len),
-        99 => {
+        96 => wire__crate__api__pdf_canvas__pdf_canvas_hit_test_impl(ptr, rust_vec_len, data_len),
+        98 => wire__crate__api__pdf_canvas__pdf_canvas_page_impl(ptr, rust_vec_len, data_len),
+        99 => wire__crate__api__pdf_canvas__pdf_canvas_page_count_impl(ptr, rust_vec_len, data_len),
+        100 => {
             wire__crate__api__pdf_canvas__pdf_canvas_text_blocks_impl(ptr, rust_vec_len, data_len)
         }
-        100 => wire__crate__api__pdf_canvas__pdf_document_font_program_impl(
+        101 => wire__crate__api__pdf_canvas__pdf_document_font_program_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        102 => wire__crate__api__pdf_canvas__pdf_fonts_wanted_impl(ptr, rust_vec_len, data_len),
-        103 => wire__crate__api__pdf_canvas__pdf_form_fields_impl(ptr, rust_vec_len, data_len),
-        104 => wire__crate__api__pdf_canvas__pdf_form_has_xfa_impl(ptr, rust_vec_len, data_len),
-        105 => {
+        103 => wire__crate__api__pdf_canvas__pdf_fonts_wanted_impl(ptr, rust_vec_len, data_len),
+        104 => wire__crate__api__pdf_canvas__pdf_form_fields_impl(ptr, rust_vec_len, data_len),
+        105 => wire__crate__api__pdf_canvas__pdf_form_has_xfa_impl(ptr, rust_vec_len, data_len),
+        106 => {
             wire__crate__api__pdf_canvas__pdf_layer_memberships_impl(ptr, rust_vec_len, data_len)
         }
-        106 => wire__crate__api__pdf_canvas__pdf_layers_impl(ptr, rust_vec_len, data_len),
-        107 => {
+        107 => wire__crate__api__pdf_canvas__pdf_layers_impl(ptr, rust_vec_len, data_len),
+        108 => {
             wire__crate__api__pdf_canvas__pdf_library_font_faces_impl(ptr, rust_vec_len, data_len)
         }
-        108 => {
+        109 => {
             wire__crate__api__pdf_canvas__pdf_named_destinations_impl(ptr, rust_vec_len, data_len)
         }
-        109 => wire__crate__api__pdf_canvas__pdf_ocr_plan_impl(ptr, rust_vec_len, data_len),
-        114 => wire__crate__api__pdf_canvas__pdf_structure_nodes_impl(ptr, rust_vec_len, data_len),
-        115 => {
+        110 => wire__crate__api__pdf_canvas__pdf_ocr_plan_impl(ptr, rust_vec_len, data_len),
+        115 => wire__crate__api__pdf_canvas__pdf_structure_nodes_impl(ptr, rust_vec_len, data_len),
+        116 => {
             wire__crate__api__pdf_canvas__pdf_structured_content_impl(ptr, rust_vec_len, data_len)
         }
-        116 => {
+        117 => {
             wire__crate__api__pdf_canvas__persist_pdf_ocr_layer_impl(ptr, rust_vec_len, data_len)
         }
-        119 => wire__crate__api__document__redo_impl(ptr, rust_vec_len, data_len),
-        120 => wire__crate__api__pdf_canvas__redo_pdf_canvas_impl(ptr, rust_vec_len, data_len),
-        121 => wire__crate__api__pdf_canvas__redo_pdf_form_impl(ptr, rust_vec_len, data_len),
-        122 => wire__crate__api__pdf_canvas__redo_pdf_structure_impl(ptr, rust_vec_len, data_len),
-        124 => wire__crate__api__pdf_canvas__remove_pdf_document_decorations_impl(
+        120 => wire__crate__api__document__redo_impl(ptr, rust_vec_len, data_len),
+        121 => wire__crate__api__pdf_canvas__redo_pdf_canvas_impl(ptr, rust_vec_len, data_len),
+        122 => wire__crate__api__pdf_canvas__redo_pdf_form_impl(ptr, rust_vec_len, data_len),
+        123 => wire__crate__api__pdf_canvas__redo_pdf_structure_impl(ptr, rust_vec_len, data_len),
+        125 => wire__crate__api__pdf_canvas__remove_pdf_document_decorations_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        125 => wire__crate__api__pdf_canvas__rename_pdf_bookmark_impl(ptr, rust_vec_len, data_len),
-        126 => wire__crate__api__pdf_canvas__rename_pdf_named_destination_impl(
+        126 => wire__crate__api__pdf_canvas__rename_pdf_bookmark_impl(ptr, rust_vec_len, data_len),
+        127 => wire__crate__api__pdf_canvas__rename_pdf_named_destination_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        132 => wire__crate__api__pdf_canvas__reorder_pdf_bookmark_impl(ptr, rust_vec_len, data_len),
-        133 => {
+        133 => wire__crate__api__pdf_canvas__reorder_pdf_bookmark_impl(ptr, rust_vec_len, data_len),
+        134 => {
             wire__crate__api__pdf_canvas__reorder_pdf_canvas_page_impl(ptr, rust_vec_len, data_len)
         }
-        134 => wire__crate__api__pdf_canvas__reorder_pdf_structure_node_impl(
+        135 => wire__crate__api__pdf_canvas__reorder_pdf_structure_node_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        137 => {
+        138 => {
             wire__crate__api__pdf_canvas__replace_pdf_canvas_text_impl(ptr, rust_vec_len, data_len)
         }
-        138 => wire__crate__api__pdf_canvas__replace_pdf_canvas_text_block_impl(
+        139 => wire__crate__api__pdf_canvas__replace_pdf_canvas_text_block_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        139 => wire__crate__api__pdf_canvas__replace_pdf_canvas_text_block_formatted_impl(
+        140 => wire__crate__api__pdf_canvas__replace_pdf_canvas_text_block_formatted_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        140 => wire__crate__api__document__replace_range_impl(ptr, rust_vec_len, data_len),
-        141 => {
+        141 => wire__crate__api__document__replace_range_impl(ptr, rust_vec_len, data_len),
+        142 => {
             wire__crate__api__pdf_canvas__resize_pdf_canvas_page_impl(ptr, rust_vec_len, data_len)
         }
-        142 => {
+        143 => {
             wire__crate__api__pdf_canvas__rotate_pdf_canvas_page_impl(ptr, rust_vec_len, data_len)
         }
-        143 => wire__crate__api__pdf_canvas__select_pdf_canvas_elements_impl(
+        144 => wire__crate__api__pdf_canvas__select_pdf_canvas_elements_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        144 => wire__crate__api__text_ops__set_encoding_impl(ptr, rust_vec_len, data_len),
-        145 => {
+        145 => wire__crate__api__text_ops__set_encoding_impl(ptr, rust_vec_len, data_len),
+        146 => {
             wire__crate__api__pdf_canvas__set_pdf_bookmark_open_impl(ptr, rust_vec_len, data_len)
         }
-        146 => {
+        147 => {
             wire__crate__api__pdf_canvas__set_pdf_bookmark_target_impl(ptr, rust_vec_len, data_len)
         }
-        147 => wire__crate__api__pdf_canvas__set_pdf_canvas_annotation_contents_impl(
+        148 => wire__crate__api__pdf_canvas__set_pdf_canvas_annotation_contents_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        148 => wire__crate__api__pdf_canvas__set_pdf_canvas_annotation_style_impl(
+        149 => wire__crate__api__pdf_canvas__set_pdf_canvas_annotation_style_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        149 => wire__crate__api__pdf_canvas__set_pdf_canvas_element_quad_impl(
+        150 => wire__crate__api__pdf_canvas__set_pdf_canvas_element_quad_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        150 => wire__crate__api__pdf_canvas__set_pdf_canvas_elements_locked_impl(
+        151 => wire__crate__api__pdf_canvas__set_pdf_canvas_elements_locked_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        151 => wire__crate__api__pdf_canvas__set_pdf_canvas_image_crop_and_mask_impl(
+        152 => wire__crate__api__pdf_canvas__set_pdf_canvas_image_crop_and_mask_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        152 => wire__crate__api__pdf_canvas__set_pdf_canvas_image_style_impl(
+        153 => wire__crate__api__pdf_canvas__set_pdf_canvas_image_style_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        153 => wire__crate__api__pdf_canvas__set_pdf_canvas_link_named_destination_impl(
+        154 => wire__crate__api__pdf_canvas__set_pdf_canvas_link_named_destination_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        154 => {
+        155 => {
             wire__crate__api__pdf_canvas__set_pdf_canvas_link_page_impl(ptr, rust_vec_len, data_len)
         }
-        155 => {
+        156 => {
             wire__crate__api__pdf_canvas__set_pdf_canvas_link_url_impl(ptr, rust_vec_len, data_len)
         }
-        156 => {
+        157 => {
             wire__crate__api__pdf_canvas__set_pdf_canvas_locked_impl(ptr, rust_vec_len, data_len)
         }
-        157 => {
+        158 => {
             wire__crate__api__document__set_pdf_canvas_metadata_impl(ptr, rust_vec_len, data_len)
         }
-        158 => {
+        159 => {
             wire__crate__api__pdf_canvas__set_pdf_canvas_z_index_impl(ptr, rust_vec_len, data_len)
         }
-        159 => {
+        160 => {
             wire__crate__api__pdf_canvas__set_pdf_content_alt_text_impl(ptr, rust_vec_len, data_len)
         }
-        161 => wire__crate__api__pdf_canvas__set_pdf_form_button_value_impl(
+        162 => wire__crate__api__pdf_canvas__set_pdf_form_button_value_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        162 => wire__crate__api__pdf_canvas__set_pdf_form_checked_impl(ptr, rust_vec_len, data_len),
-        163 => wire__crate__api__pdf_canvas__set_pdf_form_choices_impl(ptr, rust_vec_len, data_len),
-        164 => wire__crate__api__pdf_canvas__set_pdf_form_text_impl(ptr, rust_vec_len, data_len),
-        165 => {
+        163 => wire__crate__api__pdf_canvas__set_pdf_form_checked_impl(ptr, rust_vec_len, data_len),
+        164 => wire__crate__api__pdf_canvas__set_pdf_form_choices_impl(ptr, rust_vec_len, data_len),
+        165 => wire__crate__api__pdf_canvas__set_pdf_form_text_impl(ptr, rust_vec_len, data_len),
+        166 => {
             wire__crate__api__pdf_canvas__set_pdf_layer_membership_impl(ptr, rust_vec_len, data_len)
         }
-        166 => {
+        167 => {
             wire__crate__api__pdf_canvas__set_pdf_layer_visible_impl(ptr, rust_vec_len, data_len)
         }
-        167 => wire__crate__api__pdf_canvas__set_pdf_named_destination_page_impl(
+        168 => wire__crate__api__pdf_canvas__set_pdf_named_destination_page_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        168 => wire__crate__api__pdf_canvas__set_pdf_page_background_color_impl(
+        169 => wire__crate__api__pdf_canvas__set_pdf_page_background_color_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        170 => wire__crate__api__pdf_canvas__set_pdf_page_reading_order_impl(
+        171 => wire__crate__api__pdf_canvas__set_pdf_page_reading_order_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        172 => wire__crate__api__pdf_canvas__set_pdf_structure_node_alt_text_impl(
+        173 => wire__crate__api__pdf_canvas__set_pdf_structure_node_alt_text_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        174 => {
+        175 => {
             wire__crate__api__pdf_canvas__snap_pdf_canvas_elements_impl(ptr, rust_vec_len, data_len)
         }
-        175 => wire__crate__api__text_ops__sort_lines_impl(ptr, rust_vec_len, data_len),
-        177 => wire__crate__api__text_ops__statistics_impl(ptr, rust_vec_len, data_len),
-        178 => wire__crate__api__document__text_range_impl(ptr, rust_vec_len, data_len),
-        184 => wire__crate__api__text_ops__transform_case_range_impl(ptr, rust_vec_len, data_len),
-        185 => wire__crate__api__pdf_canvas__transform_pdf_canvas_element_impl(
+        176 => wire__crate__api__text_ops__sort_lines_impl(ptr, rust_vec_len, data_len),
+        178 => wire__crate__api__text_ops__statistics_impl(ptr, rust_vec_len, data_len),
+        179 => wire__crate__api__document__text_range_impl(ptr, rust_vec_len, data_len),
+        185 => wire__crate__api__text_ops__transform_case_range_impl(ptr, rust_vec_len, data_len),
+        186 => wire__crate__api__pdf_canvas__transform_pdf_canvas_element_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        186 => wire__crate__api__pdf_canvas__transform_pdf_canvas_elements_impl(
+        187 => wire__crate__api__pdf_canvas__transform_pdf_canvas_elements_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        187 => {
+        188 => {
             wire__crate__api__text_ops__trim_trailing_whitespace_impl(ptr, rust_vec_len, data_len)
         }
-        188 => wire__crate__api__document__undo_impl(ptr, rust_vec_len, data_len),
-        189 => wire__crate__api__pdf_canvas__undo_pdf_canvas_impl(ptr, rust_vec_len, data_len),
-        190 => wire__crate__api__pdf_canvas__undo_pdf_form_impl(ptr, rust_vec_len, data_len),
-        191 => wire__crate__api__pdf_canvas__undo_pdf_structure_impl(ptr, rust_vec_len, data_len),
-        192 => wire__crate__api__pdf_canvas__ungroup_pdf_canvas_elements_impl(
+        189 => wire__crate__api__document__undo_impl(ptr, rust_vec_len, data_len),
+        190 => wire__crate__api__pdf_canvas__undo_pdf_canvas_impl(ptr, rust_vec_len, data_len),
+        191 => wire__crate__api__pdf_canvas__undo_pdf_form_impl(ptr, rust_vec_len, data_len),
+        192 => wire__crate__api__pdf_canvas__undo_pdf_structure_impl(ptr, rust_vec_len, data_len),
+        193 => wire__crate__api__pdf_canvas__ungroup_pdf_canvas_elements_impl(
             ptr,
             rust_vec_len,
             data_len,
@@ -10706,6 +10769,28 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::document::TitanEncodedDocumen
     for crate::api::document::TitanEncodedDocument
 {
     fn into_into_dart(self) -> crate::api::document::TitanEncodedDocument {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::pdf_canvas::TitanFallbackFace {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.path.into_into_dart().into_dart(),
+            self.index.into_into_dart().into_dart(),
+            self.languages.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::pdf_canvas::TitanFallbackFace
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::pdf_canvas::TitanFallbackFace>
+    for crate::api::pdf_canvas::TitanFallbackFace
+{
+    fn into_into_dart(self) -> crate::api::pdf_canvas::TitanFallbackFace {
         self
     }
 }
@@ -13281,6 +13366,16 @@ impl SseEncode for Vec<crate::api::document::TitanCertificate> {
     }
 }
 
+impl SseEncode for Vec<crate::api::pdf_canvas::TitanFallbackFace> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::pdf_canvas::TitanFallbackFace>::sse_encode(item, serializer);
+        }
+    }
+}
+
 impl SseEncode for Vec<crate::api::text_ops::TitanMatch> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -13942,6 +14037,15 @@ impl SseEncode for crate::api::document::TitanEncodedDocument {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <Vec<u8>>::sse_encode(self.bytes, serializer);
         <u64>::sse_encode(self.revision, serializer);
+    }
+}
+
+impl SseEncode for crate::api::pdf_canvas::TitanFallbackFace {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.path, serializer);
+        <u32>::sse_encode(self.index, serializer);
+        <Vec<String>>::sse_encode(self.languages, serializer);
     }
 }
 
